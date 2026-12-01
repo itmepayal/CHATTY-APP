@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { Tabs, useRouter, useSegments } from "expo-router";
+import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,6 +24,7 @@ import { ThemeProvider, makeUseStyles, useTheme } from "../theme/theme";
 import { usePalette } from "../components/ui";
 import { authApi } from "../lib/api/auth.api";
 import { setUnauthorizedHandler } from "../lib/api/client";
+import { extractResetTokenFromDeepLink } from "../lib/navigation/deepLinks";
 import { authState } from "../lib/storage/authState";
 
 SplashScreen.preventAutoHideAsync();
@@ -46,13 +48,26 @@ const TAB_ICONS: Record<
 const BAR_PAD = 8;
 const BAR_HEIGHT = 68;
 
-const PUBLIC_PATHS = ["", "index", "settings/two-factor-login"];
+const PUBLIC_PATHS = [
+  "",
+  "index",
+  "settings/two-factor-login",
+  "settings/admin-mfa-enroll",
+];
+
+const ALLOW_WHEN_AUTHED_PUBLIC_PATHS = [
+  "settings/two-factor-login",
+  "settings/admin-mfa-enroll",
+  "auth/new-password",
+  "auth/open-app/reset-password/[token]",
+];
 
 function AuthGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const segments = useSegments();
   const p = usePalette();
   const [authed, setAuthed] = useState<boolean | null>(authState.get());
+  const handledUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -61,9 +76,33 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     });
     const unsub = authState.subscribe((v) => setAuthed(v));
     setUnauthorizedHandler(() => router.replace("/auth/login" as never));
+
+    const handleIncomingUrl = (url: string | null) => {
+      if (!url || handledUrlRef.current === url) return;
+      const resetToken = extractResetTokenFromDeepLink(url);
+      if (resetToken) {
+        handledUrlRef.current = url;
+        router.replace({
+          pathname: "/auth/new-password",
+          params: { token: resetToken },
+        } as never);
+      }
+    };
+
+    Linking.getInitialURL()
+      .then((initialUrl) => {
+        if (alive) handleIncomingUrl(initialUrl);
+      })
+      .catch(() => {});
+
+    const linkSub = Linking.addEventListener("url", (event) => {
+      handleIncomingUrl(event.url);
+    });
+
     return () => {
       alive = false;
       unsub();
+      linkSub.remove();
     };
   }, [router]);
 
@@ -78,7 +117,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    if (authed && isPublic && path !== "settings/two-factor-login") {
+    if (authed && isPublic && !ALLOW_WHEN_AUTHED_PUBLIC_PATHS.includes(path)) {
       router.replace("/chats" as never);
     }
   }, [authed, isPublic, path, router]);
@@ -456,6 +495,10 @@ export default function RootLayout() {
             options={{ title: "TwoFactorLogin" }}
           />
           <Tabs.Screen
+            name="settings/admin-mfa-enroll"
+            options={{ title: "AdminMfaEnroll" }}
+          />
+          <Tabs.Screen
             name="settings/delete-account"
             options={{ title: "DeleteAccount" }}
           />
@@ -475,6 +518,10 @@ export default function RootLayout() {
           <Tabs.Screen
             name="auth/new-password"
             options={{ title: "NewPassword" }}
+          />
+          <Tabs.Screen
+            name="auth/open-app/reset-password/[token]"
+            options={{ title: "OpenAppResetPassword" }}
           />
 
           {/* Others */}

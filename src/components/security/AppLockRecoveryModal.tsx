@@ -1,0 +1,177 @@
+import React, { useState } from "react";
+import {
+  View,
+  Text,
+  Pressable,
+  Modal,
+  TextInput,
+  ActivityIndicator,
+  StyleSheet,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { usePalette } from "../ui";
+
+type Props = {
+  visible: boolean;
+  onClose: () => void;
+  onSubmit: (password: string) => Promise<boolean>;
+};
+
+export function AppLockRecoveryModal({ visible, onClose, onSubmit }: Props) {
+  const p = usePalette();
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [recovering, setRecovering] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async () => {
+    if (!password.trim() || recovering) return;
+    setRecovering(true);
+    setError(null);
+
+    const ok = await onSubmit(password);
+    setRecovering(false);
+
+    if (ok) {
+      setPassword("");
+      onClose();
+    } else {
+      setError("Incorrect password. Please try again.");
+    }
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
+      <View style={styles.modalOverlay}>
+        <View style={[styles.modalContent, { backgroundColor: p.surface, borderColor: p.border }]}>
+          <View style={styles.modalHeader}>
+            <Text style={[styles.modalTitle, { color: p.text }]}>Reset App Lock</Text>
+            <Pressable onPress={onClose}>
+              <Ionicons name="close" size={22} color={p.textSub} />
+            </Pressable>
+          </View>
+
+          <Text style={[styles.modalDesc, { color: p.textSub }]}>
+            Enter your account password to remove the App Lock PIN on this device.
+          </Text>
+
+          <View style={[styles.inputRow, { borderColor: p.border, backgroundColor: p.bg }]}>
+            <TextInput
+              secureTextEntry={!showPassword}
+              value={password}
+              onChangeText={setPassword}
+              placeholder="Account password"
+              placeholderTextColor={p.textSub}
+              style={[styles.input, { color: p.text }]}
+              autoCapitalize="none"
+            />
+            <Pressable onPress={() => setShowPassword(!showPassword)}>
+              <Ionicons
+                name={showPassword ? "eye-off-outline" : "eye-outline"}
+                size={20}
+                color={p.textSub}
+              />
+            </Pressable>
+          </View>
+
+          {error && <Text style={styles.modalError}>{error}</Text>}
+
+          <View style={styles.modalActions}>
+            <Pressable
+              onPress={onClose}
+              style={[styles.modalBtn, { backgroundColor: p.border }]}
+            >
+              <Text style={[styles.modalBtnText, { color: p.text }]}>Cancel</Text>
+            </Pressable>
+            <Pressable
+              onPress={handleSubmit}
+              disabled={recovering || !password.trim()}
+              style={[
+                styles.modalBtn,
+                { backgroundColor: p.primary, opacity: recovering || !password.trim() ? 0.6 : 1 },
+              ]}
+            >
+              {recovering ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <Text style={[styles.modalBtnText, { color: "#fff" }]}>Reset PIN</Text>
+              )}
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.65)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 20,
+  },
+  modalContent: {
+    width: "100%",
+    maxWidth: 340,
+    borderRadius: 24,
+    borderWidth: 1,
+    padding: 20,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 12,
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: "700",
+  },
+  modalDesc: {
+    fontSize: 13,
+    lineHeight: 18,
+    marginBottom: 16,
+  },
+  inputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    height: 48,
+    marginBottom: 12,
+  },
+  input: {
+    flex: 1,
+    fontSize: 14,
+    marginRight: 8,
+  },
+  modalError: {
+    color: "#EF4444",
+    fontSize: 12,
+    marginBottom: 12,
+  },
+  modalActions: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 4,
+  },
+  modalBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalBtnText: {
+    fontSize: 13,
+    fontWeight: "600",
+  },
+});

@@ -41,7 +41,11 @@ import {
 } from "../../components/motion";
 import { useTheme } from "../../theme/theme";
 import { useStyles } from "../../styles/login.styles";
-import { authApi, getChallengeToken } from "../../lib/api/auth.api";
+import {
+  authApi,
+  getAdminMfaEnrollment,
+  getChallengeToken,
+} from "../../lib/api/auth.api";
 
 const LOGIN_BTN_WRAP = { marginTop: 6 } as const;
 
@@ -180,6 +184,21 @@ export default function Login() {
         email: email.trim(),
         password,
       });
+
+      const adminEnrollment = getAdminMfaEnrollment(res);
+      if (adminEnrollment) {
+        clearForm();
+        router.push({
+          pathname: "/settings/admin-mfa-enroll",
+          params: {
+            enrollmentToken: adminEnrollment.enrollmentToken,
+            ...(adminEnrollment.secret
+              ? { secret: adminEnrollment.secret }
+              : {}),
+          },
+        } as never);
+        return;
+      }
 
       // Account has 2FA: no access token yet. Verify the code first.
       const challengeToken = getChallengeToken(res);

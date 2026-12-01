@@ -4,8 +4,9 @@ import { tokenStorage } from "../storage/tokenStorage";
 import { authState } from "../storage/authState";
 
 export const BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL ??
-  "https://chatty-backend-2l2t.onrender.com/api/v1";
+  (typeof process !== "undefined"
+    ? process.env?.EXPO_PUBLIC_API_URL
+    : undefined) ?? "https://chatty-backend-2l2t.onrender.com/api/v1";
 
 export const api = axios.create({
   baseURL: BASE_URL,
@@ -17,15 +18,73 @@ export const api = axios.create({
   },
 });
 
+type RetryableRequestConfig = InternalAxiosRequestConfig & {
+  _retry?: boolean;
+};
+
+const asToken = (v: unknown): string | null =>
+  typeof v === "string" && v.length > 0 ? v.replace(/^Bearer\s+/i, "") : null;
+
+export const extractTokensFromResponse = (res: {
+  data?: any;
+  headers?: any;
+}): { accessToken: string | null; refreshToken: string | null } => {
+  const data = res?.data;
+  const candidates = [
+    data?.token,
+    data?.accessToken,
+    data?.access_token,
+    data?.data?.token,
+    data?.data?.accessToken,
+    data?.data?.access_token,
+    data?.tokens,
+    data?.data?.tokens,
+    data?.session,
+    data?.data?.session,
+  ];
+
+  let accessToken: string | null = null;
+  let refreshToken: string | null =
+    asToken(data?.refreshToken) ??
+    asToken(data?.refresh_token) ??
+    asToken(data?.data?.refreshToken) ??
+    asToken(data?.data?.refresh_token) ??
+    null;
+
+  for (const c of candidates) {
+    if (!accessToken) {
+      const direct = asToken(c);
+      if (direct) accessToken = direct;
+    }
+
+    if (c && typeof c === "object") {
+      if (!accessToken) {
+        accessToken = asToken(c.accessToken ?? c.access_token ?? c.token);
+      }
+      if (!refreshToken) {
+        refreshToken = asToken(c.refreshToken ?? c.refresh_token);
+      }
+    }
+  }
+
+  const h = res?.headers ?? {};
+  if (!accessToken) {
+    accessToken =
+      asToken(h["authorization"]) ??
+      asToken(h["x-access-token"]) ??
+      asToken(h["x-auth-token"]);
+  }
+  if (!refreshToken) {
+    refreshToken = asToken(h["x-refresh-token"]);
+  }
+
+  return { accessToken, refreshToken };
+};
+
 api.interceptors.request.use(
   async (config: InternalAxiosRequestConfig) => {
     try {
       const token = await tokenStorage.get();
-
-      console.log(
-        `REQ ${config.method?.toUpperCase()} ${config.url} | token attached:`,
-        !!token,
-      );
 
       if (token) {
         config.headers.Authorization = `Bearer ${token}`;
@@ -33,14 +92,10 @@ api.interceptors.request.use(
 
       return config;
     } catch (error) {
-      console.error("Request interceptor error:", error);
       return Promise.reject(error);
     }
   },
-  (error) => {
-    console.error("Request configuration error:", error);
-    return Promise.reject(error);
-  },
+  (error) => Promise.reject(error),
 );
 
 let onUnauthorized: (() => void) | null = null;
@@ -49,32 +104,137 @@ export const setUnauthorizedHandler = (fn: () => void) => {
   onUnauthorized = fn;
 };
 
-const NO_LOGOUT_ON_401 = [
+const NO_REFRESH_OR_LOGOUT_PATHS = [
   "/auth/login",
   "/auth/logout",
   "/auth/register",
+  "/auth/refresh",
   "/auth/forgot-password",
   "/auth/reset-password",
+  "/auth/open-app/",
   "/auth/change-password",
+  "/auth/verify-password",
   "/auth/2fa/",
+  "/auth/account",
 ];
+
+const normalizeApiPath = (url = ""): string => {
+  const withoutBase = url.startsWith(BASE_URL)
+    ? url.slice(BASE_URL.length)
+    : url;
+  return withoutBase.split("?")[0];
+};
+
+const isExcludedAuthPath = (url = ""): boolean => {
+  const normalized = normalizeApiPath(url);
+  return NO_REFRESH_OR_LOGOUT_PATHS.some((p) => normalized.startsWith(p));
+};
+
+export const clearSessionAndNotify = async () => {
+  try {
+    await tokenStorage.clear();
+    authState.set(false);
+    onUnauthorized?.();
+  } catch (storageError) {
+    console.error("Unauthorized handling error:", storageError);
+  }
+};
+
+let activeRefreshPromise: Promise<{
+  accessToken: string | null;
+  refreshToken: string | null;
+}> | null = null;
+
+/**
+ * Performs a single-flight POST /auth/refresh request and rotates stored tokens.
+ * Concurrent callers share the in-flight request to avoid duplicate rotations.
+ */
+export const refreshAuthSession = async (): Promise<{
+  accessToken: string | null;
+  refreshToken: string | null;
+}> => {
+  if (activeRefreshPromise) {
+    return activeRefreshPromise;
+  }
+
+  activeRefreshPromise = (async () => {
+    const refreshToken = await tokenStorage.getRefreshToken();
+
+    if (Platform.OS !== "web" && !refreshToken) {
+      throw new Error("Refresh token is not available.");
+    }
+
+    const res = await axios.post(
+      `${BASE_URL}/auth/refresh`,
+      refreshToken ? { refreshToken } : {},
+      {
+        timeout: 60000,
+        withCredentials: Platform.OS === "web",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          ...(refreshToken ? { "X-Refresh-Token": refreshToken } : {}),
+        },
+      },
+    );
+
+    const tokens = extractTokensFromResponse(res);
+    if (Platform.OS !== "web" && !tokens.accessToken) {
+      throw new Error("Server did not return a rotated access token.");
+    }
+
+    await tokenStorage.setTokens(tokens);
+    authState.set(true);
+    return tokens;
+  })().finally(() => {
+    activeRefreshPromise = null;
+  });
+
+  return activeRefreshPromise;
+};
 
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError<any>) => {
-    if (error.response?.status === 401) {
-      const url = error.config?.url ?? "";
-      const skip = NO_LOGOUT_ON_401.some((p) => url.startsWith(p));
+    const originalRequest = error.config as RetryableRequestConfig | undefined;
+    const status = error.response?.status;
+    const url = originalRequest?.url ?? "";
+    const excluded = isExcludedAuthPath(url);
 
-      if (!skip) {
-        try {
-          await tokenStorage.clear();
-          authState.set(false);
-          onUnauthorized?.();
-        } catch (storageError) {
-          console.error("Unauthorized handling error:", storageError);
-        }
+    if (
+      status === 401 &&
+      originalRequest &&
+      !excluded &&
+      !originalRequest._retry
+    ) {
+      if (Platform.OS !== "web" && !(await tokenStorage.getRefreshToken())) {
+        await clearSessionAndNotify();
+        return Promise.reject(error);
       }
+      originalRequest._retry = true;
+      try {
+        const refreshed = await refreshAuthSession();
+        if (refreshed.accessToken) {
+          originalRequest.headers.Authorization = `Bearer ${refreshed.accessToken}`;
+        }
+        return api(originalRequest);
+      } catch (refreshError: any) {
+        if (
+          axios.isAxiosError(refreshError) &&
+          (refreshError.response?.status === 401 ||
+            refreshError.response?.status === 403 ||
+            refreshError.response?.status === 400)
+        ) {
+          await clearSessionAndNotify();
+        } else if (!axios.isAxiosError(refreshError)) {
+          await clearSessionAndNotify();
+        }
+        return Promise.reject(refreshError);
+      }
+    }
+
+    if (status === 401 && !excluded) {
+      await clearSessionAndNotify();
     }
 
     return Promise.reject(error);

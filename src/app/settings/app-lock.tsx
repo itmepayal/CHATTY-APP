@@ -1,0 +1,246 @@
+import React, { useState } from "react";
+import { ScrollView, View, Text, Pressable, StyleSheet } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
+import { Ionicons } from "@expo/vector-icons";
+import { usePalette } from "../../components/ui";
+import {
+  Banner,
+  ScreenHeader,
+  SectionTitle,
+  SettingsGroup,
+  ToggleRow,
+  useSettingsStyles,
+} from "../../components/settings/settings";
+import { useAppLock } from "../../hooks/useAppLock";
+import { AppLockTimeout } from "../../lib/storage/appLockStorage";
+import {
+  AppLockSetupModal,
+  PinModalMode,
+} from "../../components/security/AppLockSetupModal";
+
+const TIMEOUT_OPTIONS: { value: AppLockTimeout; label: string }[] = [
+  { value: "immediately", label: "Immediately" },
+  { value: "1m", label: "1 minute" },
+  { value: "5m", label: "5 minutes" },
+  { value: "15m", label: "15 minutes" },
+  { value: "1h", label: "1 hour" },
+];
+
+export default function AppLockSettings() {
+  const p = usePalette();
+  const s = useSettingsStyles();
+  const {
+    isConfigured,
+    autoLockDuration,
+    biometricsEnabled,
+    biometricsSupported,
+    updateTimeout,
+    toggleBiometrics,
+    lockNow,
+  } = useAppLock();
+
+  const [modalMode, setModalMode] = useState<PinModalMode | null>(null);
+  const [banner, setBanner] = useState<{
+    tone: "success" | "danger" | "warn";
+    text: string;
+  } | null>(null);
+
+  return (
+    <SafeAreaView style={s.safe} edges={["top"]}>
+      <StatusBar style={p.isDarkBg ? "light" : "dark"} />
+      <ScreenHeader
+        icon="lock-closed"
+        title="App Lock & PIN"
+        subtitle="Secure Chatty with a 4-digit device PIN"
+      />
+
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }}>
+        {banner && <Banner tone={banner.tone} text={banner.text} />}
+
+        {/* Status card */}
+        <View
+          style={[
+            styles.statusCard,
+            { backgroundColor: p.surface, borderColor: p.border },
+          ]}
+        >
+          <View
+            style={[
+              styles.statusIcon,
+              { backgroundColor: isConfigured ? "#DCFCE7" : p.border },
+            ]}
+          >
+            <Ionicons
+              name={isConfigured ? "shield-checkmark" : "shield-outline"}
+              size={24}
+              color={isConfigured ? "#16A34A" : p.textSub}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.statusTitle, { color: p.text }]}>
+              {isConfigured ? "App Lock is Active" : "App Lock is Disabled"}
+            </Text>
+            <Text style={[styles.statusSub, { color: p.textSub }]}>
+              {isConfigured
+                ? `Locks ${autoLockDuration === "immediately" ? "immediately" : `after ${autoLockDuration}`}`
+                : "Protect your conversations when leaving device unattended"}
+            </Text>
+          </View>
+          {isConfigured && (
+            <Pressable
+              onPress={() => lockNow()}
+              style={[styles.lockNowBtn, { backgroundColor: p.primaryLight }]}
+            >
+              <Ionicons name="lock-closed" size={14} color={p.primary} />
+              <Text style={[styles.lockNowText, { color: p.primary }]}>
+                Lock Now
+              </Text>
+            </Pressable>
+          )}
+        </View>
+
+        {/* Lock Controls */}
+        <SectionTitle icon="keypad-outline" title="PIN & SECURITY" />
+        <SettingsGroup>
+          <ToggleRow
+            icon="keypad-outline"
+            label="Enable App Lock"
+            sub="Require PIN to unlock Chatty on this device"
+            value={isConfigured}
+            onValueChange={(val) => {
+              if (val) setModalMode("SETUP");
+              else setModalMode("DISABLE");
+            }}
+          />
+          {isConfigured && (
+            <Pressable
+              onPress={() => setModalMode("CHANGE")}
+              style={[styles.row, { borderTopWidth: 1, borderColor: p.border }]}
+            >
+              <View style={styles.rowLeft}>
+                <Ionicons name="create-outline" size={20} color={p.text} />
+                <Text style={[styles.rowLabel, { color: p.text }]}>
+                  Change 4-Digit PIN
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={p.textSub} />
+            </Pressable>
+          )}
+        </SettingsGroup>
+
+        {/* Biometrics */}
+        {biometricsSupported && isConfigured && (
+          <>
+            <SectionTitle icon="finger-print-outline" title="BIOMETRIC UNLOCK" />
+            <SettingsGroup>
+              <ToggleRow
+                icon="finger-print-outline"
+                label="Unlock with Biometrics"
+                sub="Use Touch ID / Face ID instead of PIN"
+                value={biometricsEnabled}
+                onValueChange={(val) => toggleBiometrics(val)}
+              />
+            </SettingsGroup>
+          </>
+        )}
+
+        {/* Timeout */}
+        {isConfigured && (
+          <>
+            <SectionTitle icon="time-outline" title="AUTO-LOCK DURATION" />
+            <SettingsGroup>
+              {TIMEOUT_OPTIONS.map((opt, i) => {
+                const selected = autoLockDuration === opt.value;
+                return (
+                  <Pressable
+                    key={opt.value}
+                    onPress={() => updateTimeout(opt.value)}
+                    style={[
+                      styles.row,
+                      i > 0 && { borderTopWidth: 1, borderColor: p.border },
+                    ]}
+                  >
+                    <Text style={[styles.rowLabel, { color: p.text }]}>
+                      {opt.label}
+                    </Text>
+                    {selected && (
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={20}
+                        color={p.primary}
+                      />
+                    )}
+                  </Pressable>
+                );
+              })}
+            </SettingsGroup>
+          </>
+        )}
+      </ScrollView>
+
+      <AppLockSetupModal
+        mode={modalMode}
+        onClose={() => setModalMode(null)}
+        onSuccess={(msg) => {
+          setModalMode(null);
+          setBanner({ tone: "success", text: msg });
+        }}
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  statusCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 16,
+    borderRadius: 20,
+    borderWidth: 1,
+    gap: 14,
+  },
+  statusIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  statusTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  statusSub: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  lockNowBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
+  },
+  lockNowText: {
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+  },
+  rowLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  rowLabel: {
+    fontSize: 14,
+    fontWeight: "500",
+  },
+});

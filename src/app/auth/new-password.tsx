@@ -60,7 +60,8 @@ export default function NewPassword() {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const styles = useStyles();
-  const { token } = useLocalSearchParams<{ token?: string }>();
+  const params = useLocalSearchParams<{ token?: string | string[] }>();
+  const token = Array.isArray(params.token) ? params.token[0] : params.token;
 
   const [fontsLoaded] = useFonts({
     Poppins_400Regular,
@@ -78,8 +79,8 @@ export default function NewPassword() {
 
   const errors = {
     password:
-      password.length < 6 || password.length > 15
-        ? "Password must be 6-15 characters"
+      password.length < 6 || password.length > 128
+        ? "Password must be 6-128 characters"
         : "",
     confirm: confirmPassword !== password ? "Passwords do not match" : "",
   };
@@ -104,7 +105,11 @@ export default function NewPassword() {
         visible: true,
         type: "error",
         title: "Invalid link",
-        message: "Reset link invalid hai. Please naya link mangwao.",
+        message: "This reset link is invalid or incomplete. Please request a new one.",
+        buttons: [
+          { text: "Request new link", onPress: goToForgot },
+          { text: "OK" },
+        ] as AlertButton[],
       });
       return;
     }

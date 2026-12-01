@@ -7,7 +7,7 @@ import React, {
 } from "react";
 import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { alpha } from "../../theme/theme";
 import { Text, fonts, usePalette, UiPalette } from "../../components/ui";
 import AppAlert from "../../components/common/AppAlert";
@@ -18,7 +18,12 @@ import {
   Page,
   SectionTitle,
 } from "../../components/settings/settings";
-import { authApi, apiErrorMessage, SessionItem } from "../../lib/api/auth.api";
+import { authApi, apiErrorMessage } from "../../lib/api/auth.api";
+import {
+  MappedSession,
+  mapSessionItem,
+  sortMappedSessions,
+} from "../../lib/sessions/sessionHelpers";
 
 const DANGER = "#E5484D";
 const GREEN = "#10B981";
@@ -26,17 +31,8 @@ const GREEN_TEXT = "#047857";
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
-type Session = {
-  id: string;
-  title: string;
-  subtitle: string;
-  kind: string;
-  location: string;
-  last: string;
-  signedIn: string;
+type Session = MappedSession & {
   icon: IconName;
-  current: boolean;
-  time: number;
 };
 
 const toIcon = (type?: string): IconName => {
@@ -45,44 +41,10 @@ const toIcon = (type?: string): IconName => {
   return "phone-portrait-outline";
 };
 
-const toKind = (type?: string) => {
-  if (type === "desktop") return "Computer";
-  if (type === "tablet") return "Tablet";
-  return "Phone";
-};
-
-const fmtDate = (s?: string) => {
-  if (!s) return "";
-  const d = new Date(s);
-  if (!Number.isFinite(d.getTime())) return "";
-  return d.toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-};
-
-const toSession = (x: SessionItem): Session => {
-  const title =
-    x.device ||
-    [x.browser, x.os].filter(Boolean).join(" on ") ||
-    "Unknown device";
-
-  const t = x.lastActivity ? new Date(x.lastActivity).getTime() : 0;
-
-  return {
-    id: x.id,
-    title,
-    subtitle: [x.browser, x.os].filter(Boolean).join(" · "),
-    kind: toKind(x.deviceType),
-    location: x.location || "Unknown location",
-    last: x.lastActiveLabel || "Recently active",
-    signedIn: fmtDate(x.createdAt),
-    icon: toIcon(x.deviceType),
-    current: !!x.current,
-    time: Number.isFinite(t) ? t : 0,
-  };
-};
+const toSession = (x: Parameters<typeof mapSessionItem>[0]): Session => ({
+  ...mapSessionItem(x),
+  icon: toIcon(x.deviceType),
+});
 
 /* ---------- small pieces ---------- */
 
@@ -196,6 +158,7 @@ function SkeletonCard({ p }: { p: UiPalette }) {
 
 export default function Sessions() {
   const p = usePalette();
+  const router = useRouter();
   const st = useMemo(() => makeStyles(p), [p]);
 
   const [list, setList] = useState<Session[]>([]);
@@ -207,24 +170,35 @@ export default function Sessions() {
   const [target, setTarget] = useState<Session | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
 
+  const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setErr(undefined);
     try {
       const data = await authApi.getSessions();
-      const mapped = data.map(toSession).sort((a, b) => {
-        if (a.current && !b.current) return -1;
-        if (!a.current && b.current) return 1;
-        return b.time - a.time;
-      });
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
+      const mapped = sortMappedSessions(data.map(toSession));
       setList(mapped);
     } catch (e: any) {
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
       setErr(apiErrorMessage(e, "Could not load sessions"));
     } finally {
-      setLoading(false);
+      if (mountedRef.current && seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
-  // Har baar screen focus hone par fresh list
+  // Load fresh active sessions on focus
   useFocusEffect(
     useCallback(() => {
       setLoading(true);
@@ -233,7 +207,7 @@ export default function Sessions() {
     }, [load]),
   );
 
-  // Success message 4 second baad apne aap hat jaye
+  // Auto-dismiss success banner after 4s
   useEffect(() => {
     if (!msg) return;
     const t = setTimeout(() => setMsg(undefined), 4000);
@@ -253,16 +227,31 @@ export default function Sessions() {
     setMsg(undefined);
 
     try {
-      await authApi.revokeSession(s.id);
+      const res = await authApi.revokeSession(s.id, { isCurrent: s.current });
+      if (!mountedRef.current) return;
+
+      if (res?.currentRevoked || s.current) {
+        setTarget(null);
+        router.replace("/auth/login" as never);
+        return;
+      }
+
       setList((l) => l.filter((x) => x.id !== s.id));
       setMsg(`${s.title} has been signed out.`);
+      await load();
     } catch (e: any) {
+      if (!mountedRef.current) return;
       setErr(apiErrorMessage(e, "Could not sign out this device"));
-      // 404 = session pehle hi hat chuka hai, list refresh kar do
-      if (e?.response?.status === 404) load();
+      const status = e?.response?.status;
+      // 404 (not found) or 409 (already revoked) -> refresh list
+      if (status === 404 || status === 409) {
+        await load();
+      }
     } finally {
-      setBusy(false);
-      setTarget(null);
+      if (mountedRef.current) {
+        setBusy(false);
+        setTarget(null);
+      }
     }
   };
 
@@ -276,17 +265,22 @@ export default function Sessions() {
 
     try {
       const n = await authApi.revokeOtherSessions();
+      if (!mountedRef.current) return;
       await load();
+      if (!mountedRef.current) return;
       setMsg(
         n > 0
           ? `Signed out of ${n} other ${n === 1 ? "device" : "devices"}.`
           : "No other devices were signed in.",
       );
     } catch (e: any) {
+      if (!mountedRef.current) return;
       setErr(apiErrorMessage(e, "Could not sign out other devices"));
     } finally {
-      setBusy(false);
-      setConfirmAll(false);
+      if (mountedRef.current) {
+        setBusy(false);
+        setConfirmAll(false);
+      }
     }
   };
 
@@ -317,11 +311,29 @@ export default function Sessions() {
 
       <View style={st.chipRow}>
         <Chip icon="ellipse" label="Active now" tone="green" p={p} />
-        <Chip icon="location-outline" label={s.location} p={p} />
+        {!!s.last && <Chip icon="time-outline" label={s.last} p={p} />}
+        {!!s.ip && <Chip icon="globe-outline" label={s.ip} p={p} />}
+        {!!s.location && (
+          <Chip icon="location-outline" label={s.location} p={p} />
+        )}
         {!!s.signedIn && (
           <Chip icon="calendar-outline" label={`Since ${s.signedIn}`} p={p} />
         )}
       </View>
+
+      <Pressable
+        onPress={() => setTarget(s)}
+        disabled={busy}
+        style={({ pressed }) => [
+          st.signOutBtn,
+          (pressed || busy) && { opacity: 0.6 },
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel={`Sign out ${s.title}`}
+      >
+        <Ionicons name="log-out-outline" size={16} color={DANGER} />
+        <Text style={st.signOutText}>Sign out this device</Text>
+      </Pressable>
     </View>
   );
 
@@ -336,15 +348,20 @@ export default function Sessions() {
           <Text style={st.name} numberOfLines={1}>
             {s.title}
           </Text>
-          <Text style={st.meta} numberOfLines={1}>
-            {[s.kind, s.subtitle].filter(Boolean).join(" · ")}
-          </Text>
+          {!!(s.kind || s.subtitle) && (
+            <Text style={st.meta} numberOfLines={1}>
+              {[s.kind, s.subtitle].filter(Boolean).join(" · ")}
+            </Text>
+          )}
         </View>
       </View>
 
       <View style={st.chipRow}>
-        <Chip icon="time-outline" label={s.last} p={p} />
-        <Chip icon="location-outline" label={s.location} p={p} />
+        {!!s.last && <Chip icon="time-outline" label={s.last} p={p} />}
+        {!!s.ip && <Chip icon="globe-outline" label={s.ip} p={p} />}
+        {!!s.location && (
+          <Chip icon="location-outline" label={s.location} p={p} />
+        )}
         {!!s.signedIn && (
           <Chip icon="calendar-outline" label={`Since ${s.signedIn}`} p={p} />
         )}
@@ -373,7 +390,9 @@ export default function Sessions() {
       subtitle={
         loading
           ? "Loading..."
-          : `${list.length} device${list.length === 1 ? "" : "s"} signed in`
+          : err && list.length === 0
+            ? "Unable to load sessions"
+            : `${list.length} device${list.length === 1 ? "" : "s"} signed in`
       }
       footer={
         <View style={st.footerCol}>
@@ -413,6 +432,45 @@ export default function Sessions() {
               <SkeletonCard p={p} />
             </View>
           </View>
+        ) : err && list.length === 0 ? (
+          <View style={st.emptyBox}>
+            <View
+              style={[
+                st.emptyIcon,
+                { backgroundColor: alpha(DANGER, 0.14) },
+              ]}
+            >
+              <Ionicons name="alert-circle" size={26} color={DANGER} />
+            </View>
+            <Text style={st.emptyTitle}>Couldn&apos;t load sessions</Text>
+            <Text style={st.empty}>
+              Check your connection and try loading active sessions again.
+            </Text>
+            <View style={{ width: 160, marginTop: 8 }}>
+              <ActionButton
+                label="Retry"
+                icon="refresh-outline"
+                onPress={() => {
+                  setLoading(true);
+                  load();
+                }}
+              />
+            </View>
+          </View>
+        ) : list.length === 0 ? (
+          <View style={st.emptyBox}>
+            <View style={st.emptyIcon}>
+              <Ionicons
+                name="phone-portrait-outline"
+                size={26}
+                color={GREEN_TEXT}
+              />
+            </View>
+            <Text style={st.emptyTitle}>No active sessions</Text>
+            <Text style={st.empty}>
+              No active sessions were returned for your account.
+            </Text>
+          </View>
         ) : (
           <>
             <View style={st.section}>
@@ -446,7 +504,7 @@ export default function Sessions() {
                   </View>
                   <Text style={st.emptyTitle}>All clear</Text>
                   <Text style={st.empty}>
-                    You're signed in on this device only.
+                    You&apos;re signed in on this device only.
                   </Text>
                 </View>
               ) : (
@@ -457,12 +515,18 @@ export default function Sessions() {
         )}
       </View>
 
-      {/* Ek device sign out */}
+      {/* Single device sign out */}
       <AppAlert
         visible={!!target}
         type="warning"
-        title="Sign out this device?"
-        message={`${target?.title ?? "This device"} will be signed out and will need to log in again.`}
+        title={
+          target?.current ? "Sign out current device?" : "Sign out this device?"
+        }
+        message={
+          target?.current
+            ? "You're currently using this device. Signing it out will end this session and return you to login."
+            : `${target?.title ?? "This device"} will be signed out and will need to log in again.`
+        }
         dismissible={!busy}
         buttons={[
           {

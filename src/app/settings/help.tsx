@@ -3,6 +3,7 @@ import { Linking, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Text, fonts, usePalette } from "../../components/ui";
+import AppAlert from "../../components/common/AppAlert";
 import {
   ActionButton,
   Hero,
@@ -10,8 +11,6 @@ import {
   SectionTitle,
 } from "../../components/settings/settings";
 import { alpha, makeUseStyles } from "../../theme/theme";
-
-/* ───────────────────────── Static data ───────────────────────── */
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -197,13 +196,21 @@ const useStyles = makeUseStyles((t) => ({
 
 /* ───────────────────────── Pieces ───────────────────────── */
 
-function ContactRow({ item, last }: { item: ContactItem; last: boolean }) {
+function ContactRow({
+  item,
+  last,
+  onPress,
+}: {
+  item: ContactItem;
+  last: boolean;
+  onPress: (item: ContactItem) => void;
+}) {
   const st = useStyles();
   const p = usePalette();
 
   return (
     <Pressable
-      onPress={() => Linking.openURL(item.url).catch(() => {})}
+      onPress={() => onPress(item)}
       accessibilityRole="button"
       accessibilityLabel={`${item.label}. ${item.sub}`}
       style={({ pressed }) => [st.row, pressed && st.rowPressed]}
@@ -272,12 +279,13 @@ export default function HelpSupport() {
   const st = useStyles();
 
   const [openId, setOpenId] = useState<string | null>(null);
+  const [linkErr, setLinkErr] = useState<string | null>(null);
   const toggle = (id: string) => setOpenId((cur) => (cur === id ? null : id));
 
   const reportProblem = () =>
     Linking.openURL(
       `mailto:${SUPPORT_EMAIL}?subject=Problem%20report%20-%20Chatty`,
-    ).catch(() => {});
+    ).catch(() => setLinkErr("Could not open email client."));
 
   return (
     <Page
@@ -310,19 +318,6 @@ export default function HelpSupport() {
         />
 
         <View style={st.section}>
-          <SectionTitle title="Contact us" icon="mail-outline" />
-          <View style={st.card}>
-            {CONTACTS.map((c, i) => (
-              <ContactRow
-                key={c.id}
-                item={c}
-                last={i === CONTACTS.length - 1}
-              />
-            ))}
-          </View>
-        </View>
-
-        <View style={st.section}>
           <SectionTitle
             title="Frequently asked questions"
             icon="chatbubbles-outline"
@@ -347,6 +342,17 @@ export default function HelpSupport() {
           </Text>
         </View>
       </View>
+
+      <AppAlert
+        visible={!!linkErr}
+        type="error"
+        title="Could not open link"
+        message={linkErr ?? undefined}
+        buttons={[
+          { text: "OK", variant: "primary", onPress: () => setLinkErr(null) },
+        ]}
+        onClose={() => setLinkErr(null)}
+      />
     </Page>
   );
 }

@@ -1,5 +1,10 @@
 import { Platform } from "react-native";
-import { api } from "./client";
+import {
+  api,
+  clearSessionAndNotify,
+  extractTokensFromResponse,
+  refreshAuthSession,
+} from "./client";
 import { tokenStorage } from "../storage/tokenStorage";
 import { authState } from "../storage/authState";
 
@@ -46,6 +51,17 @@ export type TwoFactorDisablePayload = {
   code: string;
 };
 
+export type AdminMfaEnrollPayload = {
+  enrollmentToken: string;
+  code: string;
+};
+
+export type AdminMfaChallenge = {
+  enrollmentToken: string;
+  qrCodeDataUrl?: string;
+  secret?: string;
+};
+
 export type DeleteAccountPayload = {
   confirmation: string;
   password?: string;
@@ -59,6 +75,7 @@ export type SessionItem = {
   browser?: string;
   os?: string;
   deviceType?: "desktop" | "mobile" | "tablet" | string;
+  ip?: string;
   location?: string;
   lastActivity?: string;
   createdAt?: string;
@@ -71,6 +88,15 @@ export type SecurityStatus = {
   loginAlerts: boolean | null;
 };
 
+let pendingAdminMfa: AdminMfaChallenge | null = null;
+
+export const getPendingAdminMfa = (): AdminMfaChallenge | null =>
+  pendingAdminMfa;
+
+export const clearPendingAdminMfa = () => {
+  pendingAdminMfa = null;
+};
+
 export const getChallengeToken = (res: any): string | null => {
   const t =
     res?.data?.data?.challengeToken ??
@@ -78,6 +104,25 @@ export const getChallengeToken = (res: any): string | null => {
     res?.challengeToken ??
     null;
   return typeof t === "string" && t.length > 0 ? t : null;
+};
+
+export const getAdminMfaEnrollment = (res: any): AdminMfaChallenge | null => {
+  const d = res?.data?.data ?? res?.data ?? res;
+  const required = Boolean(d?.mfaEnrollmentRequired);
+  const enrollmentToken =
+    typeof d?.enrollmentToken === "string" && d.enrollmentToken.length > 0
+      ? d.enrollmentToken
+      : null;
+
+  if (!required && !enrollmentToken) return null;
+  if (!enrollmentToken) return null;
+
+  return {
+    enrollmentToken,
+    qrCodeDataUrl:
+      typeof d?.qrCodeDataUrl === "string" ? d.qrCodeDataUrl : undefined,
+    secret: typeof d?.secret === "string" ? d.secret : undefined,
+  };
 };
 
 export type AuthResponse = {
@@ -102,65 +147,22 @@ export const apiErrorMessage = (
   error?.message ||
   fallback;
 
-const asToken = (v: any): string | null =>
-  typeof v === "string" && v.length > 0 ? v.replace(/^Bearer\s+/i, "") : null;
+const saveTokens = async (res: { data?: any; headers?: any }) => {
+  const { accessToken, refreshToken } = extractTokensFromResponse(res);
 
-const pickToken = (res: { data?: any; headers?: any }): string | null => {
-  const data = res?.data;
-  const candidates = [
-    data?.token,
-    data?.accessToken,
-    data?.access_token,
-    data?.data?.token,
-    data?.data?.accessToken,
-    data?.data?.access_token,
-    data?.tokens,
-    data?.data?.tokens,
-    data?.session,
-    data?.data?.session,
-  ];
-
-  for (const c of candidates) {
-    const direct = asToken(c);
-    if (direct) return direct;
-
-    if (c && typeof c === "object") {
-      const inner = asToken(c.accessToken ?? c.access_token ?? c.token);
-      if (inner) return inner;
+  if (!accessToken) {
+    if (refreshToken) {
+      await tokenStorage.setRefreshToken(refreshToken);
     }
-  }
-
-  const h = res?.headers ?? {};
-  return (
-    asToken(h["authorization"]) ??
-    asToken(h["x-access-token"]) ??
-    asToken(h["x-auth-token"])
-  );
-};
-
-const saveToken = async (res: { data?: any; headers?: any }) => {
-  const token = pickToken(res);
-
-  if (!token) {
-    console.log(
-      "No token in response. body keys:",
-      Object.keys(res?.data ?? {}),
-      "data keys:",
-      Object.keys(res?.data?.data ?? {}),
-      "header keys:",
-      Object.keys(res?.headers ?? {}),
-    );
     return false;
   }
 
-  await tokenStorage.set(token);
+  await tokenStorage.setTokens({ accessToken, refreshToken });
   return true;
 };
 
 const finishAuth = async (res: { data?: any; headers?: any }) => {
-  console.log("FINISH AUTH called, token found in response:", !!pickToken(res));
-
-  const saved = await saveToken(res);
+  const saved = await saveTokens(res);
 
   if (Platform.OS === "web") {
     authState.set(true);
@@ -183,11 +185,67 @@ const logError = (label: string, error: any) => {
     error?.code,
     error?.message,
     error?.response?.status,
-    error?.response?.data,
+    error?.response?.data?.message ?? error?.response?.data?.error,
   );
 };
 
-const pickUser = (d: any) => d?.user ?? d?.data?.user ?? d?.data ?? d;
+const pickPayload = (d: any) => d?.data ?? d;
+
+let activeSessionsPromise: Promise<SessionItem[]> | null = null;
+
+export const decodeSessionIdFromToken = (
+  token: string | null | undefined,
+): string | null => {
+  if (!token || typeof token !== "string") return null;
+  const parts = token.split(".");
+  if (parts.length < 2) return null;
+
+  try {
+    const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+    const nodeBuffer = (globalThis as { Buffer?: any }).Buffer;
+    const json =
+      typeof atob === "function"
+        ? atob(padded)
+        : nodeBuffer
+          ? nodeBuffer.from(padded, "base64").toString("utf8")
+          : "";
+    if (!json) return null;
+    const payload = JSON.parse(json);
+    return typeof payload?.sessionId === "string" &&
+      payload.sessionId.length > 0
+      ? payload.sessionId
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+const normalizeSessionItem = (raw: any): SessionItem | null => {
+  if (!raw || typeof raw !== "object") return null;
+  const id = String(raw.id ?? raw._id ?? "").trim();
+  if (!id) return null;
+
+  return {
+    id,
+    ...(typeof raw.device === "string" ? { device: raw.device } : {}),
+    ...(typeof raw.browser === "string" ? { browser: raw.browser } : {}),
+    ...(typeof raw.os === "string" ? { os: raw.os } : {}),
+    ...(typeof raw.deviceType === "string"
+      ? { deviceType: raw.deviceType }
+      : {}),
+    ...(typeof raw.ip === "string" ? { ip: raw.ip } : {}),
+    ...(typeof raw.location === "string" ? { location: raw.location } : {}),
+    ...(typeof raw.lastActivity === "string"
+      ? { lastActivity: raw.lastActivity }
+      : {}),
+    ...(typeof raw.createdAt === "string" ? { createdAt: raw.createdAt } : {}),
+    ...(typeof raw.lastActiveLabel === "string"
+      ? { lastActiveLabel: raw.lastActiveLabel }
+      : {}),
+    current: Boolean(raw.current),
+  };
+};
 
 export const authApi = {
   async register({
@@ -250,12 +308,19 @@ export const authApi = {
         password: payload.password,
       });
 
+      const adminEnrollment = getAdminMfaEnrollment(res);
+      if (adminEnrollment) {
+        pendingAdminMfa = adminEnrollment;
+        return res;
+      }
+
       if (
         res.data?.requires2FA ||
         res.data?.data?.requires2FA ||
+        res.data?.twoFactorRequired ||
+        res.data?.data?.twoFactorRequired ||
         getChallengeToken(res)
       ) {
-        console.log("LOGIN: 2FA required, no token yet (expected)");
         return res;
       }
 
@@ -268,9 +333,20 @@ export const authApi = {
     }
   },
 
+  async refreshTokens() {
+    return refreshAuthSession();
+  },
+
   async logout() {
     try {
-      await api.post("/auth/logout");
+      const refreshToken = await tokenStorage.getRefreshToken();
+      await api.post(
+        "/auth/logout",
+        refreshToken ? { refreshToken } : undefined,
+        refreshToken
+          ? { headers: { "X-Refresh-Token": refreshToken } }
+          : undefined,
+      );
     } catch (error: any) {
       logError("Logout error", error);
     } finally {
@@ -280,9 +356,15 @@ export const authApi = {
   },
 
   async check(force = false): Promise<boolean> {
-    if (Platform.OS !== "web" && !(await tokenStorage.get())) {
-      authState.set(false);
-      return false;
+    if (Platform.OS !== "web") {
+      const [access, refresh] = await Promise.all([
+        tokenStorage.get(),
+        tokenStorage.getRefreshToken(),
+      ]);
+      if (!access && !refresh) {
+        authState.set(false);
+        return false;
+      }
     }
 
     if (!force) {
@@ -291,10 +373,7 @@ export const authApi = {
     }
 
     try {
-      const res = await api.get("/auth/check", {
-        validateStatus: () => true,
-      });
-
+      const res = await api.get("/auth/check");
       const d = res.data;
 
       const ok =
@@ -304,8 +383,29 @@ export const authApi = {
 
       authState.set(ok);
       return ok;
-    } catch {
-      return !!(await tokenStorage.get());
+    } catch (error: any) {
+      if (error?.response) {
+        await tokenStorage.clear();
+        authState.set(false);
+        return false;
+      }
+      const [access, refresh] = await Promise.all([
+        tokenStorage.get(),
+        tokenStorage.getRefreshToken(),
+      ]);
+      return !!(access || refresh);
+    }
+  },
+
+  async verifyPassword(password: string): Promise<boolean> {
+    try {
+      const { data } = await api.post<AuthResponse>("/auth/verify-password", {
+        password,
+      });
+      return Boolean(data?.data?.verified ?? data?.verified ?? true);
+    } catch (error: any) {
+      logError("Verify password error", error);
+      throw error;
     }
   },
 
@@ -403,6 +503,23 @@ export const authApi = {
     }
   },
 
+  async enrollAdminMfa(payload: AdminMfaEnrollPayload) {
+    try {
+      const res = await api.post<AuthResponse>("/auth/2fa/enroll-admin-mfa", {
+        enrollmentToken: payload.enrollmentToken,
+        code: payload.code.trim(),
+      });
+
+      await finishAuth(res);
+      clearPendingAdminMfa();
+
+      return res.data;
+    } catch (error: any) {
+      logError("Admin MFA enrollment error", error);
+      throw error;
+    }
+  },
+
   async disable2FA({ code }: TwoFactorDisablePayload) {
     try {
       const { data } = await api.post<AuthResponse>("/auth/2fa/disable", {
@@ -433,16 +550,20 @@ export const authApi = {
   async getSecurityStatus(): Promise<SecurityStatus> {
     try {
       const res = await api.get("/auth/check");
-      const user = pickUser(res.data);
+      const payload = pickPayload(res.data);
+      const user = payload?.user ?? payload;
 
       const tf =
+        payload?.account?.twoFactorEnabled ??
+        payload?.twoFactorEnabled ??
+        payload?.twoFactor?.enabled ??
         user?.twoFactorEnabled ??
         user?.isTwoFactorEnabled ??
         user?.is2FAEnabled ??
         user?.twoFactor?.enabled ??
         null;
 
-      const la = user?.loginAlerts ?? null;
+      const la = payload?.loginAlerts ?? user?.loginAlerts ?? null;
 
       return {
         twoFactorEnabled: typeof tf === "boolean" ? tf : null,
@@ -478,22 +599,54 @@ export const authApi = {
   },
 
   async getSessions(): Promise<SessionItem[]> {
-    try {
-      const res = await api.get("/auth/sessions");
-      const list = res.data?.data?.sessions ?? res.data?.sessions ?? [];
-      return Array.isArray(list) ? list : [];
-    } catch (error: any) {
-      logError("Get sessions error", error);
-      throw error;
+    if (activeSessionsPromise) {
+      return activeSessionsPromise;
     }
+
+    activeSessionsPromise = (async () => {
+      try {
+        const res = await api.get("/auth/sessions");
+        const list = res.data?.data?.sessions ?? res.data?.sessions ?? [];
+        if (!Array.isArray(list)) return [];
+        return list
+          .map(normalizeSessionItem)
+          .filter((item): item is SessionItem => item !== null);
+      } catch (error: any) {
+        logError("Get sessions error", error);
+        throw error;
+      } finally {
+        activeSessionsPromise = null;
+      }
+    })();
+
+    return activeSessionsPromise;
   },
 
-  async revokeSession(sessionId: string) {
+  async revokeSession(sessionId: string, opts?: { isCurrent?: boolean }) {
+    const trimmedId = typeof sessionId === "string" ? sessionId.trim() : "";
+    if (!trimmedId) {
+      throw new Error("Invalid session ID.");
+    }
+
     try {
+      const currentToken = await tokenStorage.get();
+      const tokenSessionId = decodeSessionIdFromToken(currentToken);
+      const isCurrentSession =
+        Boolean(opts?.isCurrent) ||
+        (tokenSessionId !== null && tokenSessionId === trimmedId);
+
       const { data } = await api.delete<AuthResponse>(
-        `/auth/sessions/${encodeURIComponent(sessionId)}`,
+        `/auth/sessions/${encodeURIComponent(trimmedId)}`,
       );
-      return data;
+
+      if (isCurrentSession) {
+        await clearSessionAndNotify();
+      }
+
+      return {
+        ...(data && typeof data === "object" ? data : {}),
+        currentRevoked: isCurrentSession,
+      };
     } catch (error: any) {
       logError("Revoke session error", error);
       throw error;

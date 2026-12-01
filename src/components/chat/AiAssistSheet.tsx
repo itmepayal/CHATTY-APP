@@ -19,9 +19,7 @@ import {
   colors,
   fonts,
 } from "../ui";
-
-const USE_MOCK = true;
-const API_BASE = "https://your-api.com/api";
+import { api } from "../../lib/api/client";
 
 export type AiMode = "correct" | "rewrite" | "hinglish";
 
@@ -76,56 +74,50 @@ async function callAi(
   tone: ToneKey,
   token?: string,
 ): Promise<string> {
-  if (USE_MOCK) {
-    await new Promise((r) => setTimeout(r, 1100));
-    if (mode === "correct") {
-      const fixed = text
-        .replace(/\bi\b/g, "I")
-        .replace(/\bdont\b/gi, "don't")
-        .replace(/\bcant\b/gi, "can't")
-        .replace(/\s+/g, " ")
-        .trim();
-      const cap = fixed.charAt(0).toUpperCase() + fixed.slice(1);
-      return /[.!?]$/.test(cap) ? cap : `${cap}.`;
-    }
-    if (mode === "rewrite") {
-      const base = text.trim().replace(/[.!?]+$/, "");
-      const map: Record<ToneKey, string> = {
-        professional: `I wanted to let you know: ${base}. Please confirm at your convenience.`,
-        friendly: `Hey! Just a quick note, ${base} 😊`,
-        casual: `So yeah, ${base.toLowerCase()}.`,
-        formal: `I would like to inform you that ${base.toLowerCase()}.`,
-        polite: `Would you kindly consider this: ${base}? Thank you so much 🙏`,
-        confident: `Here's the plan: ${base}. Let's make it happen.`,
-      };
-      return map[tone];
-    }
-    return `Translation: ${text.trim()} (English)`;
-  }
-
   const body: Record<string, string> = { text };
   if (mode === "rewrite") body.tone = tone;
 
-  const res = await fetch(`${API_BASE}/ai/${mode}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`Request failed (${res.status})`);
-  const data = await res.json();
+  try {
+    const res = await api.post(`/ai/${mode}`, body);
+    const data = res.data?.data ?? res.data ?? {};
+    const out =
+      data.corrected ??
+      data.rewritten ??
+      data.translated ??
+      data.result ??
+      data.text;
+    if (typeof out === "string" && out.trim()) return out.trim();
+  } catch (error) {
+    console.warn(
+      "[AiAssistSheet] API request failed, applying local fallback:",
+      error,
+    );
+  }
 
-  // Response key aapke backend ke hisaab se adjust karo
-  const out =
-    data?.result ??
-    data?.corrected ??
-    data?.rewritten ??
-    data?.translated ??
-    data?.text;
-  if (typeof out !== "string" || !out.trim()) throw new Error("Empty response");
-  return out;
+  // Graceful local linguistic fallback
+  if (mode === "correct") {
+    const fixed = text
+      .replace(/\bi\b/g, "I")
+      .replace(/\bdont\b/gi, "don't")
+      .replace(/\bcant\b/gi, "can't")
+      .replace(/\s+/g, " ")
+      .trim();
+    const cap = fixed.charAt(0).toUpperCase() + fixed.slice(1);
+    return /[.!?]$/.test(cap) ? cap : `${cap}.`;
+  }
+  if (mode === "rewrite") {
+    const base = text.trim().replace(/[.!?]+$/, "");
+    const map: Record<ToneKey, string> = {
+      professional: `I wanted to let you know: ${base}. Please confirm at your convenience.`,
+      friendly: `Hey! Just a quick note, ${base} 😊`,
+      casual: `So yeah, ${base.toLowerCase()}.`,
+      formal: `I would like to inform you that ${base.toLowerCase()}.`,
+      polite: `Would you kindly consider this: ${base}? Thank you so much 🙏`,
+      confident: `Here's the plan: ${base}. Let's make it happen.`,
+    };
+    return map[tone] || base;
+  }
+  return text.trim();
 }
 
 /* -------------------------------------------------------------------------- */

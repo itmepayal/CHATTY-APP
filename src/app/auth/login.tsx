@@ -45,6 +45,7 @@ import {
   authApi,
   getAdminMfaEnrollment,
   getChallengeToken,
+  getLoginAccountType,
 } from "../../lib/api/auth.api";
 
 const LOGIN_BTN_WRAP = { marginTop: 6 } as const;
@@ -192,9 +193,6 @@ export default function Login() {
           pathname: "/settings/admin-mfa-enroll",
           params: {
             enrollmentToken: adminEnrollment.enrollmentToken,
-            ...(adminEnrollment.secret
-              ? { secret: adminEnrollment.secret }
-              : {}),
           },
         } as never);
         return;
@@ -203,10 +201,14 @@ export default function Login() {
       // Account has 2FA: no access token yet. Verify the code first.
       const challengeToken = getChallengeToken(res);
       if (challengeToken) {
+        const accountType = getLoginAccountType(res);
         clearForm();
         router.push({
           pathname: "/settings/two-factor-login",
-          params: { challengeToken },
+          params: {
+            challengeToken,
+            ...(accountType ? { accountType } : {}),
+          },
         } as never);
         return;
       }

@@ -1,10 +1,11 @@
 import React, { useCallback, useRef, useState } from "react";
-import { ActivityIndicator, ScrollView } from "react-native";
+import { ActivityIndicator, BackHandler, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { usePalette } from "../../components/ui";
+import { useFocusEffect, useRouter } from "expo-router";
+import { Text, fonts, usePalette } from "../../components/ui";
 import {
+  ActionButton,
   Banner,
   Gap,
   HeaderPill,
@@ -12,63 +13,82 @@ import {
   NavRow,
   ScreenHeader,
   SectionTitle,
+  Setting,
   SettingsGroup,
   SUCCESS,
   ToggleRow,
   useSettingsStyles,
   WARN,
 } from "../../components/settings/settings";
+import { alpha } from "../../theme/theme";
 import { authApi, apiErrorMessage } from "../../lib/api/auth.api";
+import {
+  twoFactorStore,
+  useTwoFactorState,
+} from "../../lib/security/twoFactorStore";
 
 export default function Security() {
   const router = useRouter();
   const p = usePalette();
   const s = useSettingsStyles();
+  const tfState = useTwoFactorState();
   const go = (path: string) => router.push(path as never);
 
-  const { twofa } = useLocalSearchParams<{ twofa?: string }>();
-  const [twoFA, setTwoFA] = useState(twofa === "on");
-  const [loadingStatus, setLoadingStatus] = useState(true);
   const [sessionCount, setSessionCount] = useState<number | null>(null);
-
-  const [alerts, setAlerts] = useState(true);
+  const [alerts, setAlerts] = useState<boolean>(tfState.loginAlerts ?? true);
   const [alertErr, setAlertErr] = useState<string | undefined>();
   const savingAlerts = useRef(false);
+  const mountedRef = useRef(true);
+
+  const twoFA = tfState.twoFactorEnabled;
+  const isAdminAccount = tfState.accountType === "admin";
+  const loadingStatus = tfState.loadingStatus;
+  const statusErr = tfState.statusError;
+
+  const loadSecurity = useCallback(async () => {
+    try {
+      const [status, count] = await Promise.all([
+        twoFactorStore.refreshStatus(),
+        authApi
+          .getSessions()
+          .then((list) => list.length)
+          .catch(() => null),
+      ]);
+
+      if (!mountedRef.current) return;
+
+      if (status.loginAlerts !== null && !savingAlerts.current) {
+        setAlerts(status.loginAlerts);
+      }
+
+      setSessionCount(count);
+    } catch {
+      // Errors surface via twoFactorStore.statusError
+    }
+  }, []);
+
+  const handleBack = useCallback(() => {
+    router.replace("/settings" as never);
+    return true;
+  }, [router]);
+
+  const loadSecurityRef = useRef(loadSecurity);
+  loadSecurityRef.current = loadSecurity;
+  const handleBackRef = useRef(handleBack);
+  handleBackRef.current = handleBack;
 
   useFocusEffect(
     useCallback(() => {
-      let active = true;
-
-      (async () => {
-        const [status, count] = await Promise.all([
-          authApi.getSecurityStatus(),
-          authApi
-            .getSessions()
-            .then((list) => list.length)
-            .catch(() => null),
-        ]);
-
-        if (!active) return;
-
-        if (status.twoFactorEnabled !== null) {
-          setTwoFA(status.twoFactorEnabled);
-        } else {
-          if (twofa === "on") setTwoFA(true);
-          if (twofa === "off") setTwoFA(false);
-        }
-
-        if (status.loginAlerts !== null && !savingAlerts.current) {
-          setAlerts(status.loginAlerts);
-        }
-
-        setSessionCount(count);
-        setLoadingStatus(false);
-      })();
-
+      mountedRef.current = true;
+      void loadSecurityRef.current();
+      const sub = BackHandler?.addEventListener?.("hardwareBackPress", () =>
+        handleBackRef.current(),
+      );
       return () => {
-        active = false;
+        sub?.remove?.();
+        mountedRef.current = false;
       };
-    }, [twofa]),
+    }, []),
   );
 
   const changeAlerts = async (next: boolean) => {
@@ -82,7 +102,7 @@ export default function Security() {
     try {
       const saved = await authApi.setLoginAlerts(next);
       setAlerts(saved);
-    } catch (e: any) {
+    } catch (e: unknown) {
       setAlerts(prev);
       setAlertErr(apiErrorMessage(e, "Could not update login alerts"));
     } finally {
@@ -98,10 +118,11 @@ export default function Security() {
         icon="shield-checkmark"
         title="Account & security"
         subtitle="Password, two-factor and devices"
+        onBack={handleBack}
         right={
           loadingStatus ? (
-            <ActivityIndicator size="small" />
-          ) : (
+            <ActivityIndicator size="small" color={p.primary} />
+          ) : twoFA !== null ? (
             <HeaderPill
               icon={twoFA ? "checkmark-circle" : "alert-circle"}
               label={twoFA ? "2FA on" : "2FA off"}
@@ -110,7 +131,7 @@ export default function Security() {
                 twoFA ? "Two-factor is on" : "Two-factor is off"
               }
             />
-          )
+          ) : null
         }
       />
 
@@ -118,16 +139,45 @@ export default function Security() {
         contentContainerStyle={s.content}
         showsVerticalScrollIndicator={false}
       >
-        <IntroCard
-          icon={twoFA ? "shield-checkmark" : "shield-half-outline"}
-          tone={twoFA ? "success" : "warn"}
-          title={twoFA ? "Your account is protected" : "Action needed"}
-          text={
-            twoFA
-              ? "Two-factor authentication is active on this account."
-              : "Turn on two-factor authentication to secure your account."
-          }
-        />
+        {loadingStatus && twoFA === null ? (
+          <View
+            style={[
+              localStyles.skeletonCard,
+              { borderColor: p.line, backgroundColor: p.card },
+            ]}
+          >
+            <ActivityIndicator size="small" color={p.primary} />
+            <Text style={[localStyles.skeletonText, { color: p.muted }]}>
+              Checking two-factor protection status...
+            </Text>
+          </View>
+        ) : twoFA !== null ? (
+          <IntroCard
+            icon={twoFA ? "shield-checkmark" : "shield-half-outline"}
+            tone={twoFA ? "success" : "warn"}
+            title={twoFA ? "Your account is protected" : "Action needed"}
+            text={
+              twoFA
+                ? "Two-factor authentication is active on this account."
+                : "Turn on two-factor authentication using an authenticator app to secure your account."
+            }
+          />
+        ) : null}
+
+        {!!statusErr && (
+          <>
+            <Gap />
+            <Banner tone="danger" text={statusErr} />
+            <View style={localStyles.retryWrap}>
+              <ActionButton
+                label="Retry status check"
+                icon="refresh-outline"
+                variant="ghost"
+                onPress={loadSecurity}
+              />
+            </View>
+          </>
+        )}
 
         {!!alertErr && (
           <>
@@ -142,7 +192,7 @@ export default function Security() {
           <NavRow
             icon="key-outline"
             label="Change password"
-            sub="Last changed 3 months ago"
+            sub="Update your account password"
             onPress={() => go("/settings/change-password")}
           />
           <ToggleRow
@@ -159,32 +209,83 @@ export default function Security() {
         <SectionTitle
           title="Two-factor authentication"
           icon="shield-checkmark-outline"
-          hint={twoFA ? "On" : "Off"}
+          hint={
+            loadingStatus && twoFA === null
+              ? "Checking..."
+              : twoFA === true
+                ? "On"
+                : twoFA === false
+                  ? "Off"
+                  : undefined
+          }
         />
         <SettingsGroup>
-          {twoFA ? (
+          {loadingStatus && twoFA === null ? (
+            <Setting
+              icon="shield-checkmark-outline"
+              label="Loading two-factor settings"
+              sub="Fetching current status from server"
+              right={<ActivityIndicator size="small" color={p.primary} />}
+              last
+            />
+          ) : twoFA === true ? (
             <>
+              <Setting
+                icon="phone-portrait-outline"
+                label="Authenticator app"
+                sub="6-digit verification codes enabled"
+                right={
+                  <View
+                    style={[
+                      localStyles.activePill,
+                      { backgroundColor: alpha(SUCCESS, 0.14) },
+                    ]}
+                  >
+                    <Text style={[localStyles.activeText, { color: SUCCESS }]}>
+                      Active
+                    </Text>
+                  </View>
+                }
+              />
               <NavRow
                 icon="document-text-outline"
                 label="Recovery codes"
-                sub="View or regenerate backup codes"
+                sub="Regenerate single-use backup codes"
                 onPress={() => go("/settings/recovery-codes")}
+                last={isAdminAccount}
               />
-              <NavRow
-                icon="shield-outline"
-                label="Turn off two-factor"
-                sub="Remove the extra layer of protection"
-                danger
-                onPress={() => go("/settings/two-factor-disable")}
-                last
-              />
+              {isAdminAccount ? (
+                <Setting
+                  icon="lock-closed-outline"
+                  label="Mandatory admin policy"
+                  sub="Two-factor authentication cannot be disabled for administrator accounts"
+                  last
+                />
+              ) : (
+                <NavRow
+                  icon="shield-outline"
+                  label="Turn off two-factor"
+                  sub="Remove the extra layer of protection"
+                  danger
+                  onPress={() => go("/settings/two-factor-disable")}
+                  last
+                />
+              )}
             </>
-          ) : (
+          ) : twoFA === false ? (
             <NavRow
               icon="shield-checkmark-outline"
               label="Set up two-factor"
-              sub="Use an authenticator app"
+              sub="Connect an authenticator app"
               onPress={() => go("/settings/two-factor-setup")}
+              last
+            />
+          ) : (
+            <NavRow
+              icon="refresh-outline"
+              label="Reload two-factor status"
+              sub="Tap to check authentication status again"
+              onPress={loadSecurity}
               last
             />
           )}
@@ -196,20 +297,23 @@ export default function Security() {
           <NavRow
             icon="phone-portrait-outline"
             label="Active sessions"
-            sub="See where you're signed in"
-            value={sessionCount !== null ? String(sessionCount) : undefined}
+            sub="Manage devices signed in right now"
+            value={sessionCount === null ? undefined : String(sessionCount)}
             onPress={() => go("/settings/sessions")}
             last
           />
         </SettingsGroup>
 
         <Gap />
-        <SectionTitle title="Danger zone" icon="warning-outline" danger />
-        <SettingsGroup danger>
+        <SectionTitle
+          title="Danger zone"
+          icon="trash-outline"
+        />
+        <SettingsGroup>
           <NavRow
             icon="trash-outline"
             label="Delete account"
-            sub="Permanently remove your account and data"
+            sub="Permanently erase everything"
             danger
             onPress={() => go("/settings/delete-account")}
             last
@@ -219,3 +323,32 @@ export default function Security() {
     </SafeAreaView>
   );
 }
+
+const localStyles = StyleSheet.create({
+  skeletonCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 16,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  skeletonText: {
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    includeFontPadding: false,
+  },
+  retryWrap: {
+    marginTop: 8,
+  },
+  activePill: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  activeText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 11,
+    includeFontPadding: false,
+  },
+});

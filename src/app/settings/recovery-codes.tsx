@@ -1,77 +1,154 @@
-import React, { useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, Keyboard, Share, StyleSheet, View } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  BackHandler,
+  Keyboard,
+  Share,
+  StyleSheet,
+  View,
+} from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Text, fonts, usePalette, UiPalette } from "../../components/ui";
+import { Text, UiPalette, fonts, usePalette } from "../../components/ui";
 import AppAlert from "../../components/common/AppAlert";
+import { RecoveryCodesPanel } from "../../components/security/RecoveryCodesPanel";
 import {
   ActionButton,
   Banner,
   Hero,
-  IntroCard,
   OtpInput,
   Page,
   SectionTitle,
 } from "../../components/settings/settings";
 import { apiErrorMessage, authApi } from "../../lib/api/auth.api";
+import { parseRecoveryCodesData } from "../../lib/security/twoFactorHelpers";
+import {
+  twoFactorStore,
+  useTwoFactorState,
+} from "../../lib/security/twoFactorStore";
 
 export default function RecoveryCodes() {
   const p = usePalette();
   const router = useRouter();
   const st = useMemo(() => makeStyles(p), [p]);
+  const tfState = useTwoFactorState();
 
-  const [checking, setChecking] = useState(true);
-  const [twoFAEnabled, setTwoFAEnabled] = useState<boolean | null>(null);
+  const [checking, setChecking] = useState(tfState.loadingStatus);
+  const twoFAEnabled = tfState.twoFactorEnabled;
+  const statusErr = tfState.statusError;
+
   const [code, setCode] = useState("");
   const [tried, setTried] = useState(false);
+  const [confirmRegen, setConfirmRegen] = useState(false);
   const [loading, setLoading] = useState(false);
+
   const [codes, setCodes] = useState<string[] | null>(null);
+  const [codesWarning, setCodesWarning] = useState<string | undefined>();
   const [done, setDone] = useState(false);
   const [apiErr, setApiErr] = useState<string | undefined>();
 
+  const submittingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const confirmRegenRef = useRef(false);
+  confirmRegenRef.current = confirmRegen;
+  const loadingRef = useRef(false);
+  loadingRef.current = loading;
+
+  const resetScreenState = useCallback(() => {
+    setCode("");
+    setTried(false);
+    setConfirmRegen(false);
+    setLoading(false);
+    setCodes(null);
+    setCodesWarning(undefined);
+    setDone(false);
+    setApiErr(undefined);
+    submittingRef.current = false;
+  }, []);
+
+  const goBackToSecurity = useCallback(() => {
+    resetScreenState();
+    router.replace("/settings/security" as never);
+  }, [resetScreenState, router]);
+
+  const handleBack = useCallback(() => {
+    if (loadingRef.current) return true;
+    if (confirmRegenRef.current) {
+      setConfirmRegen(false);
+      return true;
+    }
+    goBackToSecurity();
+    return true;
+  }, [goBackToSecurity]);
+
+  const backRef = useRef(handleBack);
+  backRef.current = handleBack;
+
+  const loadStatus = useCallback(async () => {
+    setChecking(true);
+    try {
+      await twoFactorStore.refreshStatus();
+    } finally {
+      if (mountedRef.current) setChecking(false);
+    }
+  }, []);
+
+  const loadStatusRef = useRef(loadStatus);
+  loadStatusRef.current = loadStatus;
+
+  // Expo Router <Tabs> keeps mounted; scrub codes & transient input cleanly on blur
   useFocusEffect(
     useCallback(() => {
-      let active = true;
-      setChecking(true);
-      authApi
-        .get2FAStatus()
-        .then((enabled) => {
-          if (active) setTwoFAEnabled(enabled);
-        })
-        .catch(() => {
-          if (active) setTwoFAEnabled(null);
-        })
-        .finally(() => {
-          if (active) setChecking(false);
-        });
+      mountedRef.current = true;
+      void loadStatusRef.current();
+
+      const sub = BackHandler?.addEventListener?.("hardwareBackPress", () =>
+        backRef.current(),
+      );
+
       return () => {
-        active = false;
+        mountedRef.current = false;
+        sub?.remove?.();
+        resetScreenState();
       };
-    }, []),
+    }, [resetScreenState]),
   );
+
+  useEffect(() => resetScreenState, [resetScreenState]);
 
   const errCode =
     tried && code.length !== 6 ? "Enter the 6-digit code" : apiErr;
 
-  /* POST /auth/2fa/recovery-codes/regenerate { code } */
-  const regenerate = async () => {
-    if (loading) return;
+  const requestRegenerate = () => {
+    if (loading || submittingRef.current) return;
     setTried(true);
     setApiErr(undefined);
     if (code.length !== 6) return;
+    setConfirmRegen(true);
+  };
 
+  /* POST /auth/2fa/recovery-codes/regenerate { code } */
+  const regenerate = async () => {
+    if (loading || submittingRef.current || code.length !== 6) return;
+    submittingRef.current = true;
     setLoading(true);
+    setConfirmRegen(false);
+    setApiErr(undefined);
+
     try {
       const res = await authApi.regenerateRecoveryCodes({ code });
-      const d = res?.data ?? res;
-      const rc = d?.recoveryCodes ?? d?.backupCodes ?? d?.codes;
-      setCodes(Array.isArray(rc) ? rc.map(String) : []);
+      if (!mountedRef.current) return;
+      const parsed = parseRecoveryCodesData(res);
+      setCodes(parsed.recoveryCodes);
+      setCodesWarning(parsed.warning);
       setCode("");
       setTried(false);
       Keyboard.dismiss();
-    } catch (e: any) {
+    } catch (e: unknown) {
+      if (!mountedRef.current) return;
       setApiErr(apiErrorMessage(e, "Could not regenerate recovery codes."));
     } finally {
-      setLoading(false);
+      submittingRef.current = false;
+      if (mountedRef.current) setLoading(false);
     }
   };
 
@@ -90,9 +167,37 @@ export default function RecoveryCodes() {
         icon="document-text-outline"
         title="Recovery codes"
         subtitle="Manage backup sign-in codes"
+        onBack={() => {
+          void handleBack();
+        }}
       >
         <View style={st.loadingBox}>
           <ActivityIndicator size="small" color={p.primary} />
+          <Text style={st.loadingText}>Checking two-factor status...</Text>
+        </View>
+      </Page>
+    );
+  }
+
+  if (statusErr && twoFAEnabled === null) {
+    return (
+      <Page
+        icon="document-text-outline"
+        title="Recovery codes"
+        subtitle="Unable to verify status"
+        onBack={() => {
+          void handleBack();
+        }}
+        footer={
+          <ActionButton
+            label="Retry"
+            icon="refresh-outline"
+            onPress={loadStatus}
+          />
+        }
+      >
+        <View style={st.stack}>
+          <Banner tone="danger" text={statusErr} />
         </View>
       </Page>
     );
@@ -104,11 +209,14 @@ export default function RecoveryCodes() {
         icon="document-text-outline"
         title="Recovery codes"
         subtitle="Two-factor authentication required"
+        onBack={() => {
+          void handleBack();
+        }}
         footer={
           <ActionButton
             label="Set up two-factor"
             icon="shield-checkmark-outline"
-            onPress={() => router.replace("/settings/two-factor-setup" as never)}
+            onPress={() => router.push("/settings/two-factor-setup" as never)}
           />
         }
       >
@@ -128,6 +236,9 @@ export default function RecoveryCodes() {
         icon="key-outline"
         title="New recovery codes"
         subtitle="Save these in a safe place"
+        onBack={() => {
+          void handleBack();
+        }}
         footer={
           <View style={st.footerRow}>
             <ActionButton
@@ -148,32 +259,16 @@ export default function RecoveryCodes() {
         }
       >
         <View style={st.stack}>
-          <IntroCard
-            icon="warning"
-            tone="warn"
-            title="Previous codes invalidated"
-            text="Your old recovery codes no longer work. Each new code works once and won't be shown again."
+          <RecoveryCodesPanel
+            codes={codes}
+            warningTitle="Previous codes invalidated"
+            warning={
+              codesWarning ||
+              "Your old recovery codes no longer work. Each new code works once and won't be shown again."
+            }
+            sectionTitle="Your backup codes"
+            emptyMessage="No recovery codes were returned by the server."
           />
-
-          <View style={st.section}>
-            <SectionTitle title="Your backup codes" icon="key-outline" />
-            {codes.length ? (
-              <View style={st.grid}>
-                {codes.map((c) => (
-                  <View key={c} style={st.codeChip}>
-                    <Text selectable style={st.code}>
-                      {c}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            ) : (
-              <Banner
-                tone="warn"
-                text="No recovery codes were returned by the server."
-              />
-            )}
-          </View>
         </View>
 
         <AppAlert
@@ -186,10 +281,10 @@ export default function RecoveryCodes() {
             {
               text: "Done",
               variant: "primary",
-              onPress: () => router.back(),
+              onPress: goBackToSecurity,
             },
           ]}
-          onClose={() => setDone(false)}
+          onClose={goBackToSecurity}
         />
       </Page>
     );
@@ -200,6 +295,9 @@ export default function RecoveryCodes() {
       icon="document-text-outline"
       title="Recovery codes"
       subtitle="Regenerate backup codes"
+      onBack={() => {
+        void handleBack();
+      }}
       footer={
         <View style={st.footerRow}>
           <ActionButton
@@ -207,7 +305,9 @@ export default function RecoveryCodes() {
             variant="ghost"
             flex={1}
             disabled={loading}
-            onPress={() => router.back()}
+            onPress={() => {
+              void handleBack();
+            }}
           />
           <ActionButton
             label={loading ? "Generating..." : "Regenerate codes"}
@@ -215,7 +315,7 @@ export default function RecoveryCodes() {
             flex={1.4}
             loading={loading}
             disabled={code.length !== 6}
-            onPress={regenerate}
+            onPress={requestRegenerate}
           />
         </View>
       }
@@ -225,7 +325,7 @@ export default function RecoveryCodes() {
           icon="key"
           tone="warn"
           title="Replace your recovery codes?"
-          text="Generating new recovery codes will immediately invalidate all previously saved backup codes."
+          text="For your security, existing codes cannot be viewed again. Regenerating replaces all previous backup codes with a fresh set."
         />
 
         <View style={st.section}>
@@ -246,6 +346,27 @@ export default function RecoveryCodes() {
           />
         </View>
       </View>
+
+      <AppAlert
+        visible={confirmRegen}
+        type="warning"
+        title="Invalidate old recovery codes?"
+        message="All previously saved recovery codes will immediately stop working once new codes are generated."
+        dismissible={!loading}
+        buttons={[
+          {
+            text: loading ? "Generating..." : "Regenerate",
+            variant: "primary",
+            onPress: regenerate,
+          },
+          {
+            text: "Cancel",
+            variant: "secondary",
+            onPress: () => !loading && setConfirmRegen(false),
+          },
+        ]}
+        onClose={() => !loading && setConfirmRegen(false)}
+      />
     </Page>
   );
 }
@@ -254,8 +375,15 @@ const makeStyles = (p: UiPalette) =>
   StyleSheet.create({
     loadingBox: {
       paddingVertical: 40,
+      gap: 10,
       alignItems: "center",
       justifyContent: "center",
+    },
+    loadingText: {
+      fontFamily: fonts.regular,
+      fontSize: 13,
+      color: p.muted,
+      includeFontPadding: false,
     },
     stack: { gap: 26 },
     section: { gap: 4 },
@@ -264,22 +392,5 @@ const makeStyles = (p: UiPalette) =>
       alignItems: "center",
       gap: 10,
       width: "100%",
-    },
-    grid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
-    codeChip: {
-      flexBasis: "48%",
-      flexGrow: 1,
-      paddingVertical: 13,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: p.line,
-      backgroundColor: p.card,
-      alignItems: "center",
-    },
-    code: {
-      fontFamily: fonts.semiBold,
-      fontSize: 14,
-      letterSpacing: 1,
-      color: p.text,
     },
   });

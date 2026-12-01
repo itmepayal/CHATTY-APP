@@ -1,17 +1,14 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Image, Keyboard, Share, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Keyboard, Share, StyleSheet, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import QRCode from "react-native-qrcode-svg";
-import { alpha } from "../../theme/theme";
-import { Text, fonts, usePalette, UiPalette } from "../../components/ui";
+import { Text, UiPalette, fonts, usePalette } from "../../components/ui";
 import AppAlert from "../../components/common/AppAlert";
+import { RecoveryCodesPanel } from "../../components/security/RecoveryCodesPanel";
+import { TwoFactorQrCard } from "../../components/security/TwoFactorQrCard";
 import {
   ActionButton,
   Banner,
-  Card,
   Hero,
-  IntroCard,
   OtpInput,
   Page,
   SectionTitle,
@@ -23,14 +20,13 @@ import {
   clearPendingAdminMfa,
   getPendingAdminMfa,
 } from "../../lib/api/auth.api";
+import {
+  isExpiredChallengeError,
+  normalizeManualKey,
+  parseRecoveryCodesData,
+} from "../../lib/security/twoFactorHelpers";
 
 const LABELS = ["Scan", "Backup"];
-
-const groupSecret = (s: string) =>
-  s
-    .replace(/\s+/g, "")
-    .replace(/(.{4})/g, "$1 ")
-    .trim();
 
 export default function AdminMfaEnroll() {
   const p = usePalette();
@@ -38,77 +34,97 @@ export default function AdminMfaEnroll() {
   const st = useMemo(() => makeStyles(p), [p]);
   const params = useLocalSearchParams<{
     enrollmentToken?: string;
-    secret?: string;
   }>();
 
-  const pending = getPendingAdminMfa();
+  // Keep secret & QR strictly in ephemeral memory (never URL params)
+  const [initialChallenge, setInitialChallenge] = useState(() =>
+    getPendingAdminMfa(),
+  );
+
   const paramToken = Array.isArray(params.enrollmentToken)
     ? params.enrollmentToken[0]
     : params.enrollmentToken;
-  const paramSecret = Array.isArray(params.secret)
-    ? params.secret[0]
-    : params.secret;
 
-  const enrollmentToken = pending?.enrollmentToken ?? paramToken ?? "";
-  const qrImage = pending?.qrCodeDataUrl;
-  const secret = pending?.secret ?? paramSecret ?? "";
-  const otpauthUri = secret
-    ? `otpauth://totp/Chatty:Admin?secret=${encodeURIComponent(secret)}&issuer=Chatty`
-    : undefined;
+  const enrollmentToken =
+    initialChallenge?.enrollmentToken ??
+    (typeof paramToken === "string" ? paramToken : "");
 
   const [step, setStep] = useState<1 | 2>(1);
   const [code, setCode] = useState("");
   const [tried, setTried] = useState(false);
   const [loading, setLoading] = useState(false);
   const [codes, setCodes] = useState<string[]>([]);
+  const [codesWarning, setCodesWarning] = useState<string | undefined>();
   const [done, setDone] = useState(false);
   const [apiErr, setApiErr] = useState<string | undefined>();
+  const [sessionExpired, setSessionExpired] = useState(false);
 
-  useEffect(() => {
-    return () => {
-      // Clear ephemeral challenge if user leaves before enrolling.
-      if (step === 1) clearPendingAdminMfa();
-    };
-  }, [step]);
+  const submittingRef = useRef(false);
+
+  const qrImage = initialChallenge?.qrCodeDataUrl;
+  const secret = normalizeManualKey(initialChallenge?.secret);
+  const otpauthUri = secret
+    ? `otpauth://totp/Chatty:Admin?secret=${encodeURIComponent(secret)}&issuer=Chatty`
+    : undefined;
+
+  useEffect(
+    () => () => {
+      setCode("");
+      setCodes([]);
+    },
+    [],
+  );
 
   const errCode =
     tried && code.length !== 6 ? "Enter the 6-digit code" : apiErr;
 
+  /* POST /auth/2fa/enroll-admin-mfa { enrollmentToken, code } */
   const submit = async () => {
-    if (loading) return;
+    if (loading || submittingRef.current) return;
     setTried(true);
     setApiErr(undefined);
 
     if (!enrollmentToken) {
+      setSessionExpired(true);
       setApiErr("Your admin enrollment session expired. Please sign in again.");
       return;
     }
 
     if (code.length !== 6) return;
 
+    submittingRef.current = true;
     setLoading(true);
     try {
       const res = await authApi.enrollAdminMfa({
         enrollmentToken,
         code,
       });
-      const d = res?.data ?? res;
-      const rc = d?.recoveryCodes ?? d?.backupCodes;
-      if (Array.isArray(rc)) {
-        setCodes(rc.map(String));
-      }
+      const parsed = parseRecoveryCodesData(res);
+      setCodes(parsed.recoveryCodes);
+      setCodesWarning(parsed.warning);
+
+      // Scrub ephemeral challenge & TOTP code once enrollment is confirmed
+      setInitialChallenge(null);
+      setCode("");
+      setTried(false);
+
       Keyboard.dismiss();
       setStep(2);
-    } catch (e: any) {
+    } catch (e: unknown) {
+      if (isExpiredChallengeError(e)) {
+        setSessionExpired(true);
+      }
       setApiErr(
         apiErrorMessage(e, "Could not complete MFA enrollment. Try again."),
       );
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
 
   const shareCodes = async () => {
+    if (!codes.length) return;
     try {
       await Share.share({
         message: `Chatty Admin recovery codes\n\n${codes.join("\n")}`,
@@ -118,10 +134,21 @@ export default function AdminMfaEnroll() {
 
   const backToLogin = () => {
     clearPendingAdminMfa();
+    setInitialChallenge(null);
+    setCode("");
+    setCodes([]);
     router.replace("/auth/login" as never);
   };
 
+  const finishAdminAuth = () => {
+    setCodes([]);
+    setCodesWarning(undefined);
+    setDone(false);
+    router.replace("/chats" as never);
+  };
+
   if (step === 1) {
+    const expired = !enrollmentToken || sessionExpired;
     return (
       <Page
         icon="shield-checkmark-outline"
@@ -132,18 +159,20 @@ export default function AdminMfaEnroll() {
             <ActionButton
               label="Back to login"
               variant="ghost"
-              flex={1}
+              flex={expired ? 1 : 1}
               disabled={loading}
               onPress={backToLogin}
             />
-            <ActionButton
-              label={loading ? "Enrolling..." : "Verify & finish"}
-              icon="shield-checkmark"
-              flex={1.4}
-              loading={loading}
-              disabled={!enrollmentToken || code.length !== 6}
-              onPress={submit}
-            />
+            {!expired ? (
+              <ActionButton
+                label={loading ? "Enrolling..." : "Verify & finish"}
+                icon="shield-checkmark"
+                flex={1.4}
+                loading={loading}
+                disabled={code.length !== 6}
+                onPress={submit}
+              />
+            ) : null}
           </View>
         }
       >
@@ -153,69 +182,48 @@ export default function AdminMfaEnroll() {
           <Hero
             icon="shield-checkmark"
             title="Set up administrator MFA"
-            text="Administrator accounts must enroll two-factor authentication before accessing the platform."
+            text="Administrator accounts must enroll two-factor authentication before accessing the platform. Enrollment cannot be skipped."
           />
 
-          {!enrollmentToken && (
+          {expired && (
             <Banner
               tone="danger"
-              text="Enrollment session expired. Return to login and sign in again."
+              text={
+                apiErr ||
+                "Enrollment session expired. Return to login and sign in again."
+              }
             />
           )}
 
-          {(qrImage || otpauthUri || !!secret) && (
-            <Card>
-              <View style={st.qrWrap}>
-                <View style={st.qrBox}>
-                  {qrImage ? (
-                    <Image
-                      source={{ uri: qrImage }}
-                      style={{ width: 176, height: 176 }}
-                      resizeMode="contain"
-                      accessibilityLabel="Admin MFA QR code"
-                    />
-                  ) : otpauthUri ? (
-                    <QRCode value={otpauthUri} size={176} />
-                  ) : (
-                    <View style={st.qrEmpty}>
-                      <Ionicons name="qr-code-outline" size={40} color="#999" />
-                    </View>
-                  )}
-                </View>
-                <Text style={st.qrCaption}>
-                  Scan this QR code with your authenticator app
-                </Text>
-                {!!secret && (
-                  <>
-                    <Text style={st.or}>
-                      Can&apos;t scan? Enter this setup key manually
-                    </Text>
-                    <Text selectable style={st.secret}>
-                      {groupSecret(secret)}
-                    </Text>
-                  </>
-                )}
-              </View>
-            </Card>
+          {!expired && (qrImage || otpauthUri || !!secret) && (
+            <TwoFactorQrCard
+              qrCodeUrl={qrImage}
+              otpauthUrl={otpauthUri}
+              manualKey={secret}
+              caption="Scan this QR code with your authenticator app"
+              accessibilityLabel="Administrator MFA QR code"
+            />
           )}
 
-          <View style={st.section}>
-            <SectionTitle
-              title="Enter the 6-digit code"
-              icon="keypad-outline"
-            />
-            <OtpInput
-              value={code}
-              onChange={(v) => {
-                setApiErr(undefined);
-                setCode(v);
-              }}
-              error={errCode}
-              hint="The code refreshes every 30 seconds."
-              disabled={loading || !enrollmentToken}
-              autoFocus
-            />
-          </View>
+          {!expired ? (
+            <View style={st.section}>
+              <SectionTitle
+                title="Enter the 6-digit code"
+                icon="keypad-outline"
+              />
+              <OtpInput
+                value={code}
+                onChange={(v) => {
+                  setApiErr(undefined);
+                  setCode(v);
+                }}
+                error={errCode}
+                hint="The code refreshes every 30 seconds."
+                disabled={loading}
+                autoFocus
+              />
+            </View>
+          ) : null}
         </View>
       </Page>
     );
@@ -248,32 +256,13 @@ export default function AdminMfaEnroll() {
       <View style={st.stack}>
         <StepProgress step={2} labels={LABELS} />
 
-        <IntroCard
-          icon="warning"
-          tone="warn"
-          title="Keep these safe"
-          text="Each recovery code can be used once if you lose access to your authenticator app. You won't see them again."
+        <RecoveryCodesPanel
+          codes={codes}
+          warning={codesWarning}
+          sectionTitle="Your recovery codes"
+          emptyMessage="Enrollment completed. No recovery codes were returned."
+          shareTitle="Chatty Admin recovery codes"
         />
-
-        <View style={st.section}>
-          <SectionTitle title="Your recovery codes" icon="key-outline" />
-          {codes.length ? (
-            <View style={st.grid}>
-              {codes.map((c) => (
-                <View key={c} style={st.codeChip}>
-                  <Text selectable style={st.code}>
-                    {c}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          ) : (
-            <Banner
-              tone="warn"
-              text="Enrollment completed. No recovery codes were returned."
-            />
-          )}
-        </View>
       </View>
 
       <AppAlert
@@ -286,16 +275,16 @@ export default function AdminMfaEnroll() {
           {
             text: "Continue",
             variant: "primary",
-            onPress: () => router.replace("/chats" as never),
+            onPress: finishAdminAuth,
           },
         ]}
-        onClose={() => setDone(false)}
+        onClose={finishAdminAuth}
       />
     </Page>
   );
 }
 
-const makeStyles = (p: UiPalette) =>
+const makeStyles = (_p: UiPalette) =>
   StyleSheet.create({
     stack: { gap: 26 },
     section: { gap: 4 },
@@ -304,60 +293,5 @@ const makeStyles = (p: UiPalette) =>
       alignItems: "center",
       gap: 10,
       width: "100%",
-    },
-    qrWrap: { alignItems: "center", gap: 12, paddingVertical: 20 },
-    qrBox: {
-      padding: 14,
-      backgroundColor: "#fff",
-      borderRadius: 18,
-      borderWidth: 1,
-      borderColor: p.line,
-    },
-    qrEmpty: {
-      width: 176,
-      height: 176,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    qrCaption: {
-      fontFamily: fonts.medium,
-      fontSize: 13,
-      color: p.text,
-      textAlign: "center",
-    },
-    or: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: p.muted,
-      marginTop: 4,
-    },
-    secret: {
-      fontFamily: fonts.semiBold,
-      fontSize: 15,
-      letterSpacing: 1.5,
-      color: p.text,
-      backgroundColor: alpha(p.muted, 0.12),
-      paddingHorizontal: 14,
-      paddingVertical: 10,
-      borderRadius: 12,
-      overflow: "hidden",
-      textAlign: "center",
-    },
-    grid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
-    codeChip: {
-      flexBasis: "48%",
-      flexGrow: 1,
-      paddingVertical: 13,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: p.line,
-      backgroundColor: p.card,
-      alignItems: "center",
-    },
-    code: {
-      fontFamily: fonts.semiBold,
-      fontSize: 14,
-      letterSpacing: 1,
-      color: p.text,
     },
   });

@@ -1,108 +1,167 @@
-import React, { useMemo, useState } from "react";
-import { Image, Keyboard, Share, StyleSheet, View } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BackHandler, Keyboard, Share, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import QRCode from "react-native-qrcode-svg";
+import { useFocusEffect, useRouter } from "expo-router";
 import { alpha } from "../../theme/theme";
-import { Text, fonts, usePalette, UiPalette } from "../../components/ui";
+import { Text, UiPalette, fonts, usePalette } from "../../components/ui";
 import AppAlert from "../../components/common/AppAlert";
+import { RecoveryCodesPanel } from "../../components/security/RecoveryCodesPanel";
+import { TwoFactorQrCard } from "../../components/security/TwoFactorQrCard";
 import {
   ActionButton,
   Banner,
   Card,
   Hero,
-  IntroCard,
   OtpInput,
   Page,
   SectionTitle,
   StepProgress,
 } from "../../components/settings/settings";
-import { authApi, apiErrorMessage } from "../../lib/api/auth.api";
+import {
+  twoFactorStore,
+  useTwoFactorState,
+} from "../../lib/security/twoFactorStore";
 
 const LABELS = ["Start", "Scan", "Backup"];
-
-const groupSecret = (s: string) =>
-  s
-    .replace(/\s+/g, "")
-    .replace(/(.{4})/g, "$1 ")
-    .trim();
 
 export default function TwoFactorSetup() {
   const p = usePalette();
   const router = useRouter();
   const st = useMemo(() => makeStyles(p), [p]);
+  const tfState = useTwoFactorState();
 
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  // Tracks whether the user is currently viewing Step 1 overview vs Step 2 QR/OTP
+  const [viewStep, setViewStep] = useState<1 | 2>(1);
   const [code, setCode] = useState("");
   const [tried, setTried] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
 
-  // data coming from the backend
-  const [otpauthUrl, setOtpauthUrl] = useState<string | undefined>();
-  const [qrImage, setQrImage] = useState<string | undefined>();
-  const [secret, setSecret] = useState("");
-  const [codes, setCodes] = useState<string[]>([]);
+  const mountedRef = useRef(true);
+  const phaseRef = useRef(tfState.phase);
+  phaseRef.current = tfState.phase;
+  const viewStepRef = useRef(viewStep);
+  viewStepRef.current = viewStep;
 
-  const [setupErr, setSetupErr] = useState<string | undefined>();
-  const [apiErr, setApiErr] = useState<string | undefined>();
+  const isSetupLoading = tfState.phase === "setup_pending";
+  const isVerifying = tfState.phase === "verification_pending";
+  const isBusy = isSetupLoading || isVerifying || tfState.loadingStatus;
+  const busyRef = useRef(false);
+  busyRef.current = isSetupLoading || isVerifying;
+
+  const hasPreparedSetup = Boolean(
+    !tfState.setupExpired &&
+      tfState.twoFactorEnabled !== true &&
+      (tfState.qrCodeUrl || tfState.otpauthUrl || tfState.manualKey),
+  );
+  const alreadyEnabled =
+    tfState.twoFactorEnabled === true &&
+    tfState.phase !== "recovery_codes_shown";
+
+  const resetLocalAndStore = useCallback(() => {
+    setViewStep(1);
+    setCode("");
+    setTried(false);
+    setDone(false);
+    twoFactorStore.clearTransientSetup();
+  }, []);
+
+  const goToSecurity = useCallback(() => {
+    if (phaseRef.current === "recovery_codes_shown") {
+      twoFactorStore.acknowledgeRecoveryCodes();
+    } else {
+      twoFactorStore.clearTransientSetup();
+    }
+    setViewStep(1);
+    setCode("");
+    setTried(false);
+    setDone(false);
+    router.replace("/settings/security" as never);
+  }, [router]);
+
+  const handleHeaderOrHardwareBack = useCallback(() => {
+    if (busyRef.current) return true;
+
+    if (
+      viewStepRef.current === 2 &&
+      phaseRef.current !== "recovery_codes_shown"
+    ) {
+      // Return cleanly to Step 1 without discarding the current attempt's prepared QR/key
+      setViewStep(1);
+      setTried(false);
+      twoFactorStore.clearError();
+      return true;
+    }
+
+    goToSecurity();
+    return true;
+  }, [goToSecurity]);
+
+  const backHandlerRef = useRef(handleHeaderOrHardwareBack);
+  backHandlerRef.current = handleHeaderOrHardwareBack;
+
+  // Expo Router <Tabs> keeps screens mounted across blur; reset transient setup/codes state on blur
+  useFocusEffect(
+    useCallback(() => {
+      mountedRef.current = true;
+      twoFactorStore.clearTransientSetup();
+      setViewStep(1);
+      setCode("");
+      setTried(false);
+      setDone(false);
+      void twoFactorStore.refreshStatus();
+
+      const sub = BackHandler?.addEventListener?.("hardwareBackPress", () =>
+        backHandlerRef.current(),
+      );
+
+      return () => {
+        mountedRef.current = false;
+        sub?.remove?.();
+        resetLocalAndStore();
+      };
+    }, [resetLocalAndStore]),
+  );
+
+  // Scrub temporary setup secrets/codes from memory on unmount
+  useEffect(() => resetLocalAndStore, [resetLocalAndStore]);
 
   const errCode =
-    tried && code.length !== 6 ? "Enter the 6-digit code" : apiErr;
+    tried && code.length !== 6 ? "Enter the 6-digit code" : tfState.error;
 
-  /* POST /auth/2fa/setup -> secret + QR */
+  /* POST /auth/2fa/setup -> QR + manual key (never enables 2FA or jumps to Recovery Codes) */
   const startSetup = async () => {
-    if (loading) return;
-    setLoading(true);
-    setSetupErr(undefined);
-    try {
-      const res = await authApi.setup2FA();
-      const d = res?.data ?? res;
-
-      // swagger: data.qrCodeUrl (image / data-URL) + data.manualKey
-      const qr: string | undefined = d?.qrCodeUrl ?? d?.qrCode ?? d?.qr;
-      if (typeof qr === "string" && qr.startsWith("otpauth://")) {
-        setOtpauthUrl(qr);
-        setQrImage(undefined);
-      } else {
-        setQrImage(qr);
-        setOtpauthUrl(d?.otpauthUrl ?? d?.otpauth_url);
-      }
-      setSecret(String(d?.manualKey ?? d?.secret ?? d?.base32 ?? ""));
-      setStep(2);
-    } catch (e: any) {
-      setSetupErr(apiErrorMessage(e, "Could not start setup"));
-    } finally {
-      setLoading(false);
+    if (busyRef.current) return;
+    twoFactorStore.clearError();
+    const ok = await twoFactorStore.startSetup();
+    if (!mountedRef.current) return;
+    if (ok) {
+      setCode("");
+      setTried(false);
+      setViewStep(2);
     }
   };
 
-  /* POST /auth/2fa/enable -> confirms code + returns recovery codes */
+  /* POST /auth/2fa/enable + status refetch -> confirms enabled before showing Step 3 recovery codes */
   const verify = async () => {
-    if (loading) return;
+    if (busyRef.current) return;
     setTried(true);
-    setApiErr(undefined);
+    twoFactorStore.clearError();
     if (code.length !== 6) return;
-    setLoading(true);
-    try {
-      const res = await authApi.enable2FA({ code });
-      const d = res?.data ?? res;
-      const rc = d?.recoveryCodes ?? d?.backupCodes ?? d?.codes;
-      if (Array.isArray(rc)) setCodes(rc.map(String));
 
+    const ok = await twoFactorStore.confirmEnable(code);
+    if (!mountedRef.current) return;
+    if (ok) {
+      setCode("");
+      setTried(false);
       Keyboard.dismiss();
-      setStep(3);
-    } catch (e: any) {
-      setApiErr(apiErrorMessage(e, "Invalid code. Please try again."));
-    } finally {
-      setLoading(false);
     }
   };
 
   const shareCodes = async () => {
+    if (!tfState.recoveryCodes.length) return;
     try {
       await Share.share({
-        message: `Chatty recovery codes\n\n${codes.join("\n")}`,
+        message: `Chatty recovery codes\n\n${tfState.recoveryCodes.join("\n")}`,
       });
     } catch {}
   };
@@ -126,139 +185,131 @@ export default function TwoFactorSetup() {
     </View>
   );
 
-  /* ---------------- Step 1 ---------------- */
-  if (step === 1)
+  /* ---------------- Step 3: Backend-confirmed enabled -> Recovery Codes ---------------- */
+  if (tfState.phase === "recovery_codes_shown") {
     return (
       <Page
-        icon="shield-checkmark-outline"
-        title="Set up two-factor"
-        subtitle="Step 1 of 3"
+        icon="key-outline"
+        title="Save recovery codes"
+        subtitle="Step 3 of 3"
+        onBack={() => {
+          void handleHeaderOrHardwareBack();
+        }}
         footer={
           <View style={st.footerRow}>
             <ActionButton
-              label="Cancel"
+              label="Share codes"
               variant="ghost"
+              icon="share-outline"
               flex={1}
-              disabled={loading}
-              onPress={() => router.back()}
+              disabled={!tfState.recoveryCodes.length}
+              onPress={shareCodes}
             />
             <ActionButton
-              label={loading ? "Starting..." : "Start setup"}
-              icon="shield-checkmark"
+              label="I've saved them"
+              icon="checkmark"
               flex={1.4}
-              loading={loading}
-              onPress={startSetup}
+              onPress={() => setDone(true)}
             />
           </View>
         }
       >
         <View style={st.stack}>
-          <StepProgress step={1} labels={LABELS} />
+          <StepProgress step={3} labels={LABELS} />
 
-          <Hero
-            icon="phone-portrait-outline"
-            title="Add an extra layer"
-            text="You'll need an authenticator app like Google Authenticator, Authy or 1Password."
+          <RecoveryCodesPanel
+            codes={tfState.recoveryCodes}
+            warning={tfState.recoveryWarning}
+            sectionTitle="Your codes"
+            emptyMessage="Two-factor enabled, but no recovery codes were returned."
           />
-
-          {!!setupErr && <Banner tone="danger" text={setupErr} />}
-
-          <View style={st.section}>
-            <SectionTitle title="How it works" icon="list-outline" />
-            <Card>
-              {stepRow(
-                1,
-                "qr-code-outline",
-                "Scan the QR code",
-                "Use your authenticator app.",
-              )}
-              {stepRow(
-                2,
-                "keypad-outline",
-                "Enter the 6-digit code",
-                "It confirms the app is linked.",
-              )}
-              {stepRow(
-                3,
-                "key-outline",
-                "Save recovery codes",
-                "Keep them somewhere safe.",
-                true,
-              )}
-            </Card>
-          </View>
         </View>
+
+        <AppAlert
+          visible={done}
+          type="success"
+          title="Two-factor enabled"
+          message="Your account is now protected with two-step verification."
+          dismissible={false}
+          buttons={[
+            {
+              text: "Done",
+              variant: "primary",
+              onPress: goToSecurity,
+            },
+          ]}
+          onClose={goToSecurity}
+        />
       </Page>
     );
+  }
 
-  /* ---------------- Step 2 ---------------- */
-  if (step === 2)
+  /* ---------------- Step 2: Scan QR / Manual Key & Verify OTP ---------------- */
+  if (
+    viewStep === 2 &&
+    (tfState.phase === "authenticator_ready" ||
+      tfState.phase === "verification_pending")
+  ) {
     return (
       <Page
         icon="qr-code-outline"
-        title="Scan & verify"
+        title="Connect app"
         subtitle="Step 2 of 3"
+        onBack={() => {
+          void handleHeaderOrHardwareBack();
+        }}
         footer={
-          <View style={st.footerRow}>
-            <ActionButton
-              label="Back"
-              variant="ghost"
-              flex={1}
-              disabled={loading}
-              onPress={() => {
-                setStep(1);
-                setCode("");
-                setTried(false);
-                setApiErr(undefined);
-              }}
-            />
-            <ActionButton
-              label={loading ? "Verifying..." : "Enable two-factor"}
-              icon="shield-checkmark"
-              flex={1.4}
-              loading={loading}
-              disabled={code.length !== 6}
-              onPress={verify}
-            />
-          </View>
+          tfState.setupExpired ? (
+            <View style={st.footerRow}>
+              <ActionButton
+                label="Back"
+                variant="ghost"
+                flex={1}
+                disabled={isSetupLoading}
+                onPress={() => {
+                  void handleHeaderOrHardwareBack();
+                }}
+              />
+              <ActionButton
+                label={isSetupLoading ? "Restarting..." : "Restart setup"}
+                icon="refresh-outline"
+                flex={1.4}
+                loading={isSetupLoading}
+                onPress={startSetup}
+              />
+            </View>
+          ) : (
+            <View style={st.footerRow}>
+              <ActionButton
+                label="Back"
+                variant="ghost"
+                flex={1}
+                disabled={isVerifying}
+                onPress={() => {
+                  void handleHeaderOrHardwareBack();
+                }}
+              />
+              <ActionButton
+                label={isVerifying ? "Verifying..." : "Enable two-factor"}
+                icon="checkmark"
+                flex={1.4}
+                loading={isVerifying}
+                disabled={code.length !== 6}
+                onPress={verify}
+              />
+            </View>
+          )
         }
       >
         <View style={st.stack}>
           <StepProgress step={2} labels={LABELS} />
 
-          <Card>
-            <View style={st.qrWrap}>
-              <View style={st.qrBox}>
-                {qrImage ? (
-                  <Image
-                    source={{ uri: qrImage }}
-                    style={{ width: 176, height: 176 }}
-                    resizeMode="contain"
-                    accessibilityLabel="Two-factor QR code"
-                  />
-                ) : otpauthUrl ? (
-                  <QRCode value={otpauthUrl} size={176} />
-                ) : (
-                  <View style={st.qrEmpty}>
-                    <Ionicons name="qr-code-outline" size={40} color="#999" />
-                  </View>
-                )}
-              </View>
-              <Text style={st.qrCaption}>
-                Scan this code with your authenticator app
-              </Text>
-              {!!secret && (
-                <>
-                  <Text style={st.or}>
-                    Can&apos;t scan? Enter this key instead
-                  </Text>
-                  <Text selectable style={st.secret}>
-                    {groupSecret(secret)}
-                  </Text>
-                </>
-              )}
-            </View>
-          </Card>
+          <TwoFactorQrCard
+            qrCodeUrl={tfState.qrCodeUrl}
+            otpauthUrl={tfState.otpauthUrl}
+            manualKey={tfState.manualKey}
+            caption="Scan this code with your authenticator app"
+          />
 
           <View style={st.section}>
             <SectionTitle
@@ -268,93 +319,110 @@ export default function TwoFactorSetup() {
             <OtpInput
               value={code}
               onChange={(v) => {
-                setApiErr(undefined);
+                twoFactorStore.clearError();
                 setCode(v);
               }}
               error={errCode}
               hint="The code changes every 30 seconds."
-              disabled={loading}
+              disabled={isVerifying}
             />
           </View>
         </View>
       </Page>
     );
+  }
 
-  /* ---------------- Step 3 ---------------- */
+  /* ---------------- Step 1: Overview / Start or Continue Setup ---------------- */
   return (
     <Page
-      icon="key-outline"
-      title="Save recovery codes"
-      subtitle="Step 3 of 3"
+      icon="shield-checkmark-outline"
+      title="Set up two-factor"
+      subtitle="Step 1 of 3"
+      onBack={() => {
+        void handleHeaderOrHardwareBack();
+      }}
       footer={
         <View style={st.footerRow}>
           <ActionButton
-            label="Share codes"
+            label="Cancel"
             variant="ghost"
-            icon="share-outline"
             flex={1}
-            disabled={!codes.length}
-            onPress={shareCodes}
+            disabled={isSetupLoading}
+            onPress={() => {
+              void handleHeaderOrHardwareBack();
+            }}
           />
-          <ActionButton
-            label="I've saved them"
-            icon="checkmark"
-            flex={1.4}
-            onPress={() => setDone(true)}
-          />
+          {alreadyEnabled ? (
+            <ActionButton
+              label="Back to security"
+              icon="shield-checkmark"
+              flex={1.4}
+              onPress={goToSecurity}
+            />
+          ) : (
+            <ActionButton
+              label={
+                isSetupLoading
+                  ? "Starting..."
+                  : hasPreparedSetup
+                    ? "Continue setup"
+                    : "Start setup"
+              }
+              icon="shield-checkmark"
+              flex={1.4}
+              loading={isSetupLoading}
+              disabled={isBusy}
+              onPress={startSetup}
+            />
+          )}
         </View>
       }
     >
       <View style={st.stack}>
-        <StepProgress step={3} labels={LABELS} />
+        <StepProgress step={1} labels={LABELS} />
 
-        <IntroCard
-          icon="warning"
-          tone="warn"
-          title="Keep these safe"
-          text="Each code works once. Store them somewhere safe. You won't see them again."
+        <Hero
+          icon="phone-portrait-outline"
+          title="Add an extra layer"
+          text="You'll need an authenticator app like Google Authenticator, Authy or 1Password."
         />
 
-        <View style={st.section}>
-          <SectionTitle title="Your codes" icon="key-outline" />
-          {codes.length ? (
-            <View style={st.grid}>
-              {codes.map((c) => (
-                <View key={c} style={st.codeChip}>
-                  <Text selectable style={st.code}>
-                    {c}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          ) : (
-            <Banner
-              tone="warn"
-              text="No recovery codes were returned by the server."
-            />
-          )}
+        {alreadyEnabled && (
+          <Banner
+            tone="info"
+            text="Two-step verification is already enabled."
+          />
+        )}
+
+        {!!tfState.error && !alreadyEnabled && (
+          <Banner tone="danger" text={tfState.error} />
+        )}
+
+        <View>
+          <SectionTitle title="How it works" icon="list-outline" />
+          <Card>
+            {stepRow(
+              1,
+              "qr-code-outline",
+              "Scan the setup key",
+              "Use your authenticator app.",
+            )}
+            {stepRow(
+              2,
+              "keypad-outline",
+              "Enter the 6-digit code",
+              "Confirms the app is paired properly.",
+            )}
+            {stepRow(
+              3,
+              "key-outline",
+              "Save recovery codes",
+              "Keep a set of one-time backup codes safely.",
+              true,
+            )}
+          </Card>
         </View>
       </View>
-
-      <AppAlert
-        visible={done}
-        type="success"
-        title="Two-factor enabled"
-        message="Your account is now protected with two-step verification."
-        dismissible={false}
-        buttons={[
-          {
-            text: "Done",
-            variant: "primary",
-            onPress: () =>
-              router.navigate({
-                pathname: "/settings/security",
-                params: { twofa: "on" },
-              } as never),
-          },
-        ]}
-        onClose={() => setDone(false)}
-      />
     </Page>
   );
 }
@@ -381,12 +449,12 @@ const makeStyles = (p: UiPalette) =>
       borderBottomColor: p.line,
     },
     stepIcon: {
-      width: 38,
-      height: 38,
-      borderRadius: 12,
-      backgroundColor: alpha(p.primary, 0.12),
+      width: 36,
+      height: 36,
+      borderRadius: 11,
       alignItems: "center",
       justifyContent: "center",
+      backgroundColor: alpha(p.primary, 0.1),
     },
     stepTitle: {
       fontFamily: fonts.semiBold,
@@ -400,6 +468,7 @@ const makeStyles = (p: UiPalette) =>
       fontSize: 12,
       lineHeight: 16,
       color: p.muted,
+      marginTop: 2,
       includeFontPadding: false,
     },
     stepIndex: {
@@ -407,62 +476,5 @@ const makeStyles = (p: UiPalette) =>
       fontSize: 12,
       color: p.muted,
       includeFontPadding: false,
-    },
-
-    qrWrap: { alignItems: "center", gap: 12, paddingVertical: 20 },
-    qrBox: {
-      padding: 14,
-      backgroundColor: "#fff",
-      borderRadius: 18,
-      borderWidth: 1,
-      borderColor: p.line,
-    },
-    qrEmpty: {
-      width: 176,
-      height: 176,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    qrCaption: {
-      fontFamily: fonts.medium,
-      fontSize: 13,
-      color: p.text,
-      textAlign: "center",
-    },
-    or: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: p.muted,
-      marginTop: 4,
-    },
-    secret: {
-      fontFamily: fonts.semiBold,
-      fontSize: 15,
-      letterSpacing: 1.5,
-      color: p.text,
-      backgroundColor: alpha(p.muted, 0.12),
-      paddingHorizontal: 14,
-      paddingVertical: 10,
-      borderRadius: 12,
-      overflow: "hidden",
-      textAlign: "center",
-    },
-
-    grid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
-    codeChip: {
-      flexBasis: "48%",
-      flexGrow: 1,
-      paddingVertical: 13,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: p.line,
-      backgroundColor: p.card,
-      alignItems: "center",
-    },
-    code: {
-      fontFamily: fonts.semiBold,
-      fontSize: 14,
-      letterSpacing: 1,
-      color: p.text,
     },
   });

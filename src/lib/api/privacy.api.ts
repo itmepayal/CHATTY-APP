@@ -1,0 +1,401 @@
+import { api } from "./client";
+
+export type VisibilityLevel =
+  | "everyone"
+  | "contacts"
+  | "contacts_except"
+  | "nobody";
+
+export type OnlineVisibilityLevel =
+  | "everyone"
+  | "same_as_last_seen"
+  | "contacts"
+  | "nobody";
+
+export type StatusVisibilityLevel =
+  | "contacts"
+  | "contacts_except"
+  | "only_share_with";
+
+export type AppLockTimeout = "immediately" | "1m" | "5m" | "15m" | "1h";
+
+export type PrivacySettings = {
+  showOnlineStatus: boolean;
+  onlineStatusVisibility: OnlineVisibilityLevel;
+  readReceipts: boolean;
+  typingIndicator: boolean;
+  silenceUnknownCallers: boolean;
+  appLockEnabled: boolean;
+  appLockTimeout: AppLockTimeout;
+  lastSeenVisibility: VisibilityLevel;
+  profilePhotoVisibility: VisibilityLevel;
+  aboutVisibility: VisibilityLevel;
+  statusVisibility: StatusVisibilityLevel;
+  groupAddPermission: VisibilityLevel;
+  lastSeenExceptions: string[];
+  profilePhotoExceptions: string[];
+  aboutExceptions: string[];
+  statusExceptions: string[];
+  statusIncluded: string[];
+  groupAddExceptions: string[];
+  lockedChats: string[];
+};
+
+export type PrivacyUpdatePatch = Partial<
+  Omit<PrivacySettings, never> & {
+    appLockPinHash?: string | null;
+    pin?: string;
+    currentPin?: string;
+    password?: string;
+    accountPassword?: string;
+    unlockToken?: string;
+    whoCanAddMeToGroups?: VisibilityLevel;
+  }
+>;
+
+export type BlockedUserItem = {
+  id: string;
+  _id: string;
+  fullName: string;
+  username: string;
+  avatar: string;
+  email?: string;
+};
+
+export type PrivacyContactItem = {
+  id: string;
+  fullName: string;
+  username: string;
+  avatar: string;
+  nickname?: string | null;
+};
+
+export type PrivacyGroupSummary = {
+  id: string;
+  name: string;
+  avatar: string;
+  memberCount?: number;
+};
+
+export type LockSetupResult = {
+  unlockToken: string;
+  scope: string;
+  expiresIn: number;
+  appLockEnabled: boolean;
+  appLockTimeout: AppLockTimeout;
+};
+
+export type LockVerifyResult = {
+  unlockToken: string;
+  scope: string;
+  expiresIn: number;
+};
+
+export type LockDisableResult = {
+  appLockEnabled: false;
+  message: string;
+};
+
+const VALID_VIS = new Set<VisibilityLevel>([
+  "everyone",
+  "contacts",
+  "contacts_except",
+  "nobody",
+]);
+
+const VALID_ONLINE = new Set<OnlineVisibilityLevel>([
+  "everyone",
+  "same_as_last_seen",
+  "contacts",
+  "nobody",
+]);
+
+const VALID_STATUS = new Set<StatusVisibilityLevel>([
+  "contacts",
+  "contacts_except",
+  "only_share_with",
+]);
+
+const VALID_TIMEOUTS = new Set<AppLockTimeout>([
+  "immediately",
+  "1m",
+  "5m",
+  "15m",
+  "1h",
+]);
+
+const toIdList = (raw: unknown): string[] => {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    const id = String(item ?? "").trim();
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+    }
+  }
+  return out;
+};
+
+const pickAvatar = (raw: any): string => {
+  if (typeof raw?.avatar === "string") return raw.avatar.trim();
+  if (typeof raw?.avatar?.url === "string") return raw.avatar.url.trim();
+  if (typeof raw?.avatarUrl === "string") return raw.avatarUrl.trim();
+  if (typeof raw?.profilePic === "string") return raw.profilePic.trim();
+  return "";
+};
+
+export const normalizePrivacySettings = (raw: any = {}): PrivacySettings => {
+  const src = raw && typeof raw === "object" ? raw : {};
+
+  let onlineStatusVisibility: OnlineVisibilityLevel = "everyone";
+  if (VALID_ONLINE.has(src.onlineStatusVisibility)) {
+    onlineStatusVisibility = src.onlineStatusVisibility;
+  } else if (src.showOnlineStatus === false) {
+    onlineStatusVisibility = "nobody";
+  }
+
+  return {
+    showOnlineStatus: onlineStatusVisibility !== "nobody",
+    onlineStatusVisibility,
+    readReceipts: src.readReceipts !== false,
+    typingIndicator: src.typingIndicator !== false,
+    silenceUnknownCallers: Boolean(src.silenceUnknownCallers),
+    appLockEnabled: Boolean(src.appLockEnabled),
+    appLockTimeout: VALID_TIMEOUTS.has(src.appLockTimeout)
+      ? src.appLockTimeout
+      : "immediately",
+    lastSeenVisibility: VALID_VIS.has(src.lastSeenVisibility)
+      ? src.lastSeenVisibility
+      : "everyone",
+    profilePhotoVisibility: VALID_VIS.has(src.profilePhotoVisibility)
+      ? src.profilePhotoVisibility
+      : "everyone",
+    aboutVisibility: VALID_VIS.has(src.aboutVisibility)
+      ? src.aboutVisibility
+      : "everyone",
+    statusVisibility: VALID_STATUS.has(src.statusVisibility)
+      ? src.statusVisibility
+      : "contacts",
+    groupAddPermission: VALID_VIS.has(src.groupAddPermission)
+      ? src.groupAddPermission
+      : VALID_VIS.has(src.whoCanAddMeToGroups)
+        ? src.whoCanAddMeToGroups
+        : "everyone",
+    lastSeenExceptions: toIdList(src.lastSeenExceptions),
+    profilePhotoExceptions: toIdList(src.profilePhotoExceptions),
+    aboutExceptions: toIdList(src.aboutExceptions),
+    statusExceptions: toIdList(src.statusExceptions),
+    statusIncluded: toIdList(src.statusIncluded),
+    groupAddExceptions: toIdList(src.groupAddExceptions),
+    lockedChats: toIdList(src.lockedChats),
+  };
+};
+
+let inFlightPrivacyPromise: Promise<PrivacySettings> | null = null;
+
+export const privacyApi = {
+  /** GET /users/privacy */
+  async getPrivacy(): Promise<PrivacySettings> {
+    if (inFlightPrivacyPromise) return inFlightPrivacyPromise;
+
+    inFlightPrivacyPromise = (async () => {
+      try {
+        const res = await api.get("/users/privacy");
+        const raw = res.data?.data ?? res.data?.privacy ?? res.data ?? {};
+        return normalizePrivacySettings(raw);
+      } finally {
+        inFlightPrivacyPromise = null;
+      }
+    })();
+
+    return inFlightPrivacyPromise;
+  },
+
+  /** PATCH /users/privacy */
+  async updatePrivacy(patch: PrivacyUpdatePatch): Promise<PrivacySettings> {
+    const cleanPatch: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(patch)) {
+      if (val !== undefined) {
+        cleanPatch[key] = val;
+      }
+    }
+    const headers: Record<string, string> = {};
+    if (typeof cleanPatch.unlockToken === "string" && cleanPatch.unlockToken) {
+      headers["X-Chat-Unlock-Token"] = cleanPatch.unlockToken;
+    }
+    const res = await api.patch("/users/privacy", cleanPatch, {
+      ...(Object.keys(headers).length ? { headers } : {}),
+    });
+    const raw = res.data?.data ?? res.data?.privacy ?? res.data ?? cleanPatch;
+    return normalizePrivacySettings(raw);
+  },
+
+  /** GET /users/blocked */
+  async getBlockedUsers(): Promise<BlockedUserItem[]> {
+    const res = await api.get("/users/blocked");
+    const raw = res.data?.data ?? res.data?.blockedUsers ?? res.data ?? [];
+    if (!Array.isArray(raw)) return [];
+    const out: BlockedUserItem[] = [];
+    for (const item of raw) {
+      const id = String(item?.id ?? item?._id ?? "").trim();
+      if (!id) continue;
+      out.push({
+        id,
+        _id: id,
+        fullName:
+          typeof item?.fullName === "string" && item.fullName.trim()
+            ? item.fullName.trim()
+            : typeof item?.username === "string" && item.username.trim()
+              ? item.username.trim()
+              : `User (${id.slice(-6)})`,
+        username:
+          typeof item?.username === "string" ? item.username.trim() : "",
+        avatar: pickAvatar(item),
+        email: typeof item?.email === "string" ? item.email : undefined,
+      });
+    }
+    return out;
+  },
+
+  /** POST /users/:id/block */
+  async blockUser(userId: string): Promise<{ blockedUsers: string[] }> {
+    const cleanId = userId.trim();
+    if (!cleanId) throw new Error("User ID is required.");
+    const res = await api.post(`/users/${encodeURIComponent(cleanId)}/block`);
+    const u = res.data?.data?.user ?? res.data?.user ?? {};
+    return {
+      blockedUsers: toIdList(u.blockedUsers),
+    };
+  },
+
+  /** DELETE /users/:id/block */
+  async unblockUser(userId: string): Promise<{ blockedUsers: string[] }> {
+    const cleanId = userId.trim();
+    if (!cleanId) throw new Error("User ID is required.");
+    const res = await api.delete(`/users/${encodeURIComponent(cleanId)}/block`);
+    const u = res.data?.data?.user ?? res.data?.user ?? {};
+    return {
+      blockedUsers: toIdList(u.blockedUsers),
+    };
+  },
+
+  /** GET /contacts (used by Contact Exclusion / Allowed-Recipients selector) */
+  async getContacts(): Promise<PrivacyContactItem[]> {
+    const res = await api.get("/contacts");
+    const list =
+      res.data?.data?.contacts ??
+      res.data?.contacts ??
+      res.data?.data ??
+      res.data ??
+      [];
+    if (!Array.isArray(list)) return [];
+    const seen = new Set<string>();
+    const out: PrivacyContactItem[] = [];
+    for (const c of list) {
+      const id = String(c?.id ?? c?._id ?? "").trim();
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      out.push({
+        id,
+        fullName:
+          typeof c?.fullName === "string" && c.fullName.trim()
+            ? c.fullName.trim()
+            : typeof c?.nickname === "string" && c.nickname.trim()
+              ? c.nickname.trim()
+              : typeof c?.username === "string" && c.username.trim()
+                ? c.username.trim()
+                : `Contact (${id.slice(-6)})`,
+        username: typeof c?.username === "string" ? c.username.trim() : "",
+        avatar: pickAvatar(c),
+        nickname: typeof c?.nickname === "string" ? c.nickname : null,
+      });
+    }
+    return out;
+  },
+
+  /** GET /groups (used to distinguish locked individual chats vs locked group chats) */
+  async getMyGroups(): Promise<PrivacyGroupSummary[]> {
+    const res = await api.get("/groups");
+    const list =
+      res.data?.groups ??
+      res.data?.data?.groups ??
+      res.data?.data ??
+      res.data ??
+      [];
+    if (!Array.isArray(list)) return [];
+    const out: PrivacyGroupSummary[] = [];
+    for (const g of list) {
+      const id = String(g?._id ?? g?.id ?? "").trim();
+      if (!id) continue;
+      out.push({
+        id,
+        name:
+          typeof g?.name === "string" && g.name.trim()
+            ? g.name.trim()
+            : `Group (${id.slice(-6)})`,
+        avatar: pickAvatar(g),
+        memberCount: Array.isArray(g?.members)
+          ? g.members.length
+          : typeof g?.memberCount === "number"
+            ? g.memberCount
+            : undefined,
+      });
+    }
+    return out;
+  },
+
+  /** POST /users/lock/setup */
+  async setupLockPin(payload: {
+    pin: string;
+    timeout?: AppLockTimeout;
+  }): Promise<LockSetupResult> {
+    const res = await api.post("/users/lock/setup", payload);
+    const d = res.data?.data ?? res.data ?? {};
+    return {
+      unlockToken: String(d.unlockToken ?? ""),
+      scope: String(d.scope ?? "app"),
+      expiresIn: typeof d.expiresIn === "number" ? d.expiresIn : 300,
+      appLockEnabled: d.appLockEnabled !== false,
+      appLockTimeout: VALID_TIMEOUTS.has(d.appLockTimeout)
+        ? d.appLockTimeout
+        : (payload.timeout ?? "immediately"),
+    };
+  },
+
+  /** POST /users/lock/verify */
+  async verifyLockPin(payload: {
+    pin: string;
+    chatId?: string;
+    scope?: string;
+  }): Promise<LockVerifyResult> {
+    const res = await api.post("/users/lock/verify", payload);
+    const d = res.data?.data ?? res.data ?? {};
+    return {
+      unlockToken: String(d.unlockToken ?? ""),
+      scope: String(d.scope ?? payload.scope ?? "app"),
+      expiresIn: typeof d.expiresIn === "number" ? d.expiresIn : 300,
+    };
+  },
+
+  /** POST /users/lock/disable */
+  async disableLockPin(payload: {
+    pin?: string;
+    password?: string;
+    unlockToken?: string;
+  }): Promise<LockDisableResult> {
+    const headers: Record<string, string> = {};
+    if (payload.unlockToken) {
+      headers["X-Chat-Unlock-Token"] = payload.unlockToken;
+    }
+    const res = await api.post("/users/lock/disable", payload, {
+      ...(Object.keys(headers).length ? { headers } : {}),
+    });
+    const d = res.data?.data ?? res.data ?? {};
+    return {
+      appLockEnabled: false,
+      message: String(d.message ?? "App Lock disabled successfully."),
+    };
+  },
+};

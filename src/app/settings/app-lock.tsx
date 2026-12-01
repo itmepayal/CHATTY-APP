@@ -3,6 +3,7 @@ import { ScrollView, View, Text, Pressable, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
+import { alpha } from "../../theme/theme";
 import { usePalette } from "../../components/ui";
 import {
   Banner,
@@ -62,26 +63,26 @@ export default function AppLockSettings() {
         <View
           style={[
             styles.statusCard,
-            { backgroundColor: p.surface, borderColor: p.border },
+            { backgroundColor: p.surface, borderColor: p.line },
           ]}
         >
           <View
             style={[
               styles.statusIcon,
-              { backgroundColor: isConfigured ? "#DCFCE7" : p.border },
+              { backgroundColor: isConfigured ? "#DCFCE7" : p.line },
             ]}
           >
             <Ionicons
               name={isConfigured ? "shield-checkmark" : "shield-outline"}
               size={24}
-              color={isConfigured ? "#16A34A" : p.textSub}
+              color={isConfigured ? "#16A34A" : p.muted}
             />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.statusTitle, { color: p.text }]}>
               {isConfigured ? "App Lock is Active" : "App Lock is Disabled"}
             </Text>
-            <Text style={[styles.statusSub, { color: p.textSub }]}>
+            <Text style={[styles.statusSub, { color: p.muted }]}>
               {isConfigured
                 ? `Locks ${autoLockDuration === "immediately" ? "immediately" : `after ${autoLockDuration}`}`
                 : "Protect your conversations when leaving device unattended"}
@@ -90,7 +91,10 @@ export default function AppLockSettings() {
           {isConfigured && (
             <Pressable
               onPress={() => lockNow()}
-              style={[styles.lockNowBtn, { backgroundColor: p.primaryLight }]}
+              style={[
+                styles.lockNowBtn,
+                { backgroundColor: alpha(p.primary, 0.14) },
+              ]}
             >
               <Ionicons name="lock-closed" size={14} color={p.primary} />
               <Text style={[styles.lockNowText, { color: p.primary }]}>
@@ -116,7 +120,7 @@ export default function AppLockSettings() {
           {isConfigured && (
             <Pressable
               onPress={() => setModalMode("CHANGE")}
-              style={[styles.row, { borderTopWidth: 1, borderColor: p.border }]}
+              style={[styles.row, { borderTopWidth: 1, borderColor: p.line }]}
             >
               <View style={styles.rowLeft}>
                 <Ionicons name="create-outline" size={20} color={p.text} />
@@ -124,7 +128,7 @@ export default function AppLockSettings() {
                   Change 4-Digit PIN
                 </Text>
               </View>
-              <Ionicons name="chevron-forward" size={18} color={p.textSub} />
+              <Ionicons name="chevron-forward" size={18} color={p.muted} />
             </Pressable>
           )}
         </SettingsGroup>
@@ -158,7 +162,7 @@ export default function AppLockSettings() {
                     onPress={() => updateTimeout(opt.value)}
                     style={[
                       styles.row,
-                      i > 0 && { borderTopWidth: 1, borderColor: p.border },
+                      i > 0 && { borderTopWidth: 1, borderColor: p.line },
                     ]}
                   >
                     <Text style={[styles.rowLabel, { color: p.text }]}>

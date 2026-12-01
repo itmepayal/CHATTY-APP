@@ -25,6 +25,12 @@ import { usePalette } from "../components/ui";
 import { authApi } from "../lib/api/auth.api";
 import { setUnauthorizedHandler } from "../lib/api/client";
 import { extractResetTokenFromDeepLink } from "../lib/navigation/deepLinks";
+import { notificationStore } from "../lib/notifications/notificationStore";
+import { notificationSettingsStore } from "../lib/notifications/notificationSettingsStore";
+import { privacyStore } from "../lib/privacy/privacyStore";
+import { resetAppLock } from "../hooks/useAppLock";
+import { AppLockScreen } from "../components/security/AppLockScreen";
+import { twoFactorStore } from "../lib/security/twoFactorStore";
 import { authState } from "../lib/storage/authState";
 
 SplashScreen.preventAutoHideAsync();
@@ -110,6 +116,21 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const isPublic = segments[0] === "auth" || PUBLIC_PATHS.includes(path);
 
   useEffect(() => {
+    if (authed === true) {
+      notificationStore.startRealtime();
+      notificationSettingsStore.startRealtime();
+      privacyStore.startRealtime();
+      void privacyStore.fetchPrivacy({ refresh: false });
+    } else if (authed === false) {
+      notificationStore.reset();
+      notificationSettingsStore.reset({ clearStorage: true });
+      privacyStore.reset({ clearStorage: true });
+      void resetAppLock({ clearStorage: true });
+      twoFactorStore.reset();
+    }
+  }, [authed]);
+
+  useEffect(() => {
     if (authed === null) return;
 
     if (!authed && !isPublic) {
@@ -140,6 +161,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
           }}
         />
       )}
+      {authed === true ? <AppLockScreen /> : null}
     </View>
   );
 }
@@ -454,6 +476,10 @@ export default function RootLayout() {
           />
           <Tabs.Screen name="settings/privacy" options={{ title: "Privacy" }} />
           <Tabs.Screen
+            name="settings/app-lock"
+            options={{ title: "AppLock" }}
+          />
+          <Tabs.Screen
             name="settings/appearance"
             options={{ title: "Appearance" }}
           />
@@ -464,10 +490,6 @@ export default function RootLayout() {
           <Tabs.Screen
             name="settings/notifications-settings"
             options={{ title: "Notifications" }}
-          />
-          <Tabs.Screen
-            name="settings/data-storage"
-            options={{ title: "DataStorage" }}
           />
           <Tabs.Screen name="settings/profile" options={{ title: "Profile" }} />
           <Tabs.Screen
@@ -535,6 +557,10 @@ export default function RootLayout() {
           />
           <Tabs.Screen name="new-chat" options={{ title: "NewChat" }} />
           <Tabs.Screen name="new-group" options={{ title: "NewGroup" }} />
+          <Tabs.Screen
+            name="notifications"
+            options={{ title: "Notifications" }}
+          />
         </Tabs>
       </AuthGate>
     </ThemeProvider>

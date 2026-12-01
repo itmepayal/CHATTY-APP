@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -34,6 +34,15 @@ export function AppLockSetupModal({ mode, onClose, onSuccess }: Props) {
   const [oldPin, setOldPin] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setStep(mode === "CHANGE" || mode === "DISABLE" ? "VERIFY_OLD" : "ENTER");
+    setPin("");
+    setFirstPin("");
+    setOldPin("");
+    setErrorMsg(null);
+    setBusy(false);
+  }, [mode]);
 
   if (!mode) return null;
 
@@ -141,7 +150,7 @@ export function AppLockSetupModal({ mode, onClose, onSuccess }: Props) {
                 ? "Confirm Your 4-Digit PIN"
                 : "Enter a 4-Digit PIN"}
           </Text>
-          <Text style={[styles.modalSubText, { color: p.textSub }]}>
+          <Text style={[styles.modalSubText, { color: p.muted }]}>
             {step === "VERIFY_OLD"
               ? "Enter your current PIN to proceed"
               : step === "CONFIRM"
@@ -157,7 +166,7 @@ export function AppLockSetupModal({ mode, onClose, onSuccess }: Props) {
                   styles.dot,
                   pin.length > idx
                     ? { backgroundColor: p.primary, borderColor: p.primary }
-                    : { borderColor: p.border },
+                    : { borderColor: p.line },
                 ]}
               />
             ))}
@@ -185,7 +194,7 @@ export function AppLockSetupModal({ mode, onClose, onSuccess }: Props) {
                   onPress={() => handleDigit(num)}
                   style={({ pressed }) => [
                     styles.modalKey,
-                    { backgroundColor: p.surface, borderColor: p.border },
+                    { backgroundColor: p.surface, borderColor: p.line },
                     pressed && { opacity: 0.6 },
                   ]}
                 >
@@ -202,7 +211,7 @@ export function AppLockSetupModal({ mode, onClose, onSuccess }: Props) {
               onPress={() => handleDigit("0")}
               style={({ pressed }) => [
                 styles.modalKey,
-                { backgroundColor: p.surface, borderColor: p.border },
+                { backgroundColor: p.surface, borderColor: p.line },
                 pressed && { opacity: 0.6 },
               ]}
             >

@@ -9,6 +9,15 @@ const useSecure = Platform.OS !== "web";
 
 let accessMemory: string | null = null;
 let refreshMemory: string | null = null;
+const tokenListeners = new Set<() => void>();
+
+const notifyTokenUpdate = () => {
+  for (const listener of tokenListeners) {
+    try {
+      listener();
+    } catch {}
+  }
+};
 
 async function readKey(key: string): Promise<string | null> {
   return useSecure
@@ -38,8 +47,14 @@ export const tokenStorage = {
     }
   },
 
+  subscribe(listener: () => void): () => void {
+    tokenListeners.add(listener);
+    return () => tokenListeners.delete(listener);
+  },
+
   async set(token: string): Promise<void> {
     accessMemory = token;
+    notifyTokenUpdate();
     try {
       await writeKey(ACCESS_TOKEN_KEY, token);
     } catch {

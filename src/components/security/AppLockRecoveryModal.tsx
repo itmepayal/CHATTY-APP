@@ -48,25 +48,25 @@ export function AppLockRecoveryModal({ visible, onClose, onSubmit }: Props) {
       onRequestClose={onClose}
     >
       <View style={styles.modalOverlay}>
-        <View style={[styles.modalContent, { backgroundColor: p.surface, borderColor: p.border }]}>
+        <View style={[styles.modalContent, { backgroundColor: p.surface, borderColor: p.line }]}>
           <View style={styles.modalHeader}>
             <Text style={[styles.modalTitle, { color: p.text }]}>Reset App Lock</Text>
             <Pressable onPress={onClose}>
-              <Ionicons name="close" size={22} color={p.textSub} />
+              <Ionicons name="close" size={22} color={p.muted} />
             </Pressable>
           </View>
 
-          <Text style={[styles.modalDesc, { color: p.textSub }]}>
+          <Text style={[styles.modalDesc, { color: p.muted }]}>
             Enter your account password to remove the App Lock PIN on this device.
           </Text>
 
-          <View style={[styles.inputRow, { borderColor: p.border, backgroundColor: p.bg }]}>
+          <View style={[styles.inputRow, { borderColor: p.line, backgroundColor: p.bg }]}>
             <TextInput
               secureTextEntry={!showPassword}
               value={password}
               onChangeText={setPassword}
               placeholder="Account password"
-              placeholderTextColor={p.textSub}
+              placeholderTextColor={p.muted}
               style={[styles.input, { color: p.text }]}
               autoCapitalize="none"
             />
@@ -74,7 +74,7 @@ export function AppLockRecoveryModal({ visible, onClose, onSubmit }: Props) {
               <Ionicons
                 name={showPassword ? "eye-off-outline" : "eye-outline"}
                 size={20}
-                color={p.textSub}
+                color={p.muted}
               />
             </Pressable>
           </View>
@@ -84,7 +84,7 @@ export function AppLockRecoveryModal({ visible, onClose, onSubmit }: Props) {
           <View style={styles.modalActions}>
             <Pressable
               onPress={onClose}
-              style={[styles.modalBtn, { backgroundColor: p.border }]}
+              style={[styles.modalBtn, { backgroundColor: p.line }]}
             >
               <Text style={[styles.modalBtnText, { color: p.text }]}>Cancel</Text>
             </Pressable>

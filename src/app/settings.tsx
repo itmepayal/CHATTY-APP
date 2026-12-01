@@ -33,6 +33,9 @@ import {
 } from "../components/ui";
 import { alpha, makeUseStyles, useTheme } from "../theme/theme";
 import { SettingsHeader } from "../components/settings/SettingHeader";
+import { useNotificationUnreadCount } from "../lib/notifications/notificationStore";
+import { privacyStore, usePrivacyStore } from "../lib/privacy/privacyStore";
+import { twoFactorStore, useTwoFactorState } from "../lib/security/twoFactorStore";
 import { userApi, UserProfile } from "../lib/api/user.api";
 
 /* ───────────────────────── Data ───────────────────────── */
@@ -58,6 +61,9 @@ const PROFILE_TINT: Tint = ["#FFE8D6", "#C2410C"];
 
 // Profile ek baar aa gayi to dobara screen kholne par skeleton na dikhe
 let cachedProfile: UserProfile | null = null;
+twoFactorStore.onProfileSyncNeeded(() => {
+  cachedProfile = null;
+});
 
 const ITEMS: SettingItem[] = [
   {
@@ -560,6 +566,9 @@ export default function Settings() {
   const p = usePalette();
   const st = useStyles();
   const { name: themeName } = useTheme();
+  const unreadNotifications = useNotificationUnreadCount();
+  const { privacy: privacyState } = usePrivacyStore();
+  const tfState = useTwoFactorState();
 
   const go = useCallback(
     (path: string) => router.push(path as never),
@@ -571,7 +580,6 @@ export default function Settings() {
   const [query, setQuery] = useState("");
   const [flags, setFlags] = useState<Record<string, boolean>>({
     push: true,
-    receipts: true,
   });
 
   /* ── user profile (asli data) ── */
@@ -584,6 +592,8 @@ export default function Settings() {
   useFocusEffect(
     useCallback(() => {
       let alive = true;
+      void twoFactorStore.refreshStatus();
+      void privacyStore.fetchPrivacy({ refresh: false });
       (async () => {
         try {
           const u = await userApi.getProfile();
@@ -606,10 +616,13 @@ export default function Settings() {
   const q = query.trim().toLowerCase();
   const showExtras = !q && tab === "All"; // profile + logout sirf default view me
 
-  const setFlag = useCallback(
-    (id: string, v: boolean) => setFlags((f) => ({ ...f, [id]: v })),
-    [],
-  );
+  const setFlag = useCallback((id: string, v: boolean) => {
+    if (id === "receipts") {
+      void privacyStore.setPrivacy("readReceipts", v);
+      return;
+    }
+    setFlags((f) => ({ ...f, [id]: v }));
+  }, []);
 
   const items = useMemo<SettingItem[]>(
     () =>
@@ -618,8 +631,10 @@ export default function Settings() {
           return { ...i, value: prettyName(themeName) };
         if (i.id === "account") {
           // Profile aane tak 2FA badge ki jagah skeleton
-          if (profileLoading && !profile) return { ...i, valueLoading: true };
-          const tf = profile?.twoFactorEnabled;
+          if (profileLoading && !profile && tfState.twoFactorEnabled === null) {
+            return { ...i, valueLoading: true };
+          }
+          const tf = tfState.twoFactorEnabled ?? profile?.twoFactorEnabled;
           return {
             ...i,
             value:
@@ -628,7 +643,7 @@ export default function Settings() {
         }
         return i;
       }),
-    [themeName, profile, profileLoading],
+    [themeName, profile, profileLoading, tfState.twoFactorEnabled],
   );
 
   const sections = useMemo(() => {
@@ -664,7 +679,8 @@ export default function Settings() {
         onChangeTab={setTab}
         onLogout={openLogout}
         onBell={() => go("/notifications")}
-        bellDot
+        bellDot={unreadNotifications > 0}
+        bellCount={unreadNotifications}
       />
 
       <ScrollView
@@ -702,7 +718,11 @@ export default function Settings() {
                     key={item.id}
                     item={item}
                     last={i === sec.data.length - 1}
-                    on={!!flags[item.id]}
+                    on={
+                      item.id === "receipts"
+                        ? privacyState.readReceipts
+                        : !!flags[item.id]
+                    }
                     onOpen={go}
                     onToggle={setFlag}
                   />

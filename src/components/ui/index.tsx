@@ -163,6 +163,27 @@ const useStyles = makeUseStyles((t) => {
       borderWidth: 1.5,
       borderColor: p.bg,
     },
+    bellBadge: {
+      position: "absolute",
+      top: -4,
+      right: -4,
+      minWidth: 18,
+      height: 18,
+      paddingHorizontal: 4,
+      borderRadius: 9,
+      backgroundColor: p.danger,
+      borderWidth: 1.5,
+      borderColor: p.bg,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    bellBadgeText: {
+      fontFamily: fonts.bold,
+      fontSize: 9.5,
+      lineHeight: 12,
+      color: p.onDanger,
+      includeFontPadding: false,
+    },
 
     search: {
       flexDirection: "row",
@@ -609,24 +630,41 @@ export function HeaderButton({
   onPress,
   color,
   dot,
+  badgeCount,
 }: {
   icon: IconName;
   label: string;
   onPress: () => void;
   color?: string;
   dot?: boolean;
+  badgeCount?: number;
 }) {
   const s = useStyles();
   const p = usePalette();
+  const hasCount = typeof badgeCount === "number" && badgeCount > 0;
+  const badgeLabel = hasCount
+    ? badgeCount > 99
+      ? "99+"
+      : String(Math.floor(badgeCount))
+    : "";
+
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={
+        hasCount ? `${label}, ${badgeLabel} unread` : label
+      }
       style={({ pressed }) => [s.iconBtn, pressed && s.iconBtnPressed]}
     >
       <Ionicons name={icon} size={19} color={color ?? p.text} />
-      {dot && <View style={s.bellDot} />}
+      {hasCount ? (
+        <View style={s.bellBadge}>
+          <Text style={s.bellBadgeText}>{badgeLabel}</Text>
+        </View>
+      ) : dot ? (
+        <View style={s.bellDot} />
+      ) : null}
     </Pressable>
   );
 }

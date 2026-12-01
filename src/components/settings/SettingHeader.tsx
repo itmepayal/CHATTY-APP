@@ -24,6 +24,7 @@ type Props<T extends string> = {
   onLogout: () => void;
   onBell: () => void;
   bellDot?: boolean;
+  bellCount?: number;
 };
 
 export function SettingsHeader<T extends string>({
@@ -37,6 +38,7 @@ export function SettingsHeader<T extends string>({
   onLogout,
   onBell,
   bellDot,
+  bellCount,
 }: Props<T>) {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
@@ -105,34 +107,61 @@ export function SettingsHeader<T extends string>({
           </View>
 
           <View style={s.actions}>
-            <Pressable
-              onPress={onBell}
-              hitSlop={6}
-              accessibilityRole="button"
-              accessibilityLabel={
-                bellDot ? "Notifications, new activity" : "Notifications"
-              }
-              style={({ pressed }) => [
-                s.iconBtn,
-                {
-                  backgroundColor: pressed ? glassPressed : glass,
-                  borderColor: glassBorder,
-                },
-              ]}
-            >
-              <Ionicons name="notifications-outline" size={19} color={fg} />
-              {bellDot ? (
-                <View
-                  style={[
-                    s.dot,
+            {(() => {
+              const hasCount =
+                typeof bellCount === "number" && bellCount > 0;
+              const badgeLabel = hasCount
+                ? bellCount > 99
+                  ? "99+"
+                  : String(Math.floor(bellCount))
+                : "";
+              return (
+                <Pressable
+                  onPress={onBell}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    hasCount
+                      ? `Notifications, ${badgeLabel} unread`
+                      : bellDot
+                        ? "Notifications, new activity"
+                        : "Notifications"
+                  }
+                  style={({ pressed }) => [
+                    s.iconBtn,
                     {
-                      backgroundColor: colors.error,
-                      borderColor: colors.gradientTop,
+                      backgroundColor: pressed ? glassPressed : glass,
+                      borderColor: glassBorder,
                     },
                   ]}
-                />
-              ) : null}
-            </Pressable>
+                >
+                  <Ionicons name="notifications-outline" size={19} color={fg} />
+                  {hasCount ? (
+                    <View
+                      style={[
+                        s.badge,
+                        {
+                          backgroundColor: colors.error,
+                          borderColor: colors.gradientTop,
+                        },
+                      ]}
+                    >
+                      <Text style={s.badgeText}>{badgeLabel}</Text>
+                    </View>
+                  ) : bellDot ? (
+                    <View
+                      style={[
+                        s.dot,
+                        {
+                          backgroundColor: colors.error,
+                          borderColor: colors.gradientTop,
+                        },
+                      ]}
+                    />
+                  ) : null}
+                </Pressable>
+              );
+            })()}
 
             <Pressable
               onPress={onLogout}

@@ -5,6 +5,7 @@ import {
   extractTokensFromResponse,
   refreshAuthSession,
 } from "./client";
+import { collectDeviceMetadata } from "../sessions/deviceInfo";
 import { tokenStorage } from "../storage/tokenStorage";
 import { authState } from "../storage/authState";
 
@@ -60,6 +61,7 @@ export type AdminMfaChallenge = {
   enrollmentToken: string;
   qrCodeDataUrl?: string;
   secret?: string;
+  accountType?: "admin";
 };
 
 export type DeleteAccountPayload = {
@@ -71,12 +73,20 @@ export type DeleteAccountPayload = {
 
 export type SessionItem = {
   id: string;
-  device?: string;
-  browser?: string;
-  os?: string;
-  deviceType?: "desktop" | "mobile" | "tablet" | string;
-  ip?: string;
-  location?: string;
+  device?: string | null;
+  deviceName?: string | null;
+  manufacturer?: string | null;
+  model?: string | null;
+  browser?: string | null;
+  os?: string | null;
+  osVersion?: string | null;
+  platform?: string | null;
+  appVersion?: string | null;
+  deviceType?: "desktop" | "mobile" | "tablet" | string | null;
+  metadataAvailable?: boolean;
+  ip?: string | null;
+  ipAddress?: string | null;
+  location?: string | null;
   lastActivity?: string;
   createdAt?: string;
   lastActiveLabel?: string;
@@ -86,6 +96,8 @@ export type SessionItem = {
 export type SecurityStatus = {
   twoFactorEnabled: boolean | null;
   loginAlerts: boolean | null;
+  accountType?: "admin" | "user" | null;
+  failed?: boolean;
 };
 
 let pendingAdminMfa: AdminMfaChallenge | null = null;
@@ -106,6 +118,13 @@ export const getChallengeToken = (res: any): string | null => {
   return typeof t === "string" && t.length > 0 ? t : null;
 };
 
+export const getLoginAccountType = (res: any): "admin" | "user" | null => {
+  const d = res?.data?.data ?? res?.data ?? res;
+  const raw = d?.accountType ?? d?.account?.accountType ?? d?.role;
+  if (raw === "admin" || raw === "user") return raw;
+  return null;
+};
+
 export const getAdminMfaEnrollment = (res: any): AdminMfaChallenge | null => {
   const d = res?.data?.data ?? res?.data ?? res;
   const required = Boolean(d?.mfaEnrollmentRequired);
@@ -122,6 +141,7 @@ export const getAdminMfaEnrollment = (res: any): AdminMfaChallenge | null => {
     qrCodeDataUrl:
       typeof d?.qrCodeDataUrl === "string" ? d.qrCodeDataUrl : undefined,
     secret: typeof d?.secret === "string" ? d.secret : undefined,
+    accountType: "admin",
   };
 };
 
@@ -221,28 +241,54 @@ export const decodeSessionIdFromToken = (
   }
 };
 
+const normalizeOptionalStr = (v: unknown): string | undefined => {
+  if (typeof v !== "string") return undefined;
+  const trimmed = v.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+};
+
 const normalizeSessionItem = (raw: any): SessionItem | null => {
   if (!raw || typeof raw !== "object") return null;
   const id = String(raw.id ?? raw._id ?? "").trim();
   if (!id) return null;
 
+  const device = normalizeOptionalStr(raw.device);
+  const deviceName = normalizeOptionalStr(raw.deviceName);
+  const manufacturer = normalizeOptionalStr(raw.manufacturer);
+  const model = normalizeOptionalStr(raw.model);
+  const browser = normalizeOptionalStr(raw.browser);
+  const os = normalizeOptionalStr(raw.os);
+  const osVersion = normalizeOptionalStr(raw.osVersion);
+  const platform = normalizeOptionalStr(raw.platform);
+  const appVersion = normalizeOptionalStr(raw.appVersion);
+  const deviceType = normalizeOptionalStr(raw.deviceType);
+  const ip = normalizeOptionalStr(raw.ipAddress ?? raw.ip);
+  const location = normalizeOptionalStr(raw.location);
+  const lastActivity = normalizeOptionalStr(raw.lastActivity);
+  const createdAt = normalizeOptionalStr(raw.createdAt);
+  const lastActiveLabel = normalizeOptionalStr(raw.lastActiveLabel);
+
   return {
     id,
-    ...(typeof raw.device === "string" ? { device: raw.device } : {}),
-    ...(typeof raw.browser === "string" ? { browser: raw.browser } : {}),
-    ...(typeof raw.os === "string" ? { os: raw.os } : {}),
-    ...(typeof raw.deviceType === "string"
-      ? { deviceType: raw.deviceType }
+    device: device ?? null,
+    deviceName: deviceName ?? null,
+    manufacturer: manufacturer ?? null,
+    model: model ?? null,
+    browser: browser ?? null,
+    os: os ?? null,
+    osVersion: osVersion ?? null,
+    platform: platform ?? null,
+    appVersion: appVersion ?? null,
+    deviceType: deviceType ?? null,
+    ...(typeof raw.metadataAvailable === "boolean"
+      ? { metadataAvailable: raw.metadataAvailable }
       : {}),
-    ...(typeof raw.ip === "string" ? { ip: raw.ip } : {}),
-    ...(typeof raw.location === "string" ? { location: raw.location } : {}),
-    ...(typeof raw.lastActivity === "string"
-      ? { lastActivity: raw.lastActivity }
-      : {}),
-    ...(typeof raw.createdAt === "string" ? { createdAt: raw.createdAt } : {}),
-    ...(typeof raw.lastActiveLabel === "string"
-      ? { lastActiveLabel: raw.lastActiveLabel }
-      : {}),
+    ip: ip ?? null,
+    ipAddress: ip ?? null,
+    location: location ?? null,
+    ...(lastActivity ? { lastActivity } : {}),
+    ...(createdAt ? { createdAt } : {}),
+    ...(lastActiveLabel ? { lastActiveLabel } : {}),
     current: Boolean(raw.current),
   };
 };
@@ -285,6 +331,11 @@ export const authApi = {
         }
       }
 
+      const deviceMeta = await collectDeviceMetadata().catch(() => null);
+      if (deviceMeta) {
+        form.append("device", JSON.stringify(deviceMeta));
+      }
+
       const res = await api.post<AuthResponse>("/auth/register", form, {
         headers:
           Platform.OS === "web"
@@ -303,9 +354,11 @@ export const authApi = {
 
   async login(payload: LoginPayload) {
     try {
+      const deviceMeta = await collectDeviceMetadata().catch(() => null);
       const res = await api.post<AuthResponse>("/auth/login", {
         email: payload.email.trim().toLowerCase(),
         password: payload.password,
+        ...(deviceMeta ? { device: deviceMeta } : {}),
       });
 
       const adminEnrollment = getAdminMfaEnrollment(res);
@@ -415,13 +468,37 @@ export const authApi = {
     confirmPassword,
   }: ChangePasswordPayload) {
     try {
-      const { data } = await api.patch<AuthResponse>("/auth/change-password", {
+      const res = await api.patch<AuthResponse>("/auth/change-password", {
         currentPassword,
         newPassword,
         confirmPassword,
       });
 
-      return data;
+      const { accessToken, refreshToken } = extractTokensFromResponse(res);
+
+      if (accessToken || refreshToken) {
+        await tokenStorage.setTokens({ accessToken, refreshToken });
+        authState.set(true);
+        return {
+          ...(res.data && typeof res.data === "object" ? res.data : {}),
+          reauthRequired: false,
+        };
+      }
+
+      if (Platform.OS === "web") {
+        authState.set(true);
+        return {
+          ...(res.data && typeof res.data === "object" ? res.data : {}),
+          reauthRequired: false,
+        };
+      }
+
+      await tokenStorage.clear();
+      authState.set(false);
+      return {
+        ...(res.data && typeof res.data === "object" ? res.data : {}),
+        reauthRequired: true,
+      };
     } catch (error: any) {
       logError("Change password error", error);
       throw error;
@@ -486,10 +563,12 @@ export const authApi = {
 
   async verify2FALogin(payload: TwoFactorVerifyLoginPayload) {
     try {
+      const deviceMeta = await collectDeviceMetadata().catch(() => null);
       const body = {
         challengeToken: payload.challengeToken,
         code: payload.code.trim(),
         useRecoveryCode: !!payload.useRecoveryCode,
+        ...(deviceMeta ? { device: deviceMeta } : {}),
       };
 
       const res = await api.post<AuthResponse>("/auth/2fa/verify-login", body);
@@ -505,9 +584,11 @@ export const authApi = {
 
   async enrollAdminMfa(payload: AdminMfaEnrollPayload) {
     try {
+      const deviceMeta = await collectDeviceMetadata().catch(() => null);
       const res = await api.post<AuthResponse>("/auth/2fa/enroll-admin-mfa", {
         enrollmentToken: payload.enrollmentToken,
         code: payload.code.trim(),
+        ...(deviceMeta ? { device: deviceMeta } : {}),
       });
 
       await finishAuth(res);
@@ -564,14 +645,29 @@ export const authApi = {
         null;
 
       const la = payload?.loginAlerts ?? user?.loginAlerts ?? null;
+      const acctRaw =
+        payload?.accountType ??
+        payload?.account?.accountType ??
+        user?.accountType ??
+        payload?.role ??
+        user?.role;
+      const accountType =
+        acctRaw === "admin" || acctRaw === "user" ? acctRaw : null;
 
       return {
         twoFactorEnabled: typeof tf === "boolean" ? tf : null,
         loginAlerts: typeof la === "boolean" ? la : null,
+        accountType,
+        failed: false,
       };
     } catch (error: any) {
       logError("Security status error", error);
-      return { twoFactorEnabled: null, loginAlerts: null };
+      return {
+        twoFactorEnabled: null,
+        loginAlerts: null,
+        accountType: null,
+        failed: true,
+      };
     }
   },
 

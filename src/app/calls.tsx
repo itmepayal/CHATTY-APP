@@ -30,6 +30,7 @@ import {
   useReduceMotion,
   useScrolled,
 } from "../components/ui";
+import { useNotificationUnreadCount } from "../lib/notifications/notificationStore";
 
 type Direction = "incoming" | "outgoing" | "missed";
 type CallKind = "voice" | "video";
@@ -182,6 +183,7 @@ export default function Calls() {
 
   const reduceMotion = useReduceMotion();
   const { scrolled, onScroll } = useScrolled();
+  const unreadNotifications = useNotificationUnreadCount();
 
   const [calls, setCalls] = useState<CallItem[]>(INITIAL_CALLS);
   const [tab, setTab] = useState<Tab>("All");
@@ -249,7 +251,7 @@ export default function Calls() {
               icon="notifications-outline"
               label="Notifications"
               onPress={() => go("/notifications")}
-              dot={missedCount > 0}
+              badgeCount={unreadNotifications}
             />
           </>
         }

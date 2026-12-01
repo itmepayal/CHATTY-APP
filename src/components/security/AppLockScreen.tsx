@@ -78,7 +78,7 @@ export function AppLockScreen() {
             <Ionicons name="lock-closed" size={32} color={p.primary} />
           </View>
           <Text style={[styles.title, { color: p.text }]}>Chatty is Locked</Text>
-          <Text style={[styles.subtitle, { color: p.textSub }]}>
+          <Text style={[styles.subtitle, { color: p.muted }]}>
             {isLockedOut
               ? `Too many failed attempts. Try again in ${remainingCooldownSeconds}s`
               : "Enter your 4-digit PIN to access your conversations"}
@@ -96,7 +96,7 @@ export function AppLockScreen() {
                   styles.dot,
                   filled
                     ? { backgroundColor: p.primary, borderColor: p.primary }
-                    : { backgroundColor: "transparent", borderColor: p.border },
+                    : { backgroundColor: "transparent", borderColor: p.line },
                 ]}
               />
             );
@@ -127,7 +127,7 @@ export function AppLockScreen() {
                   onPress={() => handleDigit(d)}
                   style={({ pressed }) => [
                     styles.key,
-                    { backgroundColor: p.surface, borderColor: p.border },
+                    { backgroundColor: p.surface, borderColor: p.line },
                     pressed && { opacity: 0.7 },
                     isLockedOut && { opacity: 0.4 },
                   ]}
@@ -161,7 +161,7 @@ export function AppLockScreen() {
               onPress={() => handleDigit("0")}
               style={({ pressed }) => [
                 styles.key,
-                { backgroundColor: p.surface, borderColor: p.border },
+                { backgroundColor: p.surface, borderColor: p.line },
                 pressed && { opacity: 0.7 },
                 isLockedOut && { opacity: 0.4 },
               ]}

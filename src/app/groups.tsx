@@ -42,6 +42,7 @@ import {
   TEXT,
   SURFACE,
 } from "../components/ui";
+import { useNotificationUnreadCount } from "../lib/notifications/notificationStore";
 
 type GroupCategory = "Work" | "Friends" | "Study";
 
@@ -273,6 +274,7 @@ export default function Groups() {
 
   const reduceMotion = useReduceMotion();
   const { scrolled, onScroll } = useScrolled();
+  const unreadNotifications = useNotificationUnreadCount();
 
   const [groups, setGroups] = useState<Group[]>(INITIAL_GROUPS);
   const [tab, setTab] = useState<GroupTab>("All");
@@ -403,7 +405,7 @@ export default function Groups() {
               icon="notifications-outline"
               label="Notifications"
               onPress={() => go("/notifications")}
-              dot={totalUnread > 0}
+              badgeCount={unreadNotifications}
             />
           </>
         }

@@ -152,7 +152,20 @@ function createHookHarness() {
   };
 }
 
-function collectNodes(node, pred, out = []) {
+const expandStateless = (node) => {
+  if (
+    node &&
+    typeof node === "object" &&
+    typeof node.type === "function" &&
+    node.type.name !== "SkeletonCard"
+  ) {
+    return expandStateless(node.type(node.props || {}));
+  }
+  return node;
+};
+
+function collectNodes(rawNode, pred, out = []) {
+  const node = expandStateless(rawNode);
   if (!node || typeof node !== "object") return out;
   if (Array.isArray(node)) {
     for (const item of node) collectNodes(item, pred, out);
@@ -164,7 +177,8 @@ function collectNodes(node, pred, out = []) {
   return out;
 }
 
-const textContent = (node) => {
+const textContent = (rawNode) => {
+  const node = expandStateless(rawNode);
   if (node === null || node === undefined || typeof node === "boolean") return "";
   if (typeof node === "string" || typeof node === "number") return String(node);
   if (Array.isArray(node)) return node.map(textContent).join(" ");
@@ -226,7 +240,11 @@ describe("Sessions API Frontend Integration", () => {
         path.join(APP_DIR, "src/lib/storage/tokenStorage.ts"),
         path.join(APP_DIR, "src/lib/api/client.ts"),
         path.join(APP_DIR, "src/lib/api/auth.api.ts"),
+        path.join(APP_DIR, "src/lib/sessions/deviceInfo.ts"),
         path.join(APP_DIR, "src/lib/sessions/sessionHelpers.ts"),
+        path.join(APP_DIR, "src/components/sessions/SecurityOverviewCard.tsx"),
+        path.join(APP_DIR, "src/components/sessions/SessionCard.tsx"),
+        path.join(APP_DIR, "src/components/sessions/SessionSkeletons.tsx"),
         path.join(APP_DIR, "src/app/settings/sessions.tsx"),
       ],
       { stdio: "inherit" },
@@ -388,7 +406,9 @@ describe("Sessions API Frontend Integration", () => {
           Platform: { OS: "ios" },
           View: NamedBox("View"),
           Pressable: NamedBox("Pressable"),
-          StyleSheet: { create: (s) => s },
+          ActivityIndicator: NamedBox("ActivityIndicator"),
+          RefreshControl: NamedBox("RefreshControl"),
+          StyleSheet: { create: (s) => s, hairlineWidth: 1 },
           Animated: {
             Value: AnimatedValue,
             View: NamedBox("AnimatedView"),
@@ -397,6 +417,20 @@ describe("Sessions API Frontend Integration", () => {
             timing: () => ({}),
           },
         };
+      }
+      if (request === "expo-device") {
+        return {
+          manufacturer: "Apple",
+          modelName: "iPhone",
+          deviceName: "iPhone",
+          osName: "iOS",
+          osVersion: "18.0",
+          deviceType: 1,
+          DeviceType: { UNKNOWN: 0, PHONE: 1, TABLET: 2, DESKTOP: 3, TV: 4 },
+        };
+      }
+      if (request === "expo-constants") {
+        return { default: { expoConfig: { version: "1.0.0" } }, __esModule: true };
       }
       if (request === "expo-secure-store") {
         return {
@@ -441,7 +475,7 @@ describe("Sessions API Frontend Integration", () => {
       if (request.endsWith("theme/theme")) {
         return { alpha: (c, a) => `${c}@${a}` };
       }
-      if (request.endsWith("components/ui")) {
+      if (request.endsWith("/ui") || request.endsWith("components/ui")) {
         return {
           Text: NamedBox("Text"),
           fonts: { regular: "reg", medium: "med", semiBold: "semi" },
@@ -449,8 +483,10 @@ describe("Sessions API Frontend Integration", () => {
             primary: "#6D28D9",
             muted: "#64748B",
             text: "#0F172A",
+            text2: "#334155",
             line: "#E2E8F0",
             card: "#FFFFFF",
+            surface: "#F8FAFC",
           }),
         };
       }
@@ -460,10 +496,15 @@ describe("Sessions API Frontend Integration", () => {
           default: NamedBox("AppAlert"),
         };
       }
-      if (request.endsWith("components/settings/settings")) {
+      if (
+        request.endsWith("settings/settings") ||
+        request.endsWith("components/settings/settings")
+      ) {
         return {
           ActionButton: NamedBox("ActionButton"),
           Banner: NamedBox("Banner"),
+          DANGER: "#DC2626",
+          SUCCESS: "#16A34A",
           Hero: NamedBox("Hero"),
           Page: NamedBox("Page"),
           SectionTitle: NamedBox("SectionTitle"),
@@ -553,8 +594,12 @@ describe("Sessions API Frontend Integration", () => {
     assert.ok(textContent(loadingTree).includes("Loading..."));
     assert.equal(collectNodes(loadingTree, (n) => n.type?.name === "SkeletonCard").length, 3);
 
-    await waitTick(80);
-    const loadedTree = hookHarness.render(SessionsComponent);
+    let loadedTree = loadingTree;
+    for (let i = 0; i < 20; i++) {
+      await waitTick(25);
+      loadedTree = hookHarness.render(SessionsComponent);
+      if (textContent(loadedTree).includes("3 devices signed in")) break;
+    }
     const txt = textContent(loadedTree);
     assert.ok(txt.includes("3 devices signed in"));
     assert.ok(txt.includes("Chrome on Linux"));
@@ -605,7 +650,9 @@ describe("Sessions API Frontend Integration", () => {
 
     const revokeAllBtn = collectNodes(
       tree,
-      (n) => n.type === "ActionButton" && n.props?.label === "Sign out all other devices",
+      (n) =>
+        n.type === "ActionButton" &&
+        n.props?.label === "Sign out of all other devices",
     )[0];
     assert.ok(revokeAllBtn);
     assert.equal(revokeAllBtn.props.disabled, false);

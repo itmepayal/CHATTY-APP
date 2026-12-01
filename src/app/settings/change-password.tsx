@@ -80,9 +80,11 @@ export default function ChangePassword() {
   const errNext =
     tried && next.length < 8
       ? "Use at least 8 characters"
-      : tried && next === cur
-        ? "Must differ from current"
-        : undefined;
+      : tried && next.length > 128
+        ? "Use at most 128 characters"
+        : tried && next === cur
+          ? "Must differ from current"
+          : undefined;
   const errConf =
     tried && confirm !== next ? "Passwords don't match" : undefined;
 
@@ -93,11 +95,19 @@ export default function ChangePassword() {
   const submit = async () => {
     if (loading) return;
     setTried(true);
-    if (!cur || next.length < 8 || next === cur || confirm !== next) return;
+    if (
+      !cur ||
+      next.length < 8 ||
+      next.length > 128 ||
+      next === cur ||
+      confirm !== next
+    ) {
+      return;
+    }
 
     setLoading(true);
     try {
-      await authApi.changePassword({
+      const result = await authApi.changePassword({
         currentPassword: cur,
         newPassword: next,
         confirmPassword: confirm,
@@ -108,11 +118,30 @@ export default function ChangePassword() {
       setConfirm("");
       setTried(false);
       setFormKey((k) => k + 1);
+
+      if (result?.reauthRequired) {
+        setAlertState({
+          visible: true,
+          type: "success",
+          title: "Password updated",
+          message:
+            "Your password was updated and all sessions were signed out. Please sign in again.",
+          onDone: () => router.replace("/auth/login" as never),
+        });
+        return;
+      }
+
+      await Promise.allSettled([
+        authApi.getSecurityStatus(),
+        authApi.getSessions(),
+      ]);
+
       setAlertState({
         visible: true,
         type: "success",
         title: "Password updated",
-        message: "Your password has been changed successfully.",
+        message:
+          "Your password has been changed successfully. Other devices were signed out.",
         onDone: () => router.back(),
       });
     } catch (e: any) {

@@ -114,8 +114,15 @@ const NO_REFRESH_OR_LOGOUT_PATHS = [
   "/auth/open-app/",
   "/auth/change-password",
   "/auth/verify-password",
-  "/auth/2fa/",
+  "/auth/2fa/verify-login",
+  "/auth/2fa/enroll-admin-mfa",
   "/auth/account",
+];
+
+const TWO_FA_OTP_PATHS = [
+  "/auth/2fa/enable",
+  "/auth/2fa/disable",
+  "/auth/2fa/recovery-codes/regenerate",
 ];
 
 const normalizeApiPath = (url = ""): string => {
@@ -125,9 +132,36 @@ const normalizeApiPath = (url = ""): string => {
   return withoutBase.split("?")[0];
 };
 
-const isExcludedAuthPath = (url = ""): boolean => {
+const isOtpRejection401 = (error: AxiosError<any>, normalizedPath: string): boolean => {
+  if (!TWO_FA_OTP_PATHS.some((p) => normalizedPath.startsWith(p))) {
+    return false;
+  }
+  const msg = String(
+    error.response?.data?.message || error.response?.data?.error || "",
+  ).toLowerCase();
+  if (!msg) return true;
+  if (
+    msg.includes("verification code") ||
+    msg.includes("authenticator code") ||
+    msg.includes("recovery code")
+  ) {
+    return true;
+  }
+  const looksLikeSessionOrTokenError =
+    msg.includes("token") ||
+    msg.includes("session") ||
+    msg.includes("authenticated") ||
+    msg.includes("authentication required") ||
+    msg.includes("sign in");
+  return !looksLikeSessionOrTokenError;
+};
+
+const isExcludedAuthPath = (error: AxiosError<any>, url = ""): boolean => {
   const normalized = normalizeApiPath(url);
-  return NO_REFRESH_OR_LOGOUT_PATHS.some((p) => normalized.startsWith(p));
+  if (NO_REFRESH_OR_LOGOUT_PATHS.some((p) => normalized.startsWith(p))) {
+    return true;
+  }
+  return isOtpRejection401(error, normalized);
 };
 
 export const clearSessionAndNotify = async () => {
@@ -199,7 +233,7 @@ api.interceptors.response.use(
     const originalRequest = error.config as RetryableRequestConfig | undefined;
     const status = error.response?.status;
     const url = originalRequest?.url ?? "";
-    const excluded = isExcludedAuthPath(url);
+    const excluded = isExcludedAuthPath(error, url);
 
     if (
       status === 401 &&

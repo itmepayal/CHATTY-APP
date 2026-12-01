@@ -30,6 +30,7 @@ import {
   useReduceMotion,
   useScrolled,
 } from "../components/ui";
+import { useNotificationUnreadCount } from "../lib/notifications/notificationStore";
 
 type ChatType = "personal" | "group";
 
@@ -142,6 +143,7 @@ export default function Chats() {
 
   const reduceMotion = useReduceMotion();
   const { scrolled, onScroll } = useScrolled();
+  const unreadNotifications = useNotificationUnreadCount();
 
   const [chats, setChats] = useState<Chat[]>(INITIAL_CHATS);
   const [tab, setTab] = useState<Tab>("All");
@@ -219,7 +221,7 @@ export default function Chats() {
               icon="notifications-outline"
               label="Notifications"
               onPress={() => go("/notifications")}
-              dot={totalUnread > 0}
+              badgeCount={unreadNotifications}
             />
           </>
         }

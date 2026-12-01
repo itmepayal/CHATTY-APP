@@ -11,6 +11,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  RefreshControlProps,
   ScrollView,
   StyleSheet,
   Switch,
@@ -74,11 +75,13 @@ export function ScreenHeader({
   title,
   subtitle,
   right,
+  onBack,
 }: {
   icon?: IconName;
   title: string;
   subtitle?: string;
   right?: React.ReactNode;
+  onBack?: () => void;
 }) {
   const router = useRouter();
   const p = usePalette();
@@ -86,7 +89,7 @@ export function ScreenHeader({
   return (
     <View style={s.header}>
       <Pressable
-        onPress={() => router.back()}
+        onPress={() => (onBack ? onBack() : router.back())}
         accessibilityRole="button"
         accessibilityLabel="Go back"
         hitSlop={8}
@@ -126,6 +129,8 @@ export function Page({
   subtitle,
   icon,
   right,
+  onBack,
+  refreshControl,
   children,
   footer,
 }: {
@@ -133,6 +138,8 @@ export function Page({
   subtitle?: string;
   icon?: IconName;
   right?: React.ReactNode;
+  onBack?: () => void;
+  refreshControl?: React.ReactElement<RefreshControlProps>;
   children: React.ReactNode;
   footer?: React.ReactNode;
 }) {
@@ -145,6 +152,7 @@ export function Page({
           title={title}
           subtitle={subtitle}
           right={right}
+          onBack={onBack}
         />
         <KeyboardAvoidingView
           style={{ flex: 1 }}
@@ -154,6 +162,7 @@ export function Page({
             contentContainerStyle={s.content}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
+            refreshControl={refreshControl}
           >
             {children}
           </ScrollView>
@@ -502,6 +511,7 @@ export function Setting({
   sub,
   right,
   danger,
+  disabled,
   last,
   onPress,
   accessibilityLabel,
@@ -513,6 +523,7 @@ export function Setting({
   sub?: string;
   right?: React.ReactNode;
   danger?: boolean;
+  disabled?: boolean;
   last?: boolean;
   onPress?: () => void;
   accessibilityLabel?: string;
@@ -521,7 +532,7 @@ export function Setting({
   const s = useSettingsStyles();
   const inner = (
     <>
-      <View style={s.settingHead}>
+      <View style={[s.settingHead, disabled && { opacity: 0.58 }]}>
         {icon ? <IconTile icon={icon} danger={danger} tint={tint} /> : null}
         <View style={s.settingText}>
           <Text style={[s.settingLabel, danger && { color: DANGER }]}>
@@ -541,12 +552,13 @@ export function Setting({
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       style={({ pressed }) => [
         s.setting,
         !last && s.settingDivider,
-        pressed && { opacity: 0.6 },
+        pressed && !disabled && { opacity: 0.6 },
       ]}
     >
       {inner}
@@ -606,6 +618,7 @@ export function ToggleRow({
   sub,
   value,
   onValueChange,
+  disabled,
   last,
 }: {
   icon?: IconName;
@@ -614,6 +627,7 @@ export function ToggleRow({
   sub?: string;
   value: boolean;
   onValueChange: (v: boolean) => void;
+  disabled?: boolean;
   last?: boolean;
 }) {
   const p = usePalette();
@@ -623,10 +637,12 @@ export function ToggleRow({
       tint={tint}
       label={label}
       sub={sub}
+      disabled={disabled}
       last={last}
       right={
         <Switch
           value={value}
+          disabled={disabled}
           onValueChange={onValueChange}
           trackColor={{ false: p.line, true: p.primary }}
           thumbColor="#FFFFFF"

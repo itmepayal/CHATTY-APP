@@ -20,13 +20,6 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import {
-  useFonts,
-  Poppins_400Regular,
-  Poppins_500Medium,
-  Poppins_600SemiBold,
-  Poppins_700Bold,
-} from "@expo-google-fonts/poppins";
 import AuthInput, { AuthInputRef } from "../../components/forms/AuthInput";
 import GoogleIcon from "../../components/icons/GoogleIcon";
 import AppAlert, {
@@ -88,13 +81,6 @@ export default function Login() {
   const reduce = useReduceMotion();
   const { colors } = useTheme();
   const styles = useStyles();
-
-  const [fontsLoaded] = useFonts({
-    Poppins_400Regular,
-    Poppins_500Medium,
-    Poppins_600SemiBold,
-    Poppins_700Bold,
-  });
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -239,8 +225,6 @@ export default function Login() {
   const submitFromKeyboard = useCallback(() => {
     onLoginRef.current();
   }, []);
-
-  if (!fontsLoaded) return null;
 
   return (
     <LinearGradient

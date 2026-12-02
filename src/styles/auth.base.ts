@@ -1,10 +1,12 @@
 import { StyleSheet, TextStyle, ViewStyle } from "react-native";
 import type { Theme } from "../theme/theme";
 import { alpha } from "../theme/theme";
+import { secondaryFonts } from "../theme/typography";
 
 export const authBase = (t: Theme) => {
   const c = t.colors;
   const f = t.fonts;
+  const sf = t.secondaryFonts ?? secondaryFonts;
 
   return {
     flex: { flex: 1 },
@@ -69,7 +71,7 @@ export const authBase = (t: Theme) => {
     },
     subtitle: {
       marginTop: 4,
-      fontFamily: f.regular,
+      fontFamily: sf.regular,
       fontSize: 13.5,
       lineHeight: 20,
       color: alpha(c.white, 0.78),
@@ -141,7 +143,7 @@ export const authBase = (t: Theme) => {
       backgroundColor: c.border,
     },
     or: {
-      fontFamily: f.regular,
+      fontFamily: sf.regular,
       fontSize: 11.5,
       lineHeight: 16,
       color: c.muted,
@@ -179,7 +181,7 @@ export const authBase = (t: Theme) => {
       marginTop: 22,
     },
     footerText: {
-      fontFamily: f.regular,
+      fontFamily: sf.regular,
       fontSize: 13,
       lineHeight: 18,
       color: c.subtle,

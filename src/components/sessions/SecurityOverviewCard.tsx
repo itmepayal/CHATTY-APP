@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Text, UiPalette, fonts, usePalette } from "../ui";
 import { alpha } from "../../theme/theme";
+import { secondaryFonts } from "../../theme/typography";
 import { MappedSession } from "../../lib/sessions/sessionHelpers";
 import { DANGER, SUCCESS } from "../settings/settings";
 
@@ -151,7 +152,7 @@ const makeStyles = (p: UiPalette) =>
       includeFontPadding: false,
     },
     subtitle: {
-      fontFamily: fonts.medium,
+      fontFamily: secondaryFonts.medium,
       fontSize: 12.5,
       lineHeight: 17,
       color: p.primary,
@@ -179,7 +180,7 @@ const makeStyles = (p: UiPalette) =>
       marginHorizontal: 12,
     },
     metricLabel: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 11.5,
       lineHeight: 15,
       color: p.muted,
@@ -211,7 +212,7 @@ const makeStyles = (p: UiPalette) =>
       includeFontPadding: false,
     },
     description: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 12.5,
       lineHeight: 18,
       color: p.text2,

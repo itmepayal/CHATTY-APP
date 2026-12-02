@@ -7,7 +7,9 @@ import React, {
 } from "react";
 import {
   ActivityIndicator,
+  Animated,
   BackHandler,
+  Easing,
   Modal,
   Pressable,
   RefreshControl,
@@ -16,16 +18,18 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
-import { alpha } from "../../theme/theme";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { alpha, useTheme } from "../../theme/theme";
 import { Text, fonts, usePalette } from "../../components/ui";
 import {
   ActionButton,
   Banner,
-  Gap,
   HeaderPill,
   Page,
   SUCCESS,
+  WARN,
   DANGER,
 } from "../../components/settings/settings";
 import {
@@ -44,7 +48,11 @@ import type {
   StatusVisibilityLevel,
   VisibilityLevel,
 } from "../../lib/api/privacy.api";
-import { privacyStore, usePrivacyStore } from "../../lib/privacy/privacyStore";
+import {
+  usePrivacyStore,
+  privacyStore,
+} from "../../lib/privacy/privacyStore";
+import { useToast } from "../../hooks/useToast";
 
 /* ───────────────────────── Types & config ───────────────────────── */
 
@@ -82,25 +90,57 @@ type VisField = {
 };
 
 const VISIBILITY_OPTIONS: readonly (Option & { value: VisibilityLevel })[] = [
-  { value: "everyone", label: "Everyone" },
-  { value: "contacts", label: "My contacts" },
-  { value: "contacts_except", label: "My contacts, except…" },
-  { value: "nobody", label: "Nobody" },
+  {
+    value: "everyone",
+    label: "Everyone",
+    hint: "Visible to all Chatty users",
+  },
+  {
+    value: "contacts",
+    label: "My contacts",
+    hint: "Visible only to people in your contacts",
+  },
+  {
+    value: "contacts_except",
+    label: "My contacts, except…",
+    hint: "Hide from specific people in your contacts",
+  },
+  {
+    value: "nobody",
+    label: "Nobody",
+    hint: "Hidden from everyone",
+  },
 ];
 
 const ONLINE_OPTIONS: readonly (Option & { value: OnlineVisibilityLevel })[] = [
-  { value: "everyone", label: "Everyone" },
+  {
+    value: "everyone",
+    label: "Everyone",
+    hint: "Anyone can see when you are actively online",
+  },
   {
     value: "same_as_last_seen",
     label: "Same as last seen",
-    hint: "Follows your last seen setting",
+    hint: "Mirrors your Last seen privacy setting",
   },
 ];
 
 const STATUS_OPTIONS: readonly (Option & { value: StatusVisibilityLevel })[] = [
-  { value: "contacts", label: "My contacts" },
-  { value: "contacts_except", label: "My contacts, except…" },
-  { value: "only_share_with", label: "Only share with…" },
+  {
+    value: "contacts",
+    label: "My contacts",
+    hint: "Share status updates with all saved contacts",
+  },
+  {
+    value: "contacts_except",
+    label: "My contacts, except…",
+    hint: "Share with contacts except selected people",
+  },
+  {
+    value: "only_share_with",
+    label: "Only share with…",
+    hint: "Share exclusively with chosen contacts",
+  },
 ];
 
 const VIS_FIELDS: readonly VisField[] = [
@@ -168,37 +208,70 @@ const VIS_FIELDS: readonly VisField[] = [
   },
 ];
 
+const TIMEOUT_LABELS: Record<string, string> = {
+  immediately: "Immediately",
+  "1m": "After 1 min",
+  "5m": "After 5 min",
+  "15m": "After 15 min",
+  "1h": "After 1 hour",
+};
+
 /* ───────────────────────── Building blocks ───────────────────────── */
 
-function Section({
+function SectionHeader({
   title,
-  footer,
-  children,
+  hint,
 }: {
   title: string;
-  footer?: string;
-  children: React.ReactNode;
+  hint?: string;
 }) {
   const p = usePalette();
-  const items = React.Children.toArray(children).filter(Boolean);
   return (
-    <View style={st.section}>
+    <View style={st.sectionHeader}>
       <Text
         style={[st.sectionTitle, { color: p.text2 }]}
         accessibilityRole="header"
       >
         {title}
       </Text>
-      <View style={[st.card, { backgroundColor: p.card, borderColor: p.line }]}>
-        {items.map((child, i) => (
-          <React.Fragment key={i}>
-            {i > 0 ? (
-              <View style={[st.divider, { backgroundColor: p.line }]} />
-            ) : null}
-            {child}
-          </React.Fragment>
-        ))}
-      </View>
+      {hint ? (
+        <Text style={[st.sectionHint, { color: p.muted }]}>{hint}</Text>
+      ) : null}
+    </View>
+  );
+}
+
+function CardGroup({ children }: { children: React.ReactNode }) {
+  const p = usePalette();
+  const items = React.Children.toArray(children).filter(Boolean);
+  return (
+    <View style={[st.card, { backgroundColor: p.card, borderColor: p.line }]}>
+      {items.map((child, i) => (
+        <React.Fragment key={i}>
+          {i > 0 ? <View style={[st.divider, { backgroundColor: p.line }]} /> : null}
+          {child}
+        </React.Fragment>
+      ))}
+    </View>
+  );
+}
+
+function Section({
+  title,
+  hint,
+  footer,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  footer?: string;
+  children: React.ReactNode;
+}) {
+  const p = usePalette();
+  return (
+    <View style={st.section}>
+      <SectionHeader title={title} hint={hint} />
+      <CardGroup>{children}</CardGroup>
       {footer ? (
         <Text style={[st.sectionFooter, { color: p.muted }]}>{footer}</Text>
       ) : null}
@@ -206,65 +279,157 @@ function Section({
   );
 }
 
+function BadgePill({
+  label,
+  tone = "neutral",
+}: {
+  label: string;
+  tone?: "neutral" | "primary" | "success" | "warn" | "danger";
+}) {
+  const p = usePalette();
+  const c =
+    tone === "danger"
+      ? DANGER
+      : tone === "warn"
+        ? WARN
+        : tone === "success"
+          ? SUCCESS
+          : tone === "primary"
+            ? p.primary
+            : p.muted;
+  const bg = tone === "neutral" ? p.surface : alpha(c, p.isDarkBg ? 0.2 : 0.12);
+  const fg = tone === "neutral" ? p.text2 : c;
+
+  return (
+    <View
+      style={[
+        st.badgePill,
+        {
+          backgroundColor: bg,
+          borderColor:
+            tone === "neutral" ? p.line : alpha(c, p.isDarkBg ? 0.34 : 0.2),
+        },
+      ]}
+    >
+      <Text style={[st.badgePillTxt, { color: fg }]} numberOfLines={1}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
 function Row({
   icon,
   label,
+  labelBadge,
   sub,
+  subBadge,
   value,
+  badge,
   onPress,
   right,
-  danger,
+  tone = "primary",
+  mutedIcon = false,
   disabled,
+  accessibilityLabel,
 }: {
   icon: IconName;
   label: string;
+  labelBadge?: { label: string; tone?: "neutral" | "primary" | "success" | "warn" | "danger" };
   sub?: string;
+  subBadge?: { label: string; tone?: "neutral" | "primary" | "success" | "warn" | "danger" };
   value?: string;
+  badge?: { label: string; tone?: "neutral" | "primary" | "success" | "warn" | "danger" };
   onPress?: () => void;
   right?: React.ReactNode;
-  danger?: boolean;
+  tone?: "primary" | "danger" | "warn" | "success";
+  mutedIcon?: boolean;
   disabled?: boolean;
+  accessibilityLabel?: string;
 }) {
   const p = usePalette();
-  const tint = danger ? DANGER : p.primary;
+  const tint =
+    tone === "danger"
+      ? DANGER
+      : tone === "warn"
+        ? WARN
+        : tone === "success"
+          ? SUCCESS
+          : p.primary;
+
+  const iconBg = mutedIcon ? p.surface : alpha(tint, p.isDarkBg ? 0.18 : 0.11);
+  const iconColor = mutedIcon ? p.muted : tint;
+  const isDanger = tone === "danger";
 
   const body = (
     <>
-      <View style={[st.tile, { backgroundColor: alpha(tint, 0.12) }]}>
-        <Ionicons name={icon} size={18} color={tint} />
+      <View style={[st.tile, { backgroundColor: iconBg }]}>
+        <Ionicons name={icon} size={18} color={iconColor} />
       </View>
+
       <View style={st.rowBody}>
-        <Text style={[st.rowLabel, { color: p.text }]} numberOfLines={1}>
-          {label}
-        </Text>
-        {sub ? (
-          <Text style={[st.rowSub, { color: p.muted }]}>{sub}</Text>
+        <View style={st.rowLabelLine}>
+          <Text
+            style={[st.rowLabel, { color: isDanger ? DANGER : p.text }]}
+            numberOfLines={1}
+          >
+            {label}
+          </Text>
+          {labelBadge ? (
+            <BadgePill label={labelBadge.label} tone={labelBadge.tone} />
+          ) : null}
+        </View>
+        {sub || subBadge ? (
+          <View style={st.rowSubLine}>
+            {sub ? (
+              <Text style={[st.rowSub, { color: p.muted }]}>{sub}</Text>
+            ) : null}
+            {subBadge ? (
+              <BadgePill label={subBadge.label} tone={subBadge.tone} />
+            ) : null}
+          </View>
         ) : null}
       </View>
-      {value ? (
-        <Text style={[st.rowValue, { color: p.muted }]} numberOfLines={1}>
-          {value}
-        </Text>
-      ) : null}
-      {right ??
-        (onPress ? (
-          <Ionicons name="chevron-forward" size={16} color={p.muted} />
-        ) : null)}
+
+      <View style={st.rowRight}>
+        {badge ? (
+          <BadgePill label={badge.label} tone={badge.tone} />
+        ) : value ? (
+          <Text style={[st.rowValue, { color: p.text2 }]} numberOfLines={1}>
+            {value}
+          </Text>
+        ) : null}
+        {right ??
+          (onPress ? (
+            <Ionicons
+              name="chevron-forward"
+              size={16}
+              color={isDanger ? alpha(DANGER, 0.7) : p.muted}
+            />
+          ) : null)}
+      </View>
     </>
   );
 
-  if (!onPress) return <View style={st.row}>{body}</View>;
+  if (!onPress) {
+    return (
+      <View style={[st.row, disabled && { opacity: 0.56 }]}>{body}</View>
+    );
+  }
 
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={value ? `${label}, ${value}` : label}
+      accessibilityState={{ disabled: !!disabled }}
+      accessibilityLabel={
+        accessibilityLabel ?? (value ? `${label}, ${value}` : label)
+      }
       style={({ pressed }) => [
         st.row,
-        pressed && { backgroundColor: alpha(p.primary, 0.06) },
-        disabled && { opacity: 0.6 },
+        pressed && !disabled && { backgroundColor: p.pressed },
+        disabled && { opacity: 0.56 },
       ]}
     >
       {body}
@@ -275,34 +440,58 @@ function Row({
 function ToggleRow({
   icon,
   label,
+  labelBadge,
   sub,
   value,
   onChange,
   disabled,
+  tone = "primary",
+  showStateText = true,
 }: {
   icon: IconName;
   label: string;
+  labelBadge?: { label: string; tone?: "neutral" | "primary" | "success" | "warn" | "danger" };
   sub?: string;
   value: boolean;
   onChange: (v: boolean) => void;
   disabled?: boolean;
+  tone?: "primary" | "danger" | "warn" | "success";
+  showStateText?: boolean;
 }) {
   const p = usePalette();
   return (
     <Row
       icon={icon}
       label={label}
+      labelBadge={labelBadge}
       sub={sub}
+      tone={tone}
+      mutedIcon={!value}
+      disabled={disabled}
       right={
-        <Switch
-          value={value}
-          disabled={disabled}
-          onValueChange={onChange}
-          trackColor={{ false: p.line, true: p.primary }}
-          thumbColor="#FFFFFF"
-          ios_backgroundColor={p.line}
-          accessibilityLabel={label}
-        />
+        <View style={st.switchWrap}>
+          {showStateText ? (
+            <Text
+              style={[
+                st.switchStateTxt,
+                { color: value ? p.primary : p.muted },
+              ]}
+            >
+              {value ? "On" : "Off"}
+            </Text>
+          ) : null}
+          <Switch
+            value={value}
+            disabled={disabled}
+            onValueChange={onChange}
+            trackColor={{ false: p.line, true: p.primary }}
+            thumbColor="#FFFFFF"
+            ios_backgroundColor={p.line}
+            accessibilityRole="switch"
+            accessibilityLabel={label}
+            accessibilityState={{ checked: value, disabled: !!disabled }}
+          />
+        </View>
       }
     />
   );
@@ -310,6 +499,7 @@ function ToggleRow({
 
 function OptionSheet({
   visible,
+  icon,
   title,
   description,
   options,
@@ -319,15 +509,35 @@ function OptionSheet({
   extra,
 }: {
   visible: boolean;
+  icon: IconName;
   title: string;
   description: string;
   options: readonly Option[];
   value: string;
   onSelect: (v: string) => void;
   onClose: () => void;
-  extra?: { label: string; onPress: () => void } | null;
+  extra?: {
+    label: string;
+    count: number;
+    mode: "exclude" | "include";
+    onPress: () => void;
+  } | null;
 }) {
   const p = usePalette();
+  const insets = useSafeAreaInsets();
+  const slideAnim = useRef(new Animated.Value(28)).current;
+
+  useEffect(() => {
+    if (!visible) return;
+    slideAnim.setValue(28);
+    Animated.timing(slideAnim, {
+      toValue: 0,
+      duration: 210,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [visible, slideAnim]);
+
   return (
     <Modal
       visible={visible}
@@ -340,14 +550,53 @@ function OptionSheet({
         <Pressable
           style={st.backdrop}
           onPress={onClose}
-          accessibilityLabel="Close"
+          accessibilityRole="button"
+          accessibilityLabel="Close options"
         />
-        <View
-          style={[st.sheet, { backgroundColor: p.card, borderColor: p.line }]}
+        <Animated.View
+          style={[
+            st.sheet,
+            {
+              backgroundColor: p.card,
+              borderColor: p.line,
+              paddingBottom: Math.max(insets.bottom + 14, 28),
+              transform: [{ translateY: slideAnim }],
+            },
+          ]}
         >
           <View style={[st.handle, { backgroundColor: p.line }]} />
-          <Text style={[st.sheetTitle, { color: p.text }]}>{title}</Text>
-          <Text style={[st.sheetDesc, { color: p.muted }]}>{description}</Text>
+
+          <View style={st.sheetHeader}>
+            <View
+              style={[
+                st.sheetIcon,
+                { backgroundColor: alpha(p.primary, p.isDarkBg ? 0.2 : 0.12) },
+              ]}
+            >
+              <Ionicons name={icon} size={19} color={p.primary} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <Text style={[st.sheetTitle, { color: p.text }]} numberOfLines={1}>
+                {title}
+              </Text>
+              <Text style={[st.sheetDesc, { color: p.muted }]}>
+                {description}
+              </Text>
+            </View>
+            <Pressable
+              onPress={onClose}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              style={({ pressed }) => [
+                st.sheetCloseBtn,
+                { backgroundColor: p.surface },
+                pressed && { opacity: 0.65 },
+              ]}
+            >
+              <Ionicons name="close" size={18} color={p.text2} />
+            </Pressable>
+          </View>
 
           <View style={st.sheetOptions}>
             {options.map((opt) => {
@@ -362,17 +611,24 @@ function OptionSheet({
                   style={({ pressed }) => [
                     st.optRow,
                     {
-                      borderColor: selected ? alpha(p.primary, 0.45) : p.line,
+                      borderColor: selected
+                        ? alpha(p.primary, p.isDarkBg ? 0.55 : 0.4)
+                        : p.line,
                       backgroundColor: selected
-                        ? alpha(p.primary, 0.08)
+                        ? alpha(p.primary, p.isDarkBg ? 0.16 : 0.08)
                         : pressed
-                          ? alpha(p.primary, 0.04)
-                          : "transparent",
+                          ? p.pressed
+                          : p.surface,
                     },
                   ]}
                 >
-                  <View style={{ flex: 1, gap: 1 }}>
-                    <Text style={[st.optLabel, { color: p.text }]}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text
+                      style={[
+                        st.optLabel,
+                        { color: selected ? p.primary : p.text },
+                      ]}
+                    >
                       {opt.label}
                     </Text>
                     {opt.hint ? (
@@ -381,11 +637,19 @@ function OptionSheet({
                       </Text>
                     ) : null}
                   </View>
-                  <Ionicons
-                    name={selected ? "checkmark-circle" : "ellipse-outline"}
-                    size={22}
-                    color={selected ? p.primary : p.line}
-                  />
+                  <View
+                    style={[
+                      st.radioOuter,
+                      {
+                        borderColor: selected ? p.primary : p.line,
+                        backgroundColor: selected ? p.primary : "transparent",
+                      },
+                    ]}
+                  >
+                    {selected ? (
+                      <Ionicons name="checkmark" size={14} color={p.onPrimary} />
+                    ) : null}
+                  </View>
                 </Pressable>
               );
             })}
@@ -396,15 +660,56 @@ function OptionSheet({
               onPress={extra.onPress}
               accessibilityRole="button"
               accessibilityLabel={extra.label}
-              style={st.sheetExtra}
+              style={({ pressed }) => [
+                st.sheetExtraCard,
+                {
+                  backgroundColor: alpha(
+                    extra.mode === "exclude" ? DANGER : p.primary,
+                    p.isDarkBg ? 0.14 : 0.08,
+                  ),
+                  borderColor: alpha(
+                    extra.mode === "exclude" ? DANGER : p.primary,
+                    0.24,
+                  ),
+                },
+                pressed && { opacity: 0.78 },
+              ]}
             >
-              <Ionicons name="people-outline" size={16} color={p.primary} />
-              <Text style={[st.sheetExtraTxt, { color: p.primary }]}>
+              <Ionicons
+                name="people-outline"
+                size={17}
+                color={extra.mode === "exclude" ? DANGER : p.primary}
+              />
+              <Text
+                style={[
+                  st.sheetExtraTxt,
+                  { color: extra.mode === "exclude" ? DANGER : p.primary },
+                ]}
+              >
                 {extra.label}
               </Text>
+              <BadgePill
+                label={
+                  extra.count > 0
+                    ? `${extra.count} ${extra.mode === "exclude" ? "excluded" : "included"}`
+                    : "None"
+                }
+                tone={
+                  extra.count > 0
+                    ? extra.mode === "exclude"
+                      ? "danger"
+                      : "primary"
+                    : "neutral"
+                }
+              />
+              <Ionicons
+                name="chevron-forward"
+                size={15}
+                color={extra.mode === "exclude" ? DANGER : p.primary}
+              />
             </Pressable>
           ) : null}
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -415,6 +720,8 @@ function OptionSheet({
 export default function Privacy() {
   const router = useRouter();
   const p = usePalette();
+  const { colors } = useTheme();
+  const toast = useToast();
 
   const {
     privacy,
@@ -446,7 +753,6 @@ export default function Privacy() {
   const interactionDisabled = initialLoading || saving;
 
   const [showSavedPill, setShowSavedPill] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [checkupOpen, setCheckupOpen] = useState(false);
   const [blockedOpen, setBlockedOpen] = useState(false);
   const [sheetKey, setSheetKey] = useState<string | null>(null);
@@ -463,7 +769,6 @@ export default function Privacy() {
   });
 
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!lastSavedAt || saving) {
@@ -476,14 +781,6 @@ export default function Privacy() {
       setShowSavedPill(false);
     }, 2000);
   }, [lastSavedAt, saving]);
-
-  const showToastNotice = useCallback((msg: string) => {
-    setStatusMessage(msg);
-    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
-    noticeTimerRef.current = setTimeout(() => {
-      setStatusMessage((cur) => (cur === msg ? null : cur));
-    }, 3500);
-  }, []);
 
   const handleBack = useCallback(() => {
     if (router.canGoBack?.()) {
@@ -508,7 +805,6 @@ export default function Privacy() {
       return () => {
         backSub?.remove?.();
         if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
-        if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
       };
     }, []),
   );
@@ -535,19 +831,6 @@ export default function Privacy() {
     return cfg.normalize ? cfg.normalize(raw) : String(raw ?? "");
   };
 
-  const summaryFor = (cfg: VisField): string => {
-    const v = currentValue(cfg);
-    if (v === "contacts_except" && cfg.exclude) {
-      const n = (priv[cfg.exclude.field] || []).length;
-      return n > 0 ? `Except ${n}` : "Except…";
-    }
-    if (v === "only_share_with" && cfg.include) {
-      const n = (priv[cfg.include.field] || []).length;
-      return n > 0 ? `${n} selected` : "Only share…";
-    }
-    return cfg.options.find((o) => o.value === v)?.label ?? "";
-  };
-
   const listTargetFor = (cfg: VisField, v: string) =>
     v === "contacts_except"
       ? cfg.exclude
@@ -555,13 +838,44 @@ export default function Privacy() {
         ? cfg.include
         : undefined;
 
+  const displayMetaFor = (cfg: VisField) => {
+    const v = currentValue(cfg);
+    if (v === "contacts_except" && cfg.exclude) {
+      const n = (priv[cfg.exclude.field] || []).length;
+      return {
+        value: "My contacts",
+        badge: {
+          label: n > 0 ? `Except ${n}` : "Choose…",
+          tone: (n > 0 ? "warn" : "neutral") as "warn" | "neutral",
+        },
+        a11y: n > 0 ? `My contacts, except ${n}` : "My contacts, except",
+      };
+    }
+    if (v === "only_share_with" && cfg.include) {
+      const n = (priv[cfg.include.field] || []).length;
+      return {
+        value: "Custom",
+        badge: {
+          label: n > 0 ? `${n} selected` : "Choose…",
+          tone: (n > 0 ? "primary" : "neutral") as "primary" | "neutral",
+        },
+        a11y: n > 0 ? `Only share with ${n} selected` : "Only share with",
+      };
+    }
+    const label = cfg.options.find((o) => o.value === v)?.label ?? "";
+    return {
+      value: label,
+      badge: undefined,
+      a11y: label,
+    };
+  };
+
   const handlePick = async (cfg: VisField, v: string) => {
     setSheetKey(null);
     if (v === currentValue(cfg)) return;
     const ok = await privacyStore.setPrivacy(cfg.key as never, v as never);
     const target = listTargetFor(cfg, v);
     if (ok && target) {
-      // let the sheet finish closing before opening the next modal
       await new Promise((r) => setTimeout(r, 250));
       openExclusion(
         target.field,
@@ -583,38 +897,35 @@ export default function Privacy() {
   const lockedIndividualCount = lockedList.length - lockedGroupCount;
   const lockedTotal = lockedList.length;
 
-  const isAppLockActive = Boolean(appLockConfigured || privacy.appLockEnabled);
+  const isAppLockActive = Boolean(appLockConfigured);
   const blockedCount = blockedUsers.length;
 
   const activeCfg = VIS_FIELDS.find((f) => f.key === sheetKey) ?? null;
   const activeValue = activeCfg ? currentValue(activeCfg) : "";
   const activeTarget = activeCfg ? listTargetFor(activeCfg, activeValue) : null;
+  const activeTargetCount = activeTarget
+    ? ((priv[activeTarget.field] || []) as string[]).length
+    : 0;
 
+  const timeoutLabel = TIMEOUT_LABELS[autoLockDuration] ?? `After ${autoLockDuration}`;
   const lockSummary = isAppLockActive
-    ? `PIN${biometricsEnabled ? " + biometrics" : ""} · locks ${
-        autoLockDuration === "immediately"
-          ? "immediately"
-          : `after ${autoLockDuration}`
-      }`
-    : "Require a PIN to open Chatty on this device";
-
-  const lockedChatsValue = isGroupsBusy
-    ? "Loading…"
-    : lockedTotal === 0
-      ? "None"
-      : `${lockedTotal} locked`;
+    ? `${biometricsEnabled ? "PIN + Biometrics" : "PIN lock"} · ${timeoutLabel}`
+    : "Require a 4-digit PIN to unlock Chatty";
 
   const lockedChatsSub = isGroupsBusy
-    ? undefined
+    ? "Checking locked chats & groups…"
     : lockedTotal === 0
-      ? "Lock a chat from its Contact Info or Group Info"
+      ? "Lock a chat from Contact Info or Group Info"
       : `${lockedIndividualCount} chat${lockedIndividualCount === 1 ? "" : "s"} · ${lockedGroupCount} group${lockedGroupCount === 1 ? "" : "s"}`;
+
+  const gradStart = alpha(p.primary, p.isDarkBg ? 0.24 : 0.11);
+  const gradEnd = alpha(colors.gradientEnd ?? p.primary, p.isDarkBg ? 0.1 : 0.04);
 
   return (
     <Page
-      icon="lock-closed-outline"
+      icon="shield-checkmark-outline"
       title="Privacy"
-      subtitle="Control who sees your info and how Chatty is secured"
+      subtitle="Visibility, messaging receipts & screen lock"
       onBack={handleBack}
       refreshControl={
         <RefreshControl
@@ -628,12 +939,14 @@ export default function Privacy() {
       }
       right={
         initialLoading ? (
-          <ActivityIndicator size="small" color={p.primary} />
+          <View style={st.headerStatusWrap}>
+            <ActivityIndicator size="small" color={p.primary} />
+          </View>
         ) : (
           <HeaderPill
             icon={
               saving
-                ? "refresh-outline"
+                ? "sync-outline"
                 : showSavedPill
                   ? "checkmark-circle"
                   : isAppLockActive
@@ -642,14 +955,20 @@ export default function Privacy() {
             }
             label={
               saving
-                ? "Saving…"
+                ? "Saving"
                 : showSavedPill
                   ? "Saved"
                   : isAppLockActive
                     ? "Protected"
                     : "Standard"
             }
-            color={showSavedPill || isAppLockActive ? SUCCESS : p.primary}
+            color={
+              saving
+                ? p.primary
+                : showSavedPill || isAppLockActive
+                  ? SUCCESS
+                  : p.muted
+            }
             accessibilityLabel={
               saving
                 ? "Saving privacy settings"
@@ -663,28 +982,28 @@ export default function Privacy() {
         )
       }
     >
-      {/* Loading / errors */}
+      {/* Sync / Error / Save Banners */}
       {initialLoading ? (
-        <>
-          <View
-            style={[
-              st.loadingCard,
-              { backgroundColor: p.card, borderColor: p.line },
-            ]}
-          >
-            <ActivityIndicator size="small" color={p.primary} />
-            <Text style={[st.loadingText, { color: p.muted }]}>
-              Loading privacy settings…
-            </Text>
-          </View>
-          <Gap />
-        </>
+        <View
+          style={[
+            st.syncRow,
+            {
+              backgroundColor: alpha(p.primary, p.isDarkBg ? 0.14 : 0.08),
+              borderColor: alpha(p.primary, 0.24),
+            },
+          ]}
+          accessibilityRole="progressbar"
+        >
+          <ActivityIndicator size="small" color={p.primary} />
+          <Text style={[st.syncText, { color: p.text2 }]}>
+            Syncing your privacy preferences…
+          </Text>
+        </View>
       ) : null}
 
       {error && !isLoaded ? (
-        <>
+        <View style={st.alertStack}>
           <Banner tone="danger" text={error} />
-          <Gap />
           <ActionButton
             label="Retry"
             icon="refresh-outline"
@@ -693,102 +1012,131 @@ export default function Privacy() {
               void privacyStore.loadAll({ refresh: true });
             }}
           />
-          <Gap />
-        </>
+        </View>
       ) : error ? (
-        <>
+        <View style={st.alertStack}>
           <Banner tone={offline ? "warn" : "danger"} text={error} />
-          <Gap />
-        </>
+        </View>
       ) : null}
 
       {saveError ? (
-        <>
+        <View style={st.alertStack}>
           <Banner tone="danger" text={saveError} />
-          <Gap />
-        </>
-      ) : null}
-
-      {statusMessage ? (
-        <>
-          <Banner tone="success" text={statusMessage} />
-          <Gap />
-        </>
-      ) : null}
-
-      {/* Checkup hero */}
-      <View style={[st.hero, { backgroundColor: p.primary }]}>
-        <Ionicons
-          name="shield-checkmark"
-          size={150}
-          color={alpha(p.onPrimary, 0.09)}
-          style={st.heroWatermark}
-        />
-        <View style={st.heroTop}>
-          <View
-            style={[st.heroIcon, { backgroundColor: alpha(p.onPrimary, 0.16) }]}
-          >
-            <Ionicons
-              name="shield-checkmark-outline"
-              size={22}
-              color={p.onPrimary}
-            />
-          </View>
-          <View style={{ flex: 1, gap: 4 }}>
-            <Text style={[st.heroTitle, { color: p.onPrimary }]}>
-              Privacy checkup
-            </Text>
-            <Text style={[st.heroDesc, { color: alpha(p.onPrimary, 0.85) }]}>
-              Review who sees your info, your read receipts, and your screen
-              lock in a few quick steps.
-            </Text>
-          </View>
         </View>
-        <Pressable
-          onPress={() => setCheckupOpen(true)}
-          disabled={initialLoading}
-          accessibilityRole="button"
-          accessibilityLabel="Start privacy checkup"
-          style={({ pressed }) => [
-            st.heroBtn,
-            { backgroundColor: p.onPrimary },
-            pressed && { opacity: 0.88 },
-            initialLoading && { opacity: 0.6 },
-          ]}
+      ) : null}
+
+      {/* Privacy Checkup Card */}
+      <View
+        style={[
+          st.checkupWrap,
+          {
+            backgroundColor: p.card,
+            borderColor: alpha(p.primary, p.isDarkBg ? 0.34 : 0.22),
+          },
+        ]}
+      >
+        <LinearGradient
+          colors={[gradStart, gradEnd]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={st.checkupCard}
         >
-          <Text style={[st.heroBtnTxt, { color: p.primary }]}>
-            Start checkup
-          </Text>
-        </Pressable>
+          <Ionicons
+            name="shield-checkmark"
+            size={108}
+            color={alpha(p.primary, p.isDarkBg ? 0.08 : 0.06)}
+            style={st.checkupWatermark}
+          />
+
+          <View style={st.checkupMain}>
+            <View
+              style={[
+                st.shieldHalo,
+                { backgroundColor: alpha(p.primary, p.isDarkBg ? 0.22 : 0.14) },
+              ]}
+            >
+              <View style={[st.shieldCore, { backgroundColor: p.primary }]}>
+                <Ionicons
+                  name="shield-checkmark"
+                  size={19}
+                  color={p.onPrimary}
+                />
+              </View>
+            </View>
+
+            <View style={st.checkupBody}>
+              <View style={st.checkupTitleRow}>
+                <Text style={[st.checkupTitle, { color: p.text }]}>
+                  Privacy checkup
+                </Text>
+                <BadgePill
+                  label={isAppLockActive ? "Lock on" : "Quick audit"}
+                  tone={isAppLockActive ? "success" : "primary"}
+                />
+              </View>
+              <Text style={[st.checkupDesc, { color: p.text2 }]}>
+                Review who can reach you, what info you share, and your screen
+                lock in 4 guided steps.
+              </Text>
+            </View>
+          </View>
+
+          <View style={st.checkupFooter}>
+            <Pressable
+              onPress={() => setCheckupOpen(true)}
+              disabled={initialLoading}
+              accessibilityRole="button"
+              accessibilityLabel="Start privacy checkup"
+              accessibilityState={{ disabled: initialLoading }}
+              style={({ pressed }) => [
+                st.checkupCta,
+                { backgroundColor: p.primary },
+                pressed && !initialLoading && { opacity: 0.88 },
+                initialLoading && { opacity: 0.55 },
+              ]}
+            >
+              <Text style={[st.checkupCtaTxt, { color: p.onPrimary }]}>
+                Start checkup
+              </Text>
+              <Ionicons name="arrow-forward" size={15} color={p.onPrimary} />
+            </Pressable>
+          </View>
+        </LinearGradient>
       </View>
 
-      {/* Personal info */}
+      {/* Personal Information */}
       <Section
-        title="Who can see my personal info"
-        footer="If you hide your last seen, you won't see other people's last seen or online status either."
+        title="Personal information"
+        hint="5 settings"
+        footer="If you hide your Last seen, you also won't see other people's last seen or online status."
       >
-        {VIS_FIELDS.map((cfg) => (
-          <Row
-            key={cfg.key}
-            icon={cfg.icon}
-            label={cfg.label}
-            sub={cfg.sub}
-            value={summaryFor(cfg)}
-            disabled={interactionDisabled}
-            onPress={() => setSheetKey(cfg.key)}
-          />
-        ))}
+        {VIS_FIELDS.map((cfg) => {
+          const meta = displayMetaFor(cfg);
+          return (
+            <Row
+              key={cfg.key}
+              icon={cfg.icon}
+              label={cfg.label}
+              sub={cfg.sub}
+              value={meta.value}
+              badge={meta.badge}
+              accessibilityLabel={`${cfg.label}, ${meta.a11y}`}
+              disabled={interactionDisabled}
+              onPress={() => setSheetKey(cfg.key)}
+            />
+          );
+        })}
       </Section>
 
       {/* Messaging */}
       <Section
         title="Messaging"
-        footer="Read receipts are two-way: if you turn them off, you won't see them from others."
+        footer="Read receipts are mutual: turning them off also hides receipts from everyone else."
       >
         <ToggleRow
           icon="checkmark-done-outline"
           label="Read receipts"
-          sub="Show blue ticks when you've read a message"
+          sub="Show blue checkmarks when you read messages"
           value={Boolean(privacy.readReceipts)}
           disabled={interactionDisabled}
           onChange={(v) => {
@@ -798,7 +1146,7 @@ export default function Privacy() {
         <ToggleRow
           icon="ellipsis-horizontal-outline"
           label="Typing indicator"
-          sub="Let others see when you're typing"
+          sub="Show when you are actively typing in a chat"
           value={Boolean(privacy.typingIndicator)}
           disabled={interactionDisabled}
           onChange={(v) => {
@@ -808,57 +1156,121 @@ export default function Privacy() {
       </Section>
 
       {/* Security */}
-      <Section title="Security">
-        <Row
-          icon="person-remove-outline"
-          label="Blocked contacts"
-          value={String(blockedCount)}
-          danger
-          onPress={() => setBlockedOpen(true)}
+      <View style={st.section}>
+        <SectionHeader
+          title="Security"
+          hint={isAppLockActive ? "PIN active" : undefined}
         />
-        <ToggleRow
-          icon="lock-closed-outline"
-          label="App Lock"
-          sub={lockSummary}
-          value={isAppLockActive}
-          disabled={initialLoading}
-          onChange={(on) => setAppLockModalMode(on ? "SETUP" : "DISABLE")}
-        />
-        {isAppLockActive ? (
+
+        <CardGroup>
           <Row
-            icon="settings-outline"
-            label="Manage App Lock"
-            sub="Auto-lock timing and biometrics"
-            onPress={() => router.push("/settings/app-lock" as never)}
+            icon="ban-outline"
+            label="Blocked contacts"
+            sub="Blocked people can't message, call, or view updates"
+            tone="danger"
+            badge={{
+              label: blockedCount > 0 ? `${blockedCount} blocked` : "None",
+              tone: blockedCount > 0 ? "danger" : "neutral",
+            }}
+            accessibilityLabel={`Blocked contacts, ${blockedCount} blocked`}
+            onPress={() => setBlockedOpen(true)}
           />
-        ) : null}
-        {isAppLockActive ? (
           <Row
-            icon="finger-print-outline"
-            label="Change PIN"
-            onPress={() => setAppLockModalMode("CHANGE")}
+            icon="chatbubbles-outline"
+            label="Locked chats"
+            sub={lockedChatsSub}
+            badge={
+              isGroupsBusy
+                ? undefined
+                : {
+                    label: lockedTotal === 0 ? "None" : `${lockedTotal} locked`,
+                    tone: lockedTotal > 0 ? "primary" : "neutral",
+                  }
+            }
+            right={
+              isGroupsBusy ? (
+                <View style={st.loadingInline}>
+                  <ActivityIndicator size="small" color={p.primary} />
+                  <Text style={[st.rowValue, { color: p.muted }]}>
+                    Loading…
+                  </Text>
+                </View>
+              ) : undefined
+            }
+            accessibilityLabel={`Locked chats, ${isGroupsBusy ? "Loading" : lockedTotal === 0 ? "None" : `${lockedTotal} locked`}`}
           />
-        ) : null}
-        {isAppLockActive ? (
-          <Row
-            icon="flash-outline"
-            label="Lock now"
-            onPress={() => lockNow()}
+        </CardGroup>
+
+        <View style={st.cardGap} />
+
+        <CardGroup>
+          <ToggleRow
+            icon={isAppLockActive ? "shield-checkmark-outline" : "lock-closed-outline"}
+            label="App Lock"
+            labelBadge={{
+              label: isAppLockActive ? "Enabled" : "Off",
+              tone: isAppLockActive ? "success" : "neutral",
+            }}
+            sub={lockSummary}
+            value={isAppLockActive}
+            disabled={initialLoading}
+            tone={isAppLockActive ? "success" : "primary"}
+            showStateText={false}
+            onChange={(on) => setAppLockModalMode(on ? "SETUP" : "DISABLE")}
           />
-        ) : null}
-        <Row
-          icon="chatbubble-ellipses-outline"
-          label="Locked chats"
-          sub={lockedChatsSub}
-          value={lockedChatsValue}
-        />
-      </Section>
+
+          {isAppLockActive ? (
+            <Row
+              icon="options-outline"
+              label="Manage App Lock"
+              sub="Auto-lock delay & biometric unlock"
+              value={timeoutLabel}
+              onPress={() => router.push("/settings/app-lock" as never)}
+            />
+          ) : null}
+
+          {isAppLockActive ? (
+            <Row
+              icon="keypad-outline"
+              label="Change PIN"
+              sub="Update your 4-digit unlock code"
+              onPress={() => setAppLockModalMode("CHANGE")}
+            />
+          ) : null}
+
+          {isAppLockActive ? (
+            <Row
+              icon="lock-closed"
+              label="Lock now"
+              sub="Lock Chatty immediately on this device"
+              tone="warn"
+              onPress={() => lockNow()}
+            />
+          ) : null}
+
+          {isAppLockActive ? (
+            <Row
+              icon="close-circle-outline"
+              label="Turn off App Lock"
+              sub="Verify your PIN to remove screen lock"
+              tone="danger"
+              onPress={() => setAppLockModalMode("DISABLE")}
+            />
+          ) : null}
+        </CardGroup>
+
+        <Text style={[st.sectionFooter, { color: p.muted }]}>
+          App Lock protects this device with your account PIN and optional
+          Face ID or fingerprint authentication.
+        </Text>
+      </View>
 
       <View style={st.bottomSpace} />
 
       {/* Option sheet */}
       <OptionSheet
         visible={Boolean(activeCfg)}
+        icon={activeCfg?.icon ?? "eye-outline"}
         title={activeCfg?.label ?? ""}
         description={activeCfg?.sub ?? ""}
         options={activeCfg?.options ?? []}
@@ -874,6 +1286,8 @@ export default function Privacy() {
                   activeValue === "only_share_with"
                     ? "Edit selected contacts"
                     : "Edit excluded contacts",
+                count: activeTargetCount,
+                mode: activeValue === "only_share_with" ? "include" : "exclude",
                 onPress: () => {
                   setSheetKey(null);
                   setTimeout(
@@ -920,6 +1334,7 @@ export default function Privacy() {
       <PrivacyCheckupModal
         visible={checkupOpen}
         privacy={privacy}
+        appLockEnabled={isAppLockActive}
         blockedCount={blockedCount}
         saving={saving}
         onClose={() => setCheckupOpen(false)}
@@ -939,7 +1354,7 @@ export default function Privacy() {
         onClose={() => setAppLockModalMode(null)}
         onSuccess={(msg) => {
           setAppLockModalMode(null);
-          showToastNotice(msg);
+          toast.success(msg);
         }}
       />
     </Page>
@@ -949,74 +1364,132 @@ export default function Privacy() {
 /* ───────────────────────── Styles ───────────────────────── */
 
 const st = StyleSheet.create({
-  loadingCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    padding: 16,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  loadingText: {
-    fontFamily: fonts.medium,
-    fontSize: 13,
-    includeFontPadding: false,
-  },
-
-  /* Hero */
-  hero: {
-    borderRadius: 24,
-    padding: 18,
-    gap: 16,
-    overflow: "hidden",
-  },
-  heroWatermark: {
-    position: "absolute",
-    right: -28,
-    bottom: -34,
-  },
-  heroTop: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 14,
-  },
-  heroIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
+  headerStatusWrap: {
+    width: 32,
+    height: 32,
     alignItems: "center",
     justifyContent: "center",
   },
-  heroTitle: {
-    fontFamily: fonts.bold,
-    fontSize: 18,
-    letterSpacing: -0.3,
+  syncRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginBottom: 14,
+  },
+  syncText: {
+    fontFamily: fonts.medium,
+    fontSize: 12.5,
     includeFontPadding: false,
   },
-  heroDesc: {
-    fontFamily: fonts.regular,
-    fontSize: 13,
-    lineHeight: 19,
+  alertStack: {
+    gap: 10,
+    marginBottom: 14,
   },
-  heroBtn: {
-    alignSelf: "flex-start",
+
+  /* Checkup hero card */
+  checkupWrap: {
+    borderRadius: 20,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  checkupCard: {
+    paddingHorizontal: 16,
+    paddingVertical: 15,
+    gap: 13,
+    overflow: "hidden",
+  },
+  checkupWatermark: {
+    position: "absolute",
+    right: -18,
+    bottom: -24,
+  },
+  checkupMain: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 13,
+  },
+  shieldHalo: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  shieldCore: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checkupBody: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
+  },
+  checkupTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  checkupTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 16.5,
+    lineHeight: 21,
+    letterSpacing: -0.25,
+    includeFontPadding: false,
+  },
+  checkupDesc: {
+    fontFamily: fonts.regular,
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+  checkupFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  checkupCta: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+    minHeight: 44,
     paddingHorizontal: 18,
-    paddingVertical: 10,
     borderRadius: 999,
   },
-  heroBtnTxt: {
+  checkupCtaTxt: {
     fontFamily: fonts.semiBold,
     fontSize: 13.5,
     includeFontPadding: false,
   },
 
-  /* Sections */
-  section: { marginTop: 26 },
-  sectionTitle: {
-    fontFamily: fonts.semiBold,
-    fontSize: 13.5,
+  /* Sections & cards */
+  section: {
+    marginTop: 22,
+  },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     paddingHorizontal: 6,
     marginBottom: 8,
+  },
+  sectionTitle: {
+    fontFamily: fonts.semiBold,
+    fontSize: 12.5,
+    letterSpacing: 0.4,
+    textTransform: "uppercase",
+    includeFontPadding: false,
+  },
+  sectionHint: {
+    fontFamily: fonts.medium,
+    fontSize: 11.5,
+    includeFontPadding: false,
   },
   sectionFooter: {
     fontFamily: fonts.regular,
@@ -1027,8 +1500,11 @@ const st = StyleSheet.create({
   },
   card: {
     borderRadius: 18,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     overflow: "hidden",
+  },
+  cardGap: {
+    height: 12,
   },
   divider: {
     height: StyleSheet.hairlineWidth,
@@ -1041,8 +1517,8 @@ const st = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     paddingHorizontal: 14,
-    paddingVertical: 13,
-    minHeight: 60,
+    paddingVertical: 12,
+    minHeight: 58,
   },
   tile: {
     width: 38,
@@ -1056,20 +1532,69 @@ const st = StyleSheet.create({
     minWidth: 0,
     gap: 2,
   },
+  rowLabelLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+  },
   rowLabel: {
     fontFamily: fonts.semiBold,
     fontSize: 14.5,
+    lineHeight: 19,
     includeFontPadding: false,
+    flexShrink: 1,
+  },
+  rowSubLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 6,
   },
   rowSub: {
     fontFamily: fonts.regular,
     fontSize: 12,
     lineHeight: 16,
   },
+  rowRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexShrink: 0,
+  },
   rowValue: {
     fontFamily: fonts.medium,
     fontSize: 12.5,
-    maxWidth: 130,
+    maxWidth: 120,
+    includeFontPadding: false,
+  },
+  loadingInline: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  switchWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  switchStateTxt: {
+    fontFamily: fonts.medium,
+    fontSize: 11.5,
+    includeFontPadding: false,
+  },
+
+  /* Badges */
+  badgePill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  badgePillTxt: {
+    fontFamily: fonts.semiBold,
+    fontSize: 11,
+    lineHeight: 14,
+    includeFontPadding: false,
   },
 
   /* Option sheet */
@@ -1078,36 +1603,54 @@ const st = StyleSheet.create({
     justifyContent: "flex-end",
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(0,0,0,0.45)",
+    ...StyleSheet.absoluteFill,
+    backgroundColor: "rgba(0,0,0,0.48)",
   },
   sheet: {
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderWidth: 1,
     borderBottomWidth: 0,
     paddingHorizontal: 18,
     paddingTop: 10,
-    paddingBottom: 32,
   },
   handle: {
     alignSelf: "center",
-    width: 40,
+    width: 38,
     height: 4,
     borderRadius: 2,
-    marginBottom: 16,
+    marginBottom: 14,
+  },
+  sheetHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  sheetIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
   },
   sheetTitle: {
     fontFamily: fonts.bold,
-    fontSize: 18,
+    fontSize: 17.5,
+    lineHeight: 22,
     letterSpacing: -0.2,
     includeFontPadding: false,
   },
   sheetDesc: {
     fontFamily: fonts.regular,
-    fontSize: 13,
-    lineHeight: 18,
-    marginTop: 4,
+    fontSize: 12.5,
+    lineHeight: 17,
+  },
+  sheetCloseBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
   },
   sheetOptions: {
     marginTop: 16,
@@ -1118,34 +1661,47 @@ const st = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     paddingHorizontal: 14,
-    paddingVertical: 14,
+    paddingVertical: 13,
+    minHeight: 54,
     borderRadius: 14,
     borderWidth: 1,
   },
   optLabel: {
-    fontFamily: fonts.medium,
+    fontFamily: fonts.semiBold,
     fontSize: 14.5,
     includeFontPadding: false,
   },
   optHint: {
     fontFamily: fonts.regular,
     fontSize: 12,
+    lineHeight: 16,
   },
-  sheetExtra: {
-    flexDirection: "row",
+  radioOuter: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    paddingVertical: 14,
-    marginTop: 8,
+  },
+  sheetExtraCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+    minHeight: 48,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginTop: 12,
   },
   sheetExtraTxt: {
+    flex: 1,
     fontFamily: fonts.semiBold,
     fontSize: 13.5,
     includeFontPadding: false,
   },
 
   bottomSpace: {
-    height: 28,
+    height: 24,
   },
 });

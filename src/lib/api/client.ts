@@ -1,12 +1,77 @@
+import Constants from "expo-constants";
+import * as Device from "expo-device";
 import { Platform } from "react-native";
 import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
 import { tokenStorage } from "../storage/tokenStorage";
 import { authState } from "../storage/authState";
+import { appLockStorage } from "../storage/appLockStorage";
 
-export const BASE_URL =
-  (typeof process !== "undefined"
-    ? process.env?.EXPO_PUBLIC_API_URL
-    : undefined) ?? "https://chatty-backend-2l2t.onrender.com/api/v1";
+const PRODUCTION_API_URL = "https://chatty-backend-2l2t.onrender.com/api/v1";
+
+function extractExpoHostIp(): string | null {
+  try {
+    const rawHost =
+      Constants?.expoConfig?.hostUri ??
+      (Constants as any)?.manifest2?.extra?.expoGo?.debuggerHost ??
+      (Constants as any)?.manifest?.debuggerHost ??
+      "";
+    if (typeof rawHost !== "string" || !rawHost.trim()) return null;
+    const host = rawHost.trim().split(":")[0];
+    return host || null;
+  } catch {
+    return null;
+  }
+}
+
+export function resolveApiBaseUrl(): string {
+  const configured =
+    typeof process !== "undefined"
+      ? process.env?.EXPO_PUBLIC_API_URL?.trim()
+      : "";
+  const isDev =
+    typeof __DEV__ !== "undefined"
+      ? __DEV__
+      : typeof process !== "undefined" && process.env?.NODE_ENV !== "production";
+
+  if (configured) {
+    const cleaned = configured.replace(/\/+$/, "");
+    // On Android emulator, localhost:8080/127.0.0.1:8080 refers to the emulator itself;
+    // route explicitly to host loopback 10.0.2.2:8080 (preserve custom ports e.g. test harnesses).
+    if (isDev && Platform?.OS === "android" && Device?.isDevice === false) {
+      return cleaned
+        .replace("://localhost:8080", "://10.0.2.2:8080")
+        .replace("://127.0.0.1:8080", "://10.0.2.2:8080");
+    }
+    return cleaned;
+  }
+
+  if (isDev) {
+    if (Platform?.OS === "android" && Device?.isDevice === false) {
+      return "http://10.0.2.2:8080/api/v1";
+    }
+    if (Platform?.OS === "web") {
+      const host =
+        typeof window !== "undefined" && window.location?.hostname
+          ? window.location.hostname
+          : "localhost";
+      return `http://${host}:8080/api/v1`;
+    }
+    const lanHost = extractExpoHostIp();
+    if (
+      Device?.isDevice &&
+      lanHost &&
+      lanHost !== "localhost" &&
+      lanHost !== "127.0.0.1"
+    ) {
+      return `http://${lanHost}:8080/api/v1`;
+    }
+    return "http://localhost:8080/api/v1";
+  }
+
+  return PRODUCTION_API_URL;
+}
+
+export const BASE_URL = resolveApiBaseUrl();
 
 export const api = axios.create({
   baseURL: BASE_URL,
@@ -90,6 +155,20 @@ api.interceptors.request.use(
         config.headers.Authorization = `Bearer ${token}`;
       }
 
+      try {
+        const deviceId = await appLockStorage.getOrCreateDeviceId();
+        if (deviceId && !config.headers["X-Device-Id"]) {
+          config.headers["X-Device-Id"] = deviceId;
+        }
+      } catch {
+        // Storage unavailable; continue without X-Device-Id
+      }
+
+      if (!config.headers["X-Client-Platform"]) {
+        config.headers["X-Client-Platform"] =
+          Platform?.OS === "web" ? "web" : "mobile";
+      }
+
       return config;
     } catch (error) {
       return Promise.reject(error);
@@ -123,6 +202,7 @@ const TWO_FA_OTP_PATHS = [
   "/auth/2fa/enable",
   "/auth/2fa/disable",
   "/auth/2fa/recovery-codes/regenerate",
+  "/e2ee/reset",
 ];
 
 const normalizeApiPath = (url = ""): string => {
@@ -143,7 +223,8 @@ const isOtpRejection401 = (error: AxiosError<any>, normalizedPath: string): bool
   if (
     msg.includes("verification code") ||
     msg.includes("authenticator code") ||
-    msg.includes("recovery code")
+    msg.includes("recovery code") ||
+    msg.includes("password")
   ) {
     return true;
   }

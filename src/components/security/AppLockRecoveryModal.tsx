@@ -9,7 +9,7 @@ import {
   StyleSheet,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { usePalette } from "../ui";
+import { fonts, secondaryFonts, usePalette } from "../ui";
 
 type Props = {
   visible: boolean;
@@ -131,13 +131,16 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   modalTitle: {
+    fontFamily: fonts.bold,
     fontSize: 17,
-    fontWeight: "700",
+    includeFontPadding: false,
   },
   modalDesc: {
+    fontFamily: secondaryFonts.regular,
     fontSize: 13,
     lineHeight: 18,
     marginBottom: 16,
+    includeFontPadding: false,
   },
   inputRow: {
     flexDirection: "row",
@@ -150,13 +153,17 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    fontFamily: fonts.regular,
     fontSize: 14,
     marginRight: 8,
+    includeFontPadding: false,
   },
   modalError: {
     color: "#EF4444",
+    fontFamily: secondaryFonts.regular,
     fontSize: 12,
     marginBottom: 12,
+    includeFontPadding: false,
   },
   modalActions: {
     flexDirection: "row",
@@ -171,7 +178,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   modalBtnText: {
+    fontFamily: fonts.semiBold,
     fontSize: 13,
-    fontWeight: "600",
+    includeFontPadding: false,
   },
 });

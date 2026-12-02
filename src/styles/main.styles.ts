@@ -1,5 +1,6 @@
 import { StyleSheet } from "react-native";
 import { makeUseStyles } from "../theme/theme";
+import { secondaryFonts } from "../theme/typography";
 
 export const useStyles = makeUseStyles((t) => ({
   container: { flex: 1 },
@@ -155,7 +156,7 @@ export const useStyles = makeUseStyles((t) => ({
     includeFontPadding: false,
   },
   cardText: {
-    fontFamily: t.fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 8.5,
     lineHeight: 11,
     color: t.colors.subtle,
@@ -192,7 +193,7 @@ export const useStyles = makeUseStyles((t) => ({
     includeFontPadding: false,
   },
   subline: {
-    fontFamily: t.fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 13.5,
     lineHeight: 21,
     color: t.colors.subtle,
@@ -234,7 +235,7 @@ export const useStyles = makeUseStyles((t) => ({
     includeFontPadding: false,
   },
   featureCaption: {
-    fontFamily: t.fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 10.5,
     lineHeight: 14,
     color: t.colors.subtle,
@@ -285,7 +286,7 @@ export const useStyles = makeUseStyles((t) => ({
     marginTop: 6,
   },
   secondaryHint: {
-    fontFamily: t.fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 13,
     lineHeight: 18,
     color: t.colors.subtle,
@@ -299,7 +300,7 @@ export const useStyles = makeUseStyles((t) => ({
     includeFontPadding: false,
   },
   terms: {
-    fontFamily: t.fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 10.5,
     lineHeight: 16,
     color: t.colors.mutedText,
@@ -309,7 +310,7 @@ export const useStyles = makeUseStyles((t) => ({
     includeFontPadding: false,
   },
   termsLink: {
-    fontFamily: t.fonts.medium,
+    fontFamily: secondaryFonts.medium,
     color: t.colors.subtle,
     textDecorationLine: "underline",
   },

@@ -4,9 +4,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { alpha } from "../../theme/theme";
-import { usePalette } from "../../components/ui";
+import { fonts, secondaryFonts, usePalette } from "../../components/ui";
 import {
-  Banner,
   ScreenHeader,
   SectionTitle,
   SettingsGroup,
@@ -14,6 +13,7 @@ import {
   useSettingsStyles,
 } from "../../components/settings/settings";
 import { useAppLock } from "../../hooks/useAppLock";
+import { useToast } from "../../hooks/useToast";
 import { AppLockTimeout } from "../../lib/storage/appLockStorage";
 import {
   AppLockSetupModal,
@@ -41,11 +41,8 @@ export default function AppLockSettings() {
     lockNow,
   } = useAppLock();
 
+  const toast = useToast();
   const [modalMode, setModalMode] = useState<PinModalMode | null>(null);
-  const [banner, setBanner] = useState<{
-    tone: "success" | "danger" | "warn";
-    text: string;
-  } | null>(null);
 
   return (
     <SafeAreaView style={s.safe} edges={["top"]}>
@@ -57,8 +54,6 @@ export default function AppLockSettings() {
       />
 
       <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }}>
-        {banner && <Banner tone={banner.tone} text={banner.text} />}
-
         {/* Status card */}
         <View
           style={[
@@ -143,7 +138,16 @@ export default function AppLockSettings() {
                 label="Unlock with Biometrics"
                 sub="Use Touch ID / Face ID instead of PIN"
                 value={biometricsEnabled}
-                onValueChange={(val) => toggleBiometrics(val)}
+                onValueChange={async (val) => {
+                  const ok = await toggleBiometrics(val);
+                  if (ok) {
+                    toast.success(
+                      val ? "Biometric unlock enabled" : "Biometric unlock disabled",
+                    );
+                  } else {
+                    toast.warning("Biometric authentication could not be verified");
+                  }
+                }}
               />
             </SettingsGroup>
           </>
@@ -159,7 +163,12 @@ export default function AppLockSettings() {
                 return (
                   <Pressable
                     key={opt.value}
-                    onPress={() => updateTimeout(opt.value)}
+                    onPress={async () => {
+                      const ok = await updateTimeout(opt.value);
+                      if (ok) {
+                        toast.success(`Auto-lock set to ${opt.label.toLowerCase()}`);
+                      }
+                    }}
                     style={[
                       styles.row,
                       i > 0 && { borderTopWidth: 1, borderColor: p.line },
@@ -188,7 +197,7 @@ export default function AppLockSettings() {
         onClose={() => setModalMode(null)}
         onSuccess={(msg) => {
           setModalMode(null);
-          setBanner({ tone: "success", text: msg });
+          toast.success(msg);
         }}
       />
     </SafeAreaView>
@@ -212,12 +221,15 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   statusTitle: {
+    fontFamily: fonts.bold,
     fontSize: 15,
-    fontWeight: "700",
+    includeFontPadding: false,
   },
   statusSub: {
+    fontFamily: secondaryFonts.regular,
     fontSize: 12,
     marginTop: 2,
+    includeFontPadding: false,
   },
   lockNowBtn: {
     flexDirection: "row",
@@ -228,8 +240,9 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   lockNowText: {
+    fontFamily: fonts.bold,
     fontSize: 12,
-    fontWeight: "700",
+    includeFontPadding: false,
   },
   row: {
     flexDirection: "row",
@@ -244,7 +257,8 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   rowLabel: {
+    fontFamily: fonts.medium,
     fontSize: 14,
-    fontWeight: "500",
+    includeFontPadding: false,
   },
 });

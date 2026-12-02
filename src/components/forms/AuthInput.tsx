@@ -244,7 +244,7 @@ const useStyles = makeUseStyles((t) => {
     },
     errorText: {
       flexShrink: 1,
-      fontFamily: f.regular,
+      fontFamily: (t.secondaryFonts ?? t.fonts).regular,
       fontSize: 10.5,
       color: c.error,
       includeFontPadding: false,

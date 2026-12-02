@@ -1,0 +1,1002 @@
+import React, { useCallback, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  BackHandler,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import * as Haptics from "expo-haptics";
+import { alpha } from "../../theme/theme";
+import {
+  Avatar,
+  EmptyState,
+  HeaderButton,
+  Screen,
+  SectionHeader,
+  Text,
+  UiPalette,
+  fonts,
+  radius,
+  space,
+  usePalette,
+  useScrolled,
+} from "../../components/ui";
+import AppAlert from "../../components/common/AppAlert";
+import {
+  EditNicknameSheet,
+  type EditNicknameTarget,
+} from "../../components/contacts/EditNicknameSheet";
+import {
+  useAcceptRequest,
+  useAddContact,
+  useCancelRequest,
+  useContact,
+  useContactsStore,
+  useRejectRequest,
+  useRemoveContact,
+  useSendRequest,
+} from "../../hooks/useContacts";
+import { useAppLock } from "../../hooks/useAppLock";
+import { privacyStore } from "../../lib/privacy/privacyStore";
+import { useToast } from "../../hooks/useToast";
+import {
+  formatLastSeenLabel,
+  getAvatarTint,
+  getContactDisplayName,
+} from "../../lib/contacts/contactHelpers";
+
+type ConfirmModal =
+  | null
+  | { kind: "remove" }
+  | { kind: "reject"; requestId: string }
+  | { kind: "cancel"; requestId: string }
+  | { kind: "block" }
+  | { kind: "unblock" };
+
+export default function ContactProfileScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const p = usePalette();
+  const s = useMemo(() => makeStyles(p), [p]);
+  const toast = useToast();
+  const { scrolled, onScroll } = useScrolled();
+  const { isLocked, isConfigured } = useAppLock();
+  const { activeUserId } = useContactsStore();
+
+  const { userId: rawUserId } = useLocalSearchParams<{ userId: string }>();
+  const userId = (Array.isArray(rawUserId) ? rawUserId[0] : rawUserId ?? "").trim();
+
+  const {
+    contact,
+    profile,
+    mutualContacts,
+    isContact,
+    relationship,
+    requestId,
+    incomingRequest,
+    isOnline,
+    loading,
+    error,
+    offline,
+    refresh,
+  } = useContact(userId);
+
+  const { addContact, isAdding } = useAddContact();
+  const { removeContact, isRemoving } = useRemoveContact();
+  const { sendRequest, isSending } = useSendRequest();
+  const { acceptRequest, isAccepting } = useAcceptRequest();
+  const { rejectRequest, isRejecting } = useRejectRequest();
+  const { cancelRequest, isCancelling } = useCancelRequest();
+
+  const [nicknameTarget, setNicknameTarget] = useState<EditNicknameTarget | null>(null);
+  const [confirm, setConfirm] = useState<ConfirmModal>(null);
+
+  const handleBack = useCallback(() => {
+    if (router.canGoBack?.()) {
+      router.back();
+    } else {
+      router.replace("/chats" as never);
+    }
+    return true;
+  }, [router]);
+
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler?.addEventListener?.("hardwareBackPress", handleBack);
+      return () => sub?.remove?.();
+    }, [handleBack]),
+  );
+
+  const isSelf = Boolean(activeUserId && userId && activeUserId === userId);
+  const person = contact ?? profile;
+  const fullName = person?.fullName || "Unknown User";
+  const nickname = contact?.nickname ?? null;
+  const displayName = getContactDisplayName(person, nickname);
+  const username = person?.username || "";
+  const avatarUrl = !person?.isPhotoRestricted ? person?.avatar?.url ?? null : null;
+  const bio = !person?.isAboutRestricted ? person?.bio || "" : "";
+  const tint = getAvatarTint(userId || displayName);
+  const presenceLabel = formatLastSeenLabel(
+    isOnline,
+    person?.lastSeen,
+    person?.isLastSeenRestricted,
+  );
+
+  const relationshipMeta = useMemo(() => {
+    if (isSelf) return { label: "You", bg: p.surface, color: p.text2 };
+    switch (relationship) {
+      case "connected":
+        return { label: "In contacts", bg: alpha("#16A34A", 0.14), color: "#16A34A" };
+      case "request_sent":
+        return { label: "Request sent", bg: alpha(p.primary, 0.14), color: p.primary };
+      case "incoming_request":
+        return { label: "Wants to connect", bg: alpha("#F59E0B", 0.16), color: "#D97706" };
+      case "blocked":
+        return { label: "Blocked", bg: p.dangerBg, color: p.danger };
+      default:
+        return { label: "Not in contacts", bg: p.surface, color: p.muted };
+    }
+  }, [isSelf, relationship, p]);
+
+  const busy =
+    isAdding(userId) ||
+    isRemoving(userId) ||
+    isSending(userId) ||
+    (requestId ? isAccepting(requestId) || isRejecting(requestId) || isCancelling(requestId) : false);
+
+  const handleSendRequest = async () => {
+    if (!userId || busy) return;
+    try {
+      const res = await sendRequest(userId);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      toast.success(
+        res.status === "accepted"
+          ? `${fullName} added to your contacts.`
+          : `Contact request sent to ${fullName}.`,
+      );
+    } catch (err: any) {
+      toast.error(err?.message || "Could not send contact request.");
+    }
+  };
+
+  const handleDirectAdd = async () => {
+    if (!userId || busy) return;
+    try {
+      await addContact(userId);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      toast.success(`${fullName} added to contacts.`);
+    } catch (err: any) {
+      toast.error(err?.message || "Could not add contact.");
+    }
+  };
+
+  const handleAccept = async () => {
+    if (!requestId || busy) return;
+    try {
+      await acceptRequest(requestId);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      toast.success(`${fullName} added to your contacts.`);
+    } catch (err: any) {
+      toast.error(err?.message || "Could not accept request.");
+    }
+  };
+
+  const executeConfirm = async () => {
+    if (!confirm || !userId) return;
+    const action = confirm;
+    setConfirm(null);
+
+    if (action.kind === "remove") {
+      try {
+        await removeContact(userId);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        toast.info(`${displayName} removed from contacts.`);
+      } catch (err: any) {
+        toast.error(err?.message || "Could not remove contact.");
+      }
+      return;
+    }
+
+    if (action.kind === "reject") {
+      try {
+        await rejectRequest(action.requestId);
+        toast.info("Contact request declined.");
+        await refresh();
+      } catch (err: any) {
+        toast.error(err?.message || "Could not reject request.");
+      }
+      return;
+    }
+
+    if (action.kind === "cancel") {
+      try {
+        await cancelRequest(action.requestId);
+        toast.info("Contact request cancelled.");
+        await refresh();
+      } catch (err: any) {
+        toast.error(err?.message || "Could not cancel request.");
+      }
+      return;
+    }
+
+    if (action.kind === "block") {
+      const ok = await privacyStore.blockUser(userId, {
+        id: userId,
+        fullName,
+        username,
+        avatar: avatarUrl ?? "",
+      });
+      if (ok) await refresh();
+      return;
+    }
+
+    if (action.kind === "unblock") {
+      const ok = await privacyStore.unblockUser(userId);
+      if (ok) await refresh();
+    }
+  };
+
+  if (isLocked && isConfigured) {
+    return (
+      <Screen>
+        <View style={s.header}>
+          <HeaderButton icon="chevron-back" label="Go back" onPress={handleBack} />
+          <Text style={s.headerTitle}>Contact info</Text>
+          <View style={s.headerSpacer} />
+        </View>
+        <View style={s.centerWrap}>
+          <EmptyState
+            icon="lock-closed-outline"
+            title="Contact Hidden"
+            subtitle="Unlock Chatty to view contact details."
+          />
+        </View>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen>
+      <View style={[s.header, scrolled && s.headerScrolled]}>
+        <HeaderButton icon="chevron-back" label="Go back" onPress={handleBack} />
+        <Text style={s.headerTitle} numberOfLines={1}>
+          Contact info
+        </Text>
+        <HeaderButton
+          icon="refresh-outline"
+          label="Refresh profile"
+          onPress={() => void refresh()}
+        />
+      </View>
+
+      {loading && !person ? (
+        <View style={s.centerWrap}>
+          <ActivityIndicator size="large" color={p.primary} />
+        </View>
+      ) : !person && error ? (
+        <View style={s.centerWrap}>
+          <EmptyState
+            icon="person-outline"
+            title="Could not load profile"
+            subtitle={error}
+            action={
+              <Pressable
+                onPress={() => void refresh()}
+                accessibilityRole="button"
+                accessibilityLabel="Retry loading profile"
+                style={s.retryBtn}
+              >
+                <Text style={s.retryBtnText}>Retry</Text>
+              </Pressable>
+            }
+          />
+        </View>
+      ) : (
+        <ScrollView
+          onScroll={onScroll}
+          scrollEventThrottle={16}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[
+            s.scrollContent,
+            { paddingBottom: Math.max(insets.bottom, 20) + 32 },
+          ]}
+          refreshControl={
+            <RefreshControl
+              refreshing={loading}
+              onRefresh={() => void refresh()}
+              tintColor={p.primary}
+              colors={[p.primary]}
+            />
+          }
+        >
+          {offline && (
+            <View style={[s.offlineBanner, { backgroundColor: alpha("#F59E0B", 0.14) }]}>
+              <Ionicons name="cloud-offline-outline" size={16} color="#D97706" />
+              <Text style={s.offlineText}>Offline — showing cached profile</Text>
+            </View>
+          )}
+
+          {/* Hero */}
+          <View style={s.hero}>
+            <View style={[s.banner, { backgroundColor: tint[0] }]} />
+            <View style={[s.avatarRing, { borderColor: p.bg }]}>
+              <Avatar
+                name={displayName}
+                uri={avatarUrl}
+                tint={tint}
+                size={92}
+                online={isOnline}
+              />
+            </View>
+
+            <Text style={s.name}>{displayName}</Text>
+            {nickname && nickname !== fullName ? (
+              <Text style={s.realName}>Real name: {fullName}</Text>
+            ) : null}
+            {!!username && <Text style={s.handle}>@{username}</Text>}
+
+            <View style={s.pillsRow}>
+              <View style={[s.pill, { backgroundColor: relationshipMeta.bg }]}>
+                <Text style={[s.pillText, { color: relationshipMeta.color }]}>
+                  {relationshipMeta.label}
+                </Text>
+              </View>
+              {!!presenceLabel && (
+                <View
+                  style={[
+                    s.pill,
+                    {
+                      backgroundColor: isOnline
+                        ? alpha("#16A34A", 0.14)
+                        : p.surface,
+                    },
+                  ]}
+                >
+                  {isOnline && <View style={s.onlineDotSmall} />}
+                  <Text
+                    style={[
+                      s.pillText,
+                      { color: isOnline ? "#16A34A" : p.text2 },
+                    ]}
+                  >
+                    {presenceLabel}
+                  </Text>
+                </View>
+              )}
+            </View>
+          </View>
+
+          {/* Relationship Actions */}
+          {!isSelf && (
+            <View style={s.actionsSection}>
+              {relationship === "connected" && (
+                <>
+                  <View style={s.actionRow}>
+                    <Pressable
+                      onPress={() =>
+                        router.push(`/chat/${encodeURIComponent(userId)}` as never)
+                      }
+                      accessibilityRole="button"
+                      accessibilityLabel={`Message ${displayName}`}
+                      style={({ pressed }) => [
+                        s.primaryBtn,
+                        pressed && { opacity: 0.85 },
+                      ]}
+                    >
+                      <Ionicons
+                        name="chatbubble-ellipses"
+                        size={18}
+                        color={p.onPrimary}
+                      />
+                      <Text style={s.primaryBtnText}>Message</Text>
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() =>
+                        setNicknameTarget({
+                          userId,
+                          fullName,
+                          username,
+                          avatarUrl,
+                          currentNickname: nickname,
+                          tint,
+                        })
+                      }
+                      accessibilityRole="button"
+                      accessibilityLabel="Edit nickname"
+                      style={({ pressed }) => [
+                        s.secondaryBtn,
+                        pressed && { opacity: 0.8 },
+                      ]}
+                    >
+                      <Ionicons name="create-outline" size={18} color={p.text} />
+                      <Text style={s.secondaryBtnText}>Edit nickname</Text>
+                    </Pressable>
+                  </View>
+
+                  <Pressable
+                    onPress={() => setConfirm({ kind: "remove" })}
+                    disabled={busy}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${displayName} from contacts`}
+                    style={({ pressed }) => [
+                      s.dangerOutlineBtn,
+                      busy && s.disabledBtn,
+                      pressed && { opacity: 0.8 },
+                    ]}
+                  >
+                    {isRemoving(userId) ? (
+                      <ActivityIndicator size="small" color={p.danger} />
+                    ) : (
+                      <>
+                        <Ionicons name="person-remove-outline" size={17} color={p.danger} />
+                        <Text style={s.dangerBtnText}>Remove contact</Text>
+                      </>
+                    )}
+                  </Pressable>
+                </>
+              )}
+
+              {relationship === "incoming_request" && requestId && (
+                <View style={s.card}>
+                  <Text style={s.reqBannerTitle}>
+                    {fullName} sent you a contact request
+                  </Text>
+                  {!!incomingRequest?.note && (
+                    <Text style={s.reqNote}>“{incomingRequest.note}”</Text>
+                  )}
+                  <View style={s.actionRow}>
+                    <Pressable
+                      onPress={() => setConfirm({ kind: "reject", requestId })}
+                      disabled={busy}
+                      accessibilityRole="button"
+                      accessibilityLabel="Reject contact request"
+                      style={({ pressed }) => [
+                        s.dangerOutlineBtn,
+                        { flex: 1 },
+                        busy && s.disabledBtn,
+                        pressed && { opacity: 0.8 },
+                      ]}
+                    >
+                      <Text style={s.dangerBtnText}>Reject</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => void handleAccept()}
+                      disabled={busy}
+                      accessibilityRole="button"
+                      accessibilityLabel="Accept contact request"
+                      style={({ pressed }) => [
+                        s.primaryBtn,
+                        busy && s.disabledBtn,
+                        pressed && { opacity: 0.85 },
+                      ]}
+                    >
+                      {isAccepting(requestId) ? (
+                        <ActivityIndicator size="small" color={p.onPrimary} />
+                      ) : (
+                        <Text style={s.primaryBtnText}>Accept</Text>
+                      )}
+                    </Pressable>
+                  </View>
+                </View>
+              )}
+
+              {relationship === "request_sent" && requestId && (
+                <View style={s.actionRow}>
+                  <View style={[s.secondaryBtn, { opacity: 0.75 }]}>
+                    <Ionicons name="time-outline" size={18} color={p.primary} />
+                    <Text style={[s.secondaryBtnText, { color: p.primary }]}>
+                      Request sent
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() => setConfirm({ kind: "cancel", requestId })}
+                    disabled={busy}
+                    accessibilityRole="button"
+                    accessibilityLabel="Cancel contact request"
+                    style={({ pressed }) => [
+                      s.dangerOutlineBtn,
+                      { flex: 1 },
+                      busy && s.disabledBtn,
+                      pressed && { opacity: 0.8 },
+                    ]}
+                  >
+                    <Text style={s.dangerBtnText}>Cancel</Text>
+                  </Pressable>
+                </View>
+              )}
+
+              {relationship === "blocked" && (
+                <Pressable
+                  onPress={() => setConfirm({ kind: "unblock" })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Unblock ${fullName}`}
+                  style={({ pressed }) => [
+                    s.secondaryBtn,
+                    pressed && { opacity: 0.8 },
+                  ]}
+                >
+                  <Ionicons name="checkmark-circle-outline" size={18} color={p.primary} />
+                  <Text style={[s.secondaryBtnText, { color: p.primary }]}>
+                    Unblock user
+                  </Text>
+                </Pressable>
+              )}
+
+              {relationship === "none" && (
+                <>
+                  <View style={s.actionRow}>
+                    <Pressable
+                      onPress={() => void handleSendRequest()}
+                      disabled={busy}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Send contact request to ${fullName}`}
+                      style={({ pressed }) => [
+                        s.primaryBtn,
+                        busy && s.disabledBtn,
+                        pressed && { opacity: 0.85 },
+                      ]}
+                    >
+                      {isSending(userId) ? (
+                        <ActivityIndicator size="small" color={p.onPrimary} />
+                      ) : (
+                        <>
+                          <Ionicons name="paper-plane-outline" size={17} color={p.onPrimary} />
+                          <Text style={s.primaryBtnText}>Send request</Text>
+                        </>
+                      )}
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => void handleDirectAdd()}
+                      disabled={busy}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Add ${fullName} to contacts`}
+                      style={({ pressed }) => [
+                        s.secondaryBtn,
+                        busy && s.disabledBtn,
+                        pressed && { opacity: 0.8 },
+                      ]}
+                    >
+                      {isAdding(userId) ? (
+                        <ActivityIndicator size="small" color={p.text} />
+                      ) : (
+                        <>
+                          <Ionicons name="person-add-outline" size={17} color={p.text} />
+                          <Text style={s.secondaryBtnText}>Add contact</Text>
+                        </>
+                      )}
+                    </Pressable>
+                  </View>
+
+                  <Pressable
+                    onPress={() =>
+                      router.push(`/chat/${encodeURIComponent(userId)}` as never)
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel={`Message ${fullName}`}
+                    style={({ pressed }) => [
+                      s.secondaryBtn,
+                      pressed && { opacity: 0.8 },
+                    ]}
+                  >
+                    <Ionicons name="chatbubble-outline" size={17} color={p.text} />
+                    <Text style={s.secondaryBtnText}>Message</Text>
+                  </Pressable>
+                </>
+              )}
+            </View>
+          )}
+
+          {/* About / Bio */}
+          {(bio || person?.isAboutRestricted) && (
+            <>
+              <SectionHeader title="About" />
+              <View style={s.card}>
+                <Text style={s.aboutText}>
+                  {person?.isAboutRestricted
+                    ? "Hidden by user’s privacy settings."
+                    : bio}
+                </Text>
+              </View>
+            </>
+          )}
+
+          {/* Profile Info */}
+          {(profile?.location || profile?.website) && (
+            <>
+              <SectionHeader title="Details" />
+              <View style={s.card}>
+                {!!profile.location && (
+                  <View style={s.infoLine}>
+                    <Ionicons name="location-outline" size={16} color={p.muted} />
+                    <Text style={s.infoText}>{profile.location}</Text>
+                  </View>
+                )}
+                {!!profile.website && (
+                  <View style={s.infoLine}>
+                    <Ionicons name="link-outline" size={16} color={p.muted} />
+                    <Text style={s.infoText}>{profile.website}</Text>
+                  </View>
+                )}
+              </View>
+            </>
+          )}
+
+          {/* Mutual contacts */}
+          {mutualContacts.length > 0 && (
+            <>
+              <SectionHeader title="Mutual Contacts" count={mutualContacts.length} />
+              <View style={s.card}>
+                {mutualContacts.map((m, idx) => (
+                  <React.Fragment key={m.id}>
+                    {idx > 0 && <View style={s.divider} />}
+                    <Pressable
+                      onPress={() =>
+                        router.push(`/contact/${encodeURIComponent(m.id)}` as never)
+                      }
+                      accessibilityRole="button"
+                      accessibilityLabel={`View mutual contact ${m.fullName}`}
+                      style={({ pressed }) => [s.mutualRow, pressed && { opacity: 0.75 }]}
+                    >
+                      <Avatar
+                        name={m.fullName}
+                        uri={!m.isPhotoRestricted ? m.avatar?.url : null}
+                        tint={getAvatarTint(m.id)}
+                        size={36}
+                      />
+                      <View style={{ flex: 1 }}>
+                        <Text style={s.mutualName} numberOfLines={1}>
+                          {m.fullName}
+                        </Text>
+                        {!!m.username && (
+                          <Text style={s.mutualHandle} numberOfLines={1}>
+                            @{m.username}
+                          </Text>
+                        )}
+                      </View>
+                      <Ionicons name="chevron-forward" size={16} color={p.muted} />
+                    </Pressable>
+                  </React.Fragment>
+                ))}
+              </View>
+            </>
+          )}
+
+          {/* Privacy */}
+          {!isSelf && relationship !== "blocked" && (
+            <>
+              <SectionHeader title="Privacy" />
+              <View style={s.card}>
+                <Pressable
+                  onPress={() => setConfirm({ kind: "block" })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Block ${fullName}`}
+                  style={({ pressed }) => [s.privacyBtn, pressed && { opacity: 0.75 }]}
+                >
+                  <Ionicons name="ban-outline" size={18} color={p.danger} />
+                  <Text style={s.dangerBtnText}>Block {fullName}</Text>
+                </Pressable>
+              </View>
+            </>
+          )}
+        </ScrollView>
+      )}
+
+      <EditNicknameSheet
+        visible={Boolean(nicknameTarget)}
+        target={nicknameTarget}
+        onClose={() => setNicknameTarget(null)}
+        onSuccess={() => void refresh()}
+      />
+
+      <AppAlert
+        visible={Boolean(confirm)}
+        type={confirm?.kind === "unblock" ? "info" : "warning"}
+        title={
+          confirm?.kind === "remove"
+            ? "Remove contact?"
+            : confirm?.kind === "reject"
+              ? "Reject request?"
+              : confirm?.kind === "cancel"
+                ? "Cancel request?"
+                : confirm?.kind === "block"
+                  ? `Block ${fullName}?`
+                  : `Unblock ${fullName}?`
+        }
+        message={
+          confirm?.kind === "remove"
+            ? `${displayName} will be removed from your contacts list.`
+            : confirm?.kind === "reject"
+              ? `Decline the contact request from ${fullName}?`
+              : confirm?.kind === "cancel"
+                ? `Withdraw your pending contact request to ${fullName}?`
+                : confirm?.kind === "block"
+                  ? "Blocked users cannot send you messages or contact requests."
+                  : "They will be able to contact you again."
+        }
+        onClose={() => setConfirm(null)}
+        buttons={[
+          { text: "Cancel", variant: "secondary" },
+          {
+            text:
+              confirm?.kind === "remove"
+                ? "Remove"
+                : confirm?.kind === "reject"
+                  ? "Reject"
+                  : confirm?.kind === "cancel"
+                    ? "Cancel Request"
+                    : confirm?.kind === "block"
+                      ? "Block"
+                      : "Unblock",
+            variant: "primary",
+            onPress: () => void executeConfirm(),
+          },
+        ]}
+      />
+    </Screen>
+  );
+}
+
+const makeStyles = (p: UiPalette) =>
+  StyleSheet.create({
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: space.screen,
+      paddingVertical: 10,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: "transparent",
+    },
+    headerScrolled: {
+      borderBottomColor: p.line,
+    },
+    headerTitle: {
+      flex: 1,
+      textAlign: "center",
+      fontFamily: fonts.semiBold,
+      fontSize: 15,
+      color: p.text,
+      includeFontPadding: false,
+    },
+    headerSpacer: {
+      width: 38,
+    },
+    centerWrap: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    retryBtn: {
+      marginTop: 14,
+      minHeight: 44,
+      paddingHorizontal: 22,
+      borderRadius: radius.control,
+      backgroundColor: p.primary,
+      justifyContent: "center",
+    },
+    retryBtnText: {
+      fontFamily: fonts.semiBold,
+      fontSize: 13.5,
+      color: p.onPrimary,
+      includeFontPadding: false,
+    },
+    scrollContent: {
+      paddingHorizontal: space.screen,
+    },
+    offlineBanner: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+      borderRadius: radius.control,
+      marginBottom: 8,
+    },
+    offlineText: {
+      fontFamily: fonts.medium,
+      fontSize: 12,
+      color: p.text,
+      includeFontPadding: false,
+    },
+    hero: {
+      alignItems: "center",
+      paddingBottom: 16,
+    },
+    banner: {
+      alignSelf: "stretch",
+      height: 96,
+      borderRadius: 22,
+    },
+    avatarRing: {
+      marginTop: -46,
+      borderWidth: 4,
+      borderRadius: 50,
+    },
+    name: {
+      marginTop: 10,
+      fontFamily: fonts.bold,
+      fontSize: 20,
+      lineHeight: 27,
+      color: p.text,
+      textAlign: "center",
+      includeFontPadding: false,
+    },
+    realName: {
+      marginTop: 2,
+      fontFamily: fonts.medium,
+      fontSize: 12.5,
+      color: p.text2,
+      includeFontPadding: false,
+    },
+    handle: {
+      marginTop: 2,
+      fontFamily: fonts.regular,
+      fontSize: 12.5,
+      color: p.muted,
+      includeFontPadding: false,
+    },
+    pillsRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      justifyContent: "center",
+      gap: 8,
+      marginTop: 10,
+    },
+    pill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 5,
+      borderRadius: 999,
+    },
+    pillText: {
+      fontFamily: fonts.semiBold,
+      fontSize: 11.5,
+      includeFontPadding: false,
+    },
+    onlineDotSmall: {
+      width: 7,
+      height: 7,
+      borderRadius: 4,
+      backgroundColor: "#16A34A",
+    },
+    actionsSection: {
+      gap: 10,
+      marginBottom: 8,
+    },
+    actionRow: {
+      flexDirection: "row",
+      gap: 10,
+    },
+    primaryBtn: {
+      flex: 1,
+      minHeight: 46,
+      borderRadius: radius.control,
+      backgroundColor: p.primary,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      paddingHorizontal: 14,
+    },
+    primaryBtnText: {
+      fontFamily: fonts.semiBold,
+      fontSize: 13.5,
+      color: p.onPrimary,
+      includeFontPadding: false,
+    },
+    secondaryBtn: {
+      flex: 1,
+      minHeight: 46,
+      borderRadius: radius.control,
+      backgroundColor: p.surface,
+      borderWidth: 1,
+      borderColor: p.line,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      paddingHorizontal: 14,
+    },
+    secondaryBtnText: {
+      fontFamily: fonts.semiBold,
+      fontSize: 13.5,
+      color: p.text,
+      includeFontPadding: false,
+    },
+    dangerOutlineBtn: {
+      minHeight: 46,
+      borderRadius: radius.control,
+      backgroundColor: p.dangerBg,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      paddingHorizontal: 14,
+    },
+    dangerBtnText: {
+      fontFamily: fonts.semiBold,
+      fontSize: 13.5,
+      color: p.danger,
+      includeFontPadding: false,
+    },
+    disabledBtn: {
+      opacity: 0.55,
+    },
+    card: {
+      backgroundColor: p.card,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      borderColor: p.line,
+      padding: 14,
+      gap: 10,
+    },
+    reqBannerTitle: {
+      fontFamily: fonts.semiBold,
+      fontSize: 13.5,
+      color: p.text,
+      includeFontPadding: false,
+    },
+    reqNote: {
+      fontFamily: fonts.regular,
+      fontSize: 12.5,
+      color: p.text2,
+      includeFontPadding: false,
+    },
+    aboutText: {
+      fontFamily: fonts.regular,
+      fontSize: 13.5,
+      lineHeight: 20,
+      color: p.text,
+      includeFontPadding: false,
+    },
+    infoLine: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    infoText: {
+      flex: 1,
+      fontFamily: fonts.regular,
+      fontSize: 13,
+      color: p.text2,
+      includeFontPadding: false,
+    },
+    mutualRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      minHeight: 44,
+    },
+    mutualName: {
+      fontFamily: fonts.medium,
+      fontSize: 13.5,
+      color: p.text,
+      includeFontPadding: false,
+    },
+    mutualHandle: {
+      fontFamily: fonts.regular,
+      fontSize: 11.5,
+      color: p.muted,
+      includeFontPadding: false,
+    },
+    divider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: p.line,
+    },
+    privacyBtn: {
+      minHeight: 44,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+    },
+  });

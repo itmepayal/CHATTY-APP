@@ -11,6 +11,7 @@ import {
   privacyApi,
 } from "../api/privacy.api";
 import { notificationSocket } from "../realtime/notificationSocket";
+import { toast } from "../../components/toast/toastService";
 
 export type PrivacyStoreState = {
   privacy: PrivacySettings;
@@ -446,8 +447,26 @@ export const privacyStore = {
         };
       });
       notificationSocket.emitPrivacyUpdate();
+      if (keys.length === 1 && keys[0] === "readReceipts") {
+        toast.success(
+          patch.readReceipts ? "Read receipts enabled" : "Read receipts turned off",
+        );
+      } else if (keys.length === 1 && keys[0] === "typingIndicator") {
+        toast.success(
+          patch.typingIndicator
+            ? "Typing indicator enabled"
+            : "Typing indicator turned off",
+        );
+      } else if (
+        keys.some((k) => String(k).endsWith("Exceptions") || k === "statusIncluded")
+      ) {
+        toast.success("Contact exceptions updated");
+      } else if (!("appLockTimeout" in patch)) {
+        toast.success("Privacy settings updated");
+      }
       return true;
     } catch (e: unknown) {
+      const errMsg = formatPrivacyError(e, "Failed to save privacy setting.");
       setState((prev) => ({
         ...prev,
         privacy: normalizePrivacySettings({
@@ -456,8 +475,9 @@ export const privacyStore = {
         }),
         savingCount: Math.max(0, prev.savingCount - 1),
         offline: isNetworkFailure(e),
-        saveError: formatPrivacyError(e, "Failed to save privacy setting."),
+        saveError: errMsg,
       }));
+      toast.error(errMsg);
       return false;
     }
   },
@@ -531,14 +551,21 @@ export const privacyStore = {
       }));
       void privacyStore.fetchBlockedUsers();
       void privacyStore.fetchContacts(true);
+      toast.success(
+        candidate?.fullName
+          ? `${candidate.fullName} blocked`
+          : "Contact blocked successfully",
+      );
       return true;
     } catch (e: unknown) {
+      const errMsg = formatPrivacyError(e, "Failed to block user.");
       setState((prev) => ({
         ...prev,
         blockedUsers: prevBlocked,
         savingCount: Math.max(0, prev.savingCount - 1),
-        blockedError: formatPrivacyError(e, "Failed to block user."),
+        blockedError: errMsg,
       }));
+      toast.error(errMsg);
       return false;
     }
   },
@@ -562,14 +589,17 @@ export const privacyStore = {
         savingCount: Math.max(0, prev.savingCount - 1),
         lastSavedAt: Date.now(),
       }));
+      toast.success("Contact unblocked successfully");
       return true;
     } catch (e: unknown) {
+      const errMsg = formatPrivacyError(e, "Failed to unblock user.");
       setState((prev) => ({
         ...prev,
         blockedUsers: prevBlocked,
         savingCount: Math.max(0, prev.savingCount - 1),
-        blockedError: formatPrivacyError(e, "Failed to unblock user."),
+        blockedError: errMsg,
       }));
+      toast.error(errMsg);
       return false;
     }
   },

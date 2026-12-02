@@ -1,16 +1,17 @@
 import React, { useEffect, useState } from "react";
 import {
-  View,
-  Text,
-  Pressable,
-  Modal,
-  StyleSheet,
   ActivityIndicator,
+  Modal,
+  Pressable,
+  StyleSheet,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { usePalette } from "../ui";
+import { alpha } from "../../theme/theme";
+import { Text, fonts, usePalette } from "../ui";
+import { DANGER } from "../settings/settings";
 import { useAppLock } from "../../hooks/useAppLock";
 
 export type PinModalMode = "SETUP" | "CHANGE" | "DISABLE";
@@ -45,6 +46,15 @@ export function AppLockSetupModal({ mode, onClose, onSuccess }: Props) {
   }, [mode]);
 
   if (!mode) return null;
+
+  const isDisable = mode === "DISABLE";
+  const accent = isDisable ? DANGER : p.primary;
+  const modeLabel =
+    mode === "SETUP"
+      ? "Set App Lock PIN"
+      : mode === "CHANGE"
+        ? "Change PIN"
+        : "Turn Off App Lock";
 
   const handleDigit = async (d: string) => {
     if (busy || pin.length >= 4) return;
@@ -123,9 +133,28 @@ export function AppLockSetupModal({ mode, onClose, onSuccess }: Props) {
   };
 
   const handleBackspace = () => {
+    if (busy || pin.length === 0) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setPin((prev) => prev.slice(0, -1));
   };
+
+  const titleText =
+    isDisable
+      ? "Enter PIN to Disable"
+      : step === "VERIFY_OLD"
+        ? "Enter Current PIN"
+        : step === "CONFIRM"
+          ? "Confirm 4-Digit PIN"
+          : "Enter a 4-Digit PIN";
+
+  const subText =
+    isDisable
+      ? "Verify your PIN to turn off screen lock"
+      : step === "VERIFY_OLD"
+        ? "Enter your current PIN to continue"
+        : step === "CONFIRM"
+          ? "Re-enter the PIN to confirm"
+          : "Choose a 4-digit code you will remember";
 
   return (
     <Modal
@@ -134,51 +163,123 @@ export function AppLockSetupModal({ mode, onClose, onSuccess }: Props) {
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <SafeAreaView style={[styles.modalSafe, { backgroundColor: p.bg }]}>
+      <SafeAreaView
+        edges={["top", "bottom"]}
+        style={[styles.modalSafe, { backgroundColor: p.bg }]}
+      >
         <View style={styles.modalTopBar}>
-          <Pressable onPress={onClose} style={styles.closeBtn}>
-            <Ionicons name="close" size={24} color={p.text} />
+          <View
+            style={[
+              styles.modePill,
+              {
+                backgroundColor: alpha(accent, p.isDarkBg ? 0.2 : 0.12),
+                borderColor: alpha(accent, 0.28),
+              },
+            ]}
+          >
+            <Ionicons
+              name={isDisable ? "lock-open-outline" : "shield-checkmark-outline"}
+              size={13}
+              color={accent}
+            />
+            <Text style={[styles.modePillTxt, { color: accent }]}>
+              {modeLabel}
+            </Text>
+          </View>
+          <Pressable
+            onPress={onClose}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel="Close PIN modal"
+            style={({ pressed }) => [
+              styles.closeBtn,
+              { backgroundColor: p.surface },
+              pressed && { opacity: 0.65 },
+            ]}
+          >
+            <Ionicons name="close" size={18} color={p.text2} />
           </Pressable>
         </View>
 
         <View style={styles.modalCenter}>
-          <Ionicons name="lock-closed" size={36} color={p.primary} />
+          <View
+            style={[
+              styles.iconRing,
+              { backgroundColor: alpha(accent, p.isDarkBg ? 0.18 : 0.1) },
+            ]}
+          >
+            <View
+              style={[
+                styles.iconCore,
+                { backgroundColor: alpha(accent, p.isDarkBg ? 0.26 : 0.16) },
+              ]}
+            >
+              <Ionicons
+                name={isDisable ? "lock-open" : "lock-closed"}
+                size={26}
+                color={accent}
+              />
+            </View>
+          </View>
+
           <Text style={[styles.modalTitleText, { color: p.text }]}>
-            {step === "VERIFY_OLD"
-              ? "Enter Current PIN"
-              : step === "CONFIRM"
-                ? "Confirm Your 4-Digit PIN"
-                : "Enter a 4-Digit PIN"}
+            {titleText}
           </Text>
           <Text style={[styles.modalSubText, { color: p.muted }]}>
-            {step === "VERIFY_OLD"
-              ? "Enter your current PIN to proceed"
-              : step === "CONFIRM"
-                ? "Re-enter the PIN to confirm"
-                : "Choose a 4-digit code you will remember"}
+            {subText}
           </Text>
 
           <View style={styles.modalDots}>
-            {[0, 1, 2, 3].map((idx) => (
-              <View
-                key={idx}
-                style={[
-                  styles.dot,
-                  pin.length > idx
-                    ? { backgroundColor: p.primary, borderColor: p.primary }
-                    : { borderColor: p.line },
-                ]}
-              />
-            ))}
+            {[0, 1, 2, 3].map((idx) => {
+              const filled = pin.length > idx;
+              const isCurrent = pin.length === idx && !busy;
+              return (
+                <View
+                  key={idx}
+                  style={[
+                    styles.dotBox,
+                    {
+                      backgroundColor: filled
+                        ? alpha(accent, 0.12)
+                        : p.surface,
+                      borderColor: errorMsg
+                        ? DANGER
+                        : filled || isCurrent
+                          ? accent
+                          : p.line,
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.dot,
+                      {
+                        backgroundColor: filled ? accent : "transparent",
+                      },
+                    ]}
+                  />
+                </View>
+              );
+            })}
           </View>
 
-          {errorMsg ? (
-            <Text style={styles.errorText}>{errorMsg}</Text>
-          ) : busy ? (
-            <ActivityIndicator size="small" color={p.primary} />
-          ) : (
-            <View style={{ height: 20 }} />
-          )}
+          <View style={styles.statusSlot}>
+            {errorMsg ? (
+              <View
+                style={[
+                  styles.errorPill,
+                  { backgroundColor: alpha(DANGER, 0.12) },
+                ]}
+              >
+                <Ionicons name="alert-circle" size={14} color={DANGER} />
+                <Text style={[styles.errorText, { color: DANGER }]}>
+                  {errorMsg}
+                </Text>
+              </View>
+            ) : busy ? (
+              <ActivityIndicator size="small" color={accent} />
+            ) : null}
+          </View>
         </View>
 
         <View style={styles.modalKeypad}>
@@ -192,10 +293,17 @@ export function AppLockSetupModal({ mode, onClose, onSuccess }: Props) {
                 <Pressable
                   key={num}
                   onPress={() => handleDigit(num)}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Digit ${num}`}
                   style={({ pressed }) => [
                     styles.modalKey,
-                    { backgroundColor: p.surface, borderColor: p.line },
-                    pressed && { opacity: 0.6 },
+                    {
+                      backgroundColor: pressed
+                        ? alpha(p.primary, 0.12)
+                        : p.card,
+                      borderColor: p.line,
+                    },
                   ]}
                 >
                   <Text style={[styles.modalKeyText, { color: p.text }]}>
@@ -209,23 +317,34 @@ export function AppLockSetupModal({ mode, onClose, onSuccess }: Props) {
             <View style={styles.keyEmpty} />
             <Pressable
               onPress={() => handleDigit("0")}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel="Digit 0"
               style={({ pressed }) => [
                 styles.modalKey,
-                { backgroundColor: p.surface, borderColor: p.line },
-                pressed && { opacity: 0.6 },
+                {
+                  backgroundColor: pressed ? alpha(p.primary, 0.12) : p.card,
+                  borderColor: p.line,
+                },
               ]}
             >
               <Text style={[styles.modalKeyText, { color: p.text }]}>0</Text>
             </Pressable>
             <Pressable
               onPress={handleBackspace}
+              disabled={busy || pin.length === 0}
+              accessibilityRole="button"
+              accessibilityLabel="Delete digit"
               style={({ pressed }) => [
                 styles.modalKey,
-                { backgroundColor: "transparent" },
-                pressed && { opacity: 0.6 },
+                {
+                  backgroundColor: pressed ? p.surface : "transparent",
+                  borderColor: "transparent",
+                  opacity: pin.length === 0 ? 0.35 : 1,
+                },
               ]}
             >
-              <Ionicons name="backspace-outline" size={26} color={p.text} />
+              <Ionicons name="backspace-outline" size={24} color={p.text} />
             </Pressable>
           </View>
         </View>
@@ -238,49 +357,108 @@ const styles = StyleSheet.create({
   modalSafe: {
     flex: 1,
     justifyContent: "space-between",
-    paddingHorizontal: 24,
-    paddingBottom: 24,
+    paddingHorizontal: 20,
+    paddingBottom: 22,
   },
   modalTopBar: {
     flexDirection: "row",
-    justifyContent: "flex-end",
-    paddingVertical: 8,
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 10,
+  },
+  modePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  modePillTxt: {
+    fontFamily: fonts.semiBold,
+    fontSize: 12,
+    includeFontPadding: false,
   },
   closeBtn: {
-    padding: 6,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
   },
   modalCenter: {
     alignItems: "center",
+    paddingHorizontal: 12,
+  },
+  iconRing: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  iconCore: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: "center",
+    justifyContent: "center",
   },
   modalTitleText: {
+    fontFamily: fonts.bold,
     fontSize: 20,
-    fontWeight: "700",
-    marginTop: 12,
+    marginTop: 14,
+    letterSpacing: -0.3,
+    includeFontPadding: false,
   },
   modalSubText: {
+    fontFamily: fonts.regular,
     fontSize: 13,
+    lineHeight: 18,
     marginTop: 4,
     textAlign: "center",
   },
   modalDots: {
     flexDirection: "row",
-    gap: 16,
-    marginVertical: 20,
+    gap: 14,
+    marginTop: 22,
+    marginBottom: 14,
+  },
+  dotBox: {
+    width: 46,
+    height: 52,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
   },
   dot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    borderWidth: 2,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+  },
+  statusSlot: {
+    minHeight: 30,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  errorPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
   },
   errorText: {
-    color: "#EF4444",
-    fontSize: 13,
-    fontWeight: "600",
+    fontFamily: fonts.semiBold,
+    fontSize: 12.5,
+    includeFontPadding: false,
   },
   modalKeypad: {
     gap: 12,
-    maxWidth: 290,
+    maxWidth: 280,
     alignSelf: "center",
     width: "100%",
   },
@@ -289,19 +467,20 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   modalKey: {
-    width: 72,
-    height: 72,
-    borderRadius: 24,
+    width: 74,
+    height: 64,
+    borderRadius: 20,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },
   keyEmpty: {
-    width: 72,
-    height: 72,
+    width: 74,
+    height: 64,
   },
   modalKeyText: {
-    fontSize: 24,
-    fontWeight: "600",
+    fontFamily: fonts.semiBold,
+    fontSize: 23,
+    includeFontPadding: false,
   },
 });

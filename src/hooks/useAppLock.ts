@@ -49,7 +49,16 @@ function notify() {
 
 let lastBackgroundTimestamp = 0;
 let lockoutTimer: ReturnType<typeof setInterval> | null = null;
+let appStateSubscription: { remove?: () => void } | null = null;
 let initialized = false;
+
+function normalizePinString(pin: unknown): string {
+  return typeof pin === "string" ? pin : String(pin ?? "");
+}
+
+function isValidPinFormat(pin: string): boolean {
+  return /^\d{4,6}$/.test(pin);
+}
 
 function getLockoutSeconds(attempts: number): number {
   if (attempts >= 6) return 300;
@@ -82,34 +91,100 @@ function startCooldown(seconds: number) {
   }, 1000);
 }
 
+function ensureAppStateListener() {
+  if (appStateSubscription) return;
+  appStateSubscription =
+    AppState?.addEventListener?.("change", (nextState: AppStateStatus) => {
+      if (nextState === "background" || nextState === "inactive") {
+        lastBackgroundTimestamp = Date.now();
+      } else if (nextState === "active") {
+        if (!globalState.isConfigured || globalState.isLocked) return;
+
+        const duration = globalState.autoLockDuration;
+        const maxIdle = TIMEOUT_MS[duration] ?? 0;
+        const elapsed = Date.now() - lastBackgroundTimestamp;
+
+        if (
+          lastBackgroundTimestamp > 0 &&
+          (duration === "immediately" || elapsed >= maxIdle)
+        ) {
+          globalState.isLocked = true;
+          globalState.isUnlockedThisSession = false;
+          notify();
+        }
+      }
+    }) ?? null;
+}
+
+async function hydrateFromLocalStorage(userId?: string | null): Promise<void> {
+  if (userId !== undefined) {
+    appLockStorage.setActiveUserId(userId);
+  }
+
+  const [cfg, lockout, bioSupported] = await Promise.all([
+    appLockStorage.getConfig(),
+    appLockStorage.getLockout(),
+    appLockStorage.isBiometricsSupported(),
+  ]);
+
+  const isConfigured = Boolean(cfg?.enabled && cfg?.verifier);
+  const now = Date.now();
+  const remainingSecs = Math.max(
+    0,
+    Math.ceil((lockout.lockoutUntil - now) / 1000),
+  );
+
+  globalState = {
+    isLocked: isConfigured && !globalState.isUnlockedThisSession,
+    isUnlockedThisSession: isConfigured ? globalState.isUnlockedThisSession : false,
+    isConfigured,
+    autoLockDuration: cfg?.timeout || "immediately",
+    biometricsEnabled: Boolean(cfg?.biometricsEnabled),
+    biometricsSupported: bioSupported,
+    unlockToken: globalState.unlockToken,
+    failedAttempts: lockout.failedAttempts || 0,
+    remainingCooldownSeconds: remainingSecs,
+  };
+
+  notify();
+
+  if (remainingSecs > 0) {
+    startCooldown(remainingSecs);
+  }
+}
+
+export async function initAppLockForUser(userId?: string | null): Promise<void> {
+  ensureAppStateListener();
+  await hydrateFromLocalStorage(userId);
+}
+
+/**
+ * Sync non-destructive settings after privacy fetch.
+ * CRITICAL: Never enables App Lock from a remote/browser session if this device
+ * has no local PIN verifier in SecureStore, and NEVER wipes local PIN config
+ * simply because remote/other-device privacy reported appLockEnabled: false.
+ */
 export async function syncAppLockFromPrivacy(p: PrivacySettings): Promise<void> {
   const cfg = await appLockStorage.getConfig();
-  const serverEnabled = Boolean(p.appLockEnabled);
-  const timeout = p.appLockTimeout || cfg?.timeout || "immediately";
+  const hasLocalConfig = Boolean(cfg?.enabled && cfg?.verifier);
 
-  if (!serverEnabled) {
-    if (cfg?.enabled) {
-      await appLockStorage.setConfig(null);
-    }
+  if (!hasLocalConfig) {
     globalState.isConfigured = false;
     globalState.isLocked = false;
     globalState.isUnlockedThisSession = false;
     globalState.unlockToken = null;
-    globalState.autoLockDuration = timeout;
+    globalState.autoLockDuration = p.appLockTimeout || "immediately";
     notify();
     return;
   }
 
-  const nextConfigured = Boolean(serverEnabled || (cfg?.enabled && cfg?.verifier));
   const wasConfigured = globalState.isConfigured;
-  globalState.isConfigured = nextConfigured;
+  const timeout = cfg?.timeout || p.appLockTimeout || "immediately";
+  globalState.isConfigured = true;
   globalState.autoLockDuration = timeout;
-  if (cfg) {
-    cfg.enabled = true;
-    cfg.timeout = timeout;
-    await appLockStorage.setConfig(cfg);
-  }
-  if (nextConfigured && !wasConfigured && !globalState.isUnlockedThisSession) {
+  globalState.biometricsEnabled = Boolean(cfg?.biometricsEnabled);
+
+  if (!wasConfigured && !globalState.isUnlockedThisSession) {
     globalState.isLocked = true;
   }
   notify();
@@ -139,6 +214,7 @@ export async function resetAppLock({
       appLockStorage.setConfig(null),
       appLockStorage.setLockout({ failedAttempts: 0, lockoutUntil: 0 }),
     ]);
+    appLockStorage.setActiveUserId(null);
   }
 }
 
@@ -150,57 +226,8 @@ async function initGlobalState() {
     void syncAppLockFromPrivacy(p);
   });
 
-  const [cfg, lockout, bioSupported] = await Promise.all([
-    appLockStorage.getConfig(),
-    appLockStorage.getLockout(),
-    appLockStorage.isBiometricsSupported(),
-  ]);
-
-  const isConfigured = Boolean(cfg?.enabled && cfg?.verifier);
-  const now = Date.now();
-  const remainingSecs = Math.max(
-    0,
-    Math.ceil((lockout.lockoutUntil - now) / 1000),
-  );
-
-  globalState = {
-    isLocked: isConfigured && !globalState.isUnlockedThisSession,
-    isUnlockedThisSession: globalState.isUnlockedThisSession,
-    isConfigured,
-    autoLockDuration: cfg?.timeout || "immediately",
-    biometricsEnabled: Boolean(cfg?.biometricsEnabled),
-    biometricsSupported: bioSupported,
-    unlockToken: globalState.unlockToken,
-    failedAttempts: lockout.failedAttempts || 0,
-    remainingCooldownSeconds: remainingSecs,
-  };
-
-  notify();
-
-  if (remainingSecs > 0) {
-    startCooldown(remainingSecs);
-  }
-
-  AppState?.addEventListener?.("change", (nextState: AppStateStatus) => {
-    if (nextState === "background" || nextState === "inactive") {
-      lastBackgroundTimestamp = Date.now();
-    } else if (nextState === "active") {
-      if (!globalState.isConfigured || globalState.isLocked) return;
-
-      const duration = globalState.autoLockDuration;
-      const maxIdle = TIMEOUT_MS[duration] ?? 0;
-      const elapsed = Date.now() - lastBackgroundTimestamp;
-
-      if (
-        lastBackgroundTimestamp > 0 &&
-        (duration === "immediately" || elapsed >= maxIdle)
-      ) {
-        globalState.isLocked = true;
-        globalState.isUnlockedThisSession = false;
-        notify();
-      }
-    }
-  });
+  ensureAppStateListener();
+  await hydrateFromLocalStorage();
 }
 
 void initGlobalState();
@@ -215,27 +242,74 @@ export function useAppLock() {
     };
   }, []);
 
-  const unlock = async (pin: string): Promise<boolean> => {
-    if (globalState.remainingCooldownSeconds > 0) return false;
-
-    try {
-      const verified = await privacyApi.verifyLockPin({ pin, scope: "app" });
-      const { verifier } = await appLockStorage.hashPin(pin);
-      const prevCfg = await appLockStorage.getConfig();
+  const completeUnlock = async (
+    cleanPin: string,
+    unlockToken: string | null,
+    existingCfg: AppLockConfig | null,
+  ) => {
+    if (!existingCfg?.verifier || appLockStorage.isLegacyVerifier(existingCfg.verifier)) {
+      const { verifier } = await appLockStorage.hashPin(cleanPin);
       await appLockStorage.setConfig({
         enabled: true,
         verifier,
-        timeout: prevCfg?.timeout || globalState.autoLockDuration,
-        biometricsEnabled: Boolean(prevCfg?.biometricsEnabled),
+        timeout: existingCfg?.timeout || globalState.autoLockDuration,
+        biometricsEnabled: Boolean(existingCfg?.biometricsEnabled),
       });
-      await appLockStorage.setLockout({ failedAttempts: 0, lockoutUntil: 0 });
+    }
+    await appLockStorage.setLockout({ failedAttempts: 0, lockoutUntil: 0 });
 
-      globalState.isLocked = false;
-      globalState.isUnlockedThisSession = true;
-      globalState.unlockToken = verified.unlockToken || null;
-      globalState.failedAttempts = 0;
-      globalState.remainingCooldownSeconds = 0;
-      notify();
+    globalState.isLocked = false;
+    globalState.isUnlockedThisSession = true;
+    globalState.unlockToken = unlockToken;
+    globalState.failedAttempts = 0;
+    globalState.remainingCooldownSeconds = 0;
+    notify();
+  };
+
+  const recordFailedAttempt = async () => {
+    const newAttempts = globalState.failedAttempts + 1;
+    const cooldown = getLockoutSeconds(newAttempts);
+    const lockoutUntil = cooldown > 0 ? Date.now() + cooldown * 1000 : 0;
+
+    globalState.failedAttempts = newAttempts;
+    await appLockStorage.setLockout({
+      failedAttempts: newAttempts,
+      lockoutUntil,
+    });
+
+    if (cooldown > 0) {
+      startCooldown(cooldown);
+    }
+    notify();
+  };
+
+  const unlock = async (pin: string): Promise<boolean> => {
+    if (globalState.remainingCooldownSeconds > 0) return false;
+
+    const cleanPin = normalizePinString(pin);
+    if (!isValidPinFormat(cleanPin)) {
+      return false;
+    }
+
+    const cfg = await appLockStorage.getConfig();
+    const localMatch = cfg?.verifier
+      ? await appLockStorage.verifyPin(cleanPin, cfg.verifier)
+      : null;
+
+    try {
+      const verified = await privacyApi.verifyLockPin({
+        pin: cleanPin,
+        scope: "app",
+      });
+
+      // If this device has its own PBKDF2/local verifier and it disagrees with input,
+      // never allow another device's PIN response to unlock this device.
+      if (localMatch === false) {
+        await recordFailedAttempt();
+        return false;
+      }
+
+      await completeUnlock(cleanPin, verified.unlockToken || null, cfg);
       return true;
     } catch (err: any) {
       const status = err?.response?.status;
@@ -247,40 +321,22 @@ export function useAppLock() {
         return false;
       }
 
-      // Offline / 5xx fallback using local PBKDF2/SHA-256 verifier
-      if (!status || status >= 500) {
-        const cfg = await appLockStorage.getConfig();
-        if (cfg?.verifier) {
-          const isValid = await appLockStorage.verifyPin(pin, cfg.verifier);
-          if (isValid) {
-            globalState.isLocked = false;
-            globalState.isUnlockedThisSession = true;
-            globalState.failedAttempts = 0;
-            globalState.remainingCooldownSeconds = 0;
-            await appLockStorage.setLockout({
-              failedAttempts: 0,
-              lockoutUntil: 0,
-            });
-            notify();
-            return true;
-          }
+      // Offline, server error, or unseeded server device record (400):
+      // trust verified local PBKDF2/legacy verifier in SecureStore
+      if (localMatch === true && (!status || status >= 500 || status === 400)) {
+        if (status === 400) {
+          void privacyApi
+            .setupLockPin({
+              pin: cleanPin,
+              timeout: cfg?.timeout || globalState.autoLockDuration,
+            })
+            .catch(() => {});
         }
+        await completeUnlock(cleanPin, null, cfg);
+        return true;
       }
 
-      const newAttempts = globalState.failedAttempts + 1;
-      const cooldown = getLockoutSeconds(newAttempts);
-      const lockoutUntil = cooldown > 0 ? Date.now() + cooldown * 1000 : 0;
-
-      globalState.failedAttempts = newAttempts;
-      await appLockStorage.setLockout({
-        failedAttempts: newAttempts,
-        lockoutUntil,
-      });
-
-      if (cooldown > 0) {
-        startCooldown(cooldown);
-      }
-      notify();
+      await recordFailedAttempt();
       return false;
     }
   };
@@ -318,9 +374,16 @@ export function useAppLock() {
     pin: string,
     timeout: AppLockTimeout = "immediately",
   ): Promise<boolean> => {
+    const cleanPin = normalizePinString(pin);
+    if (!isValidPinFormat(cleanPin)) {
+      return false;
+    }
     try {
-      const serverRes = await privacyApi.setupLockPin({ pin, timeout });
-      const { verifier } = await appLockStorage.hashPin(pin);
+      const serverRes = await privacyApi.setupLockPin({
+        pin: cleanPin,
+        timeout,
+      });
+      const { verifier } = await appLockStorage.hashPin(cleanPin);
       const nextTimeout = serverRes.appLockTimeout || timeout;
       const newConfig: AppLockConfig = {
         enabled: true,
@@ -329,6 +392,7 @@ export function useAppLock() {
         biometricsEnabled: globalState.biometricsEnabled,
       };
       await appLockStorage.setConfig(newConfig);
+      await appLockStorage.setLockout({ failedAttempts: 0, lockoutUntil: 0 });
 
       globalState.isConfigured = true;
       globalState.isLocked = false;
@@ -352,19 +416,40 @@ export function useAppLock() {
     currentPin: string,
     newPin: string,
   ): Promise<boolean> => {
+    const curPin = normalizePinString(currentPin);
+    const nxtPin = normalizePinString(newPin);
+    if (!isValidPinFormat(curPin) || !isValidPinFormat(nxtPin)) {
+      return false;
+    }
+
     try {
-      await privacyApi.verifyLockPin({ pin: currentPin, scope: "app" });
+      const existingCfg = await appLockStorage.getConfig();
+      if (existingCfg?.verifier) {
+        const localOk = await appLockStorage.verifyPin(curPin, existingCfg.verifier);
+        if (!localOk) return false;
+      }
+
+      try {
+        await privacyApi.verifyLockPin({ pin: curPin, scope: "app" });
+      } catch (verifyErr: any) {
+        const st = verifyErr?.response?.status;
+        if (!(st === 400 && existingCfg?.verifier)) {
+          throw verifyErr;
+        }
+      }
+
       const serverRes = await privacyApi.setupLockPin({
-        pin: newPin,
-        timeout: globalState.autoLockDuration,
+        pin: nxtPin,
+        timeout: existingCfg?.timeout || globalState.autoLockDuration,
       });
-      const { verifier } = await appLockStorage.hashPin(newPin);
-      const cfg = (await appLockStorage.getConfig()) || {
+      const { verifier } = await appLockStorage.hashPin(nxtPin);
+      const cfg: AppLockConfig = existingCfg || {
         enabled: true,
         verifier,
         timeout: globalState.autoLockDuration,
         biometricsEnabled: globalState.biometricsEnabled,
       };
+      cfg.enabled = true;
       cfg.verifier = verifier;
       await appLockStorage.setConfig(cfg);
       globalState.unlockToken = serverRes.unlockToken || globalState.unlockToken;
@@ -376,11 +461,30 @@ export function useAppLock() {
   };
 
   const disablePin = async (currentPin: string): Promise<boolean> => {
+    const cleanPin = normalizePinString(currentPin);
+    if (!isValidPinFormat(cleanPin)) {
+      return false;
+    }
+
     try {
-      await privacyApi.disableLockPin({
-        pin: currentPin,
-        unlockToken: globalState.unlockToken ?? undefined,
-      });
+      const existingCfg = await appLockStorage.getConfig();
+      if (existingCfg?.verifier) {
+        const localOk = await appLockStorage.verifyPin(cleanPin, existingCfg.verifier);
+        if (!localOk) return false;
+      }
+
+      try {
+        await privacyApi.disableLockPin({
+          pin: cleanPin,
+          unlockToken: globalState.unlockToken ?? undefined,
+        });
+      } catch (disableErr: any) {
+        const st = disableErr?.response?.status;
+        if (!(st === 400 && existingCfg?.verifier)) {
+          throw disableErr;
+        }
+      }
+
       await appLockStorage.setConfig(null);
       await appLockStorage.setLockout({ failedAttempts: 0, lockoutUntil: 0 });
       globalState.isConfigured = false;
@@ -398,6 +502,11 @@ export function useAppLock() {
   };
 
   const updateTimeout = async (timeout: AppLockTimeout): Promise<boolean> => {
+    const cfg = await appLockStorage.getConfig();
+    if (!cfg?.enabled || !cfg?.verifier) {
+      return false;
+    }
+
     const prev = globalState.autoLockDuration;
     globalState.autoLockDuration = timeout;
     notify();
@@ -409,11 +518,8 @@ export function useAppLock() {
       return false;
     }
 
-    const cfg = await appLockStorage.getConfig();
-    if (cfg) {
-      cfg.timeout = timeout;
-      await appLockStorage.setConfig(cfg);
-    }
+    cfg.timeout = timeout;
+    await appLockStorage.setConfig(cfg);
     return true;
   };
 

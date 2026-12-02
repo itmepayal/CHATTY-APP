@@ -8,6 +8,8 @@ import { normalizeNotificationItem } from "../api/notifications.api";
 import { tokenStorage } from "../storage/tokenStorage";
 
 export type NotificationSocketHandlers = {
+  onCallEvent?: (payload: { eventName: string; payload: any }) => void;
+  onCallMissedCleared?: (payload: { remainingUnseen: number }) => void;
   onConnected?: () => void;
   onNew?: (notification: NotificationItem) => void;
   onCountUpdated?: (payload: {
@@ -28,6 +30,106 @@ export type NotificationSocketHandlers = {
     blockedUsers?: string[];
     favorites?: string[];
   }) => void;
+  onContactAdded?: (payload: { contactId: string; nickname?: string | null }) => void;
+  onContactRemoved?: (payload: { contactId: string }) => void;
+  onContactUpdated?: (payload: { contactId: string; nickname?: string | null }) => void;
+  onContactsBulkAdded?: (payload: { contactIds: string[]; addedCount: number }) => void;
+  onContactRequestReceived?: (payload: any) => void;
+  onContactRequestSent?: (payload: any) => void;
+  onContactRequestAccepted?: (payload: { requestId: string; acceptedBy?: string }) => void;
+  onContactRequestRejected?: (payload: { requestId: string; rejectedBy?: string }) => void;
+  onContactRequestCancelled?: (payload: { requestId: string; cancelledBy?: string }) => void;
+  onContactBlocked?: (payload: { userId: string }) => void;
+  onContactUnblocked?: (payload: { userId: string }) => void;
+  onOnlineUsers?: (payload: { online: string[]; hidden?: string[] }) => void;
+  onPresenceUpdated?: (payload: { userId: string; isOnline: boolean; lastSeen: string | null }) => void;
+  onNewMessage?: (payload: any) => void;
+  onMessagesDelivered?: (payload: any) => void;
+  onMessagesSeen?: (payload: any) => void;
+  onMessageEdited?: (payload: any) => void;
+  onMessagePinned?: (payload: any) => void;
+  onMessageStarred?: (payload: any) => void;
+  onMessageReaction?: (payload: any) => void;
+  onMessageDeleted?: (payload: { messageId: string }) => void;
+  onMessageDeletedForMe?: (payload: { messageId: string }) => void;
+  onMessageLinkPreview?: (payload: { messageId: string; linkPreview: any }) => void;
+  onThreadReply?: (payload: { parentMessageId: string; reply: any }) => void;
+  onThreadUpdated?: (payload: {
+    parentMessageId: string;
+    threadReplyCount: number;
+    threadLastReplyAt?: string;
+  }) => void;
+  onThreadReplyDeleted?: (payload: {
+    parentMessageId: string;
+    replyId: string;
+  }) => void;
+  onPollUpdated?: (payload: {
+    messageId: string;
+    isGroup?: boolean;
+    groupId?: string | null;
+    poll: any;
+  }) => void;
+  onViewOnceOpened?: (payload: {
+    messageId: string;
+    userId?: string;
+    isGroup?: boolean;
+  }) => void;
+  onDisappearingUpdated?: (payload: {
+    userId: string;
+    seconds: number;
+    by?: string;
+  }) => void;
+  onChatArchived?: (payload: { userId: string; archived: boolean }) => void;
+  onChatPinned?: (payload: { userId: string; pinned: boolean }) => void;
+  onChatMuted?: (payload: { userId: string; muted: boolean }) => void;
+  onTyping?: (payload: { from: string; isTyping: boolean }) => void;
+  onScheduledCreated?: (payload: any) => void;
+  onScheduledUpdated?: (payload: any) => void;
+  onScheduledCancelled?: (payload: {
+    id: string;
+    receiverId?: string;
+    groupId?: string;
+  }) => void;
+  onScheduledSent?: (payload: {
+    scheduleId: string;
+    messageId: string;
+    receiverId?: string;
+    groupId?: string;
+  }) => void;
+  onScheduledFailed?: (payload: {
+    scheduleId: string;
+    error?: string;
+    receiverId?: string;
+    groupId?: string;
+  }) => void;
+  onLocationUpdate?: (payload: any) => void;
+  onLocationEnded?: (payload: { shareId: string }) => void;
+  onConversationUpdated?: (payload: {
+    userId: string;
+    unreadCount: number;
+    lastMessage: any | null;
+    lastMessageAt?: string | null;
+    ts?: number;
+  }) => void;
+  onE2EEDeviceChanged?: (payload: {
+    userId?: string;
+    type: "registered" | "rotated" | "revoked";
+    deviceId?: string;
+    keyVersion?: number;
+  }) => void;
+  onE2EEDeviceLinkRequested?: (payload: {
+    linkSessionId?: string;
+    linkingPin?: string;
+    newDeviceId?: string;
+    newDeviceName?: string;
+    expiresAt?: string;
+  }) => void;
+  onE2EEDeviceLinkConnecting?: (payload: { linkSessionId?: string }) => void;
+  onE2EEDeviceLinkApproved?: (payload: any) => void;
+  onE2EEDeviceLinkCompleted?: (payload: { deviceId?: string; linkSessionId?: string }) => void;
+  onE2EEDeviceLinkCancelled?: (payload: { linkSessionId?: string }) => void;
+  onE2EEBackupUpdated?: (payload: { backupVersion?: number; backupUpdatedAt?: string }) => void;
+  onE2EEReset?: (payload: { resetAt?: string }) => void;
 };
 
 const toSocketWsUrl = (): string => {
@@ -68,6 +170,12 @@ const emitToSubscribers = (
 };
 
 const handleSocketIoEvent = (eventName: string, payload: any) => {
+  if (eventName.startsWith("call:") || eventName.startsWith("calls:")) {
+    if (eventName === "call:missed:cleared") {
+      emitToSubscribers((h) => h.onCallMissedCleared?.({ remainingUnseen: Number(payload?.remainingUnseen) || 0 }));
+    }
+    emitToSubscribers((h) => h.onCallEvent?.({ eventName, payload }));
+  }
   switch (eventName) {
     case "notification:new": {
       const normalized = normalizeNotificationItem(payload);
@@ -153,6 +261,398 @@ const handleSocketIoEvent = (eventName: string, payload: any) => {
             : undefined,
         }),
       );
+      break;
+    }
+    case "contact:added": {
+      const contactId = String(payload?.contactId ?? "").trim();
+      if (contactId) {
+        emitToSubscribers((h) =>
+          h.onContactAdded?.({
+            contactId,
+            nickname: typeof payload?.nickname === "string" ? payload.nickname : null,
+          }),
+        );
+      }
+      break;
+    }
+    case "contact:removed": {
+      const contactId = String(payload?.contactId ?? "").trim();
+      if (contactId) {
+        emitToSubscribers((h) => h.onContactRemoved?.({ contactId }));
+      }
+      break;
+    }
+    case "contact:updated": {
+      const contactId = String(payload?.contactId ?? "").trim();
+      if (contactId) {
+        emitToSubscribers((h) =>
+          h.onContactUpdated?.({
+            contactId,
+            nickname: typeof payload?.nickname === "string" ? payload.nickname : null,
+          }),
+        );
+      }
+      break;
+    }
+    case "contacts:bulk-added": {
+      const contactIds = Array.isArray(payload?.contactIds)
+        ? payload.contactIds.map(String)
+        : [];
+      emitToSubscribers((h) =>
+        h.onContactsBulkAdded?.({
+          contactIds,
+          addedCount: typeof payload?.addedCount === "number" ? payload.addedCount : contactIds.length,
+        }),
+      );
+      break;
+    }
+    case "contact:request:received": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onContactRequestReceived?.(payload));
+      }
+      break;
+    }
+    case "contact:request:sent": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onContactRequestSent?.(payload));
+      }
+      break;
+    }
+    case "contact:request:accepted": {
+      const requestId = String(payload?.requestId ?? "").trim();
+      if (requestId) {
+        emitToSubscribers((h) =>
+          h.onContactRequestAccepted?.({
+            requestId,
+            acceptedBy: payload?.acceptedBy ? String(payload.acceptedBy) : undefined,
+          }),
+        );
+      }
+      break;
+    }
+    case "contact:request:rejected": {
+      const requestId = String(payload?.requestId ?? "").trim();
+      if (requestId) {
+        emitToSubscribers((h) =>
+          h.onContactRequestRejected?.({
+            requestId,
+            rejectedBy: payload?.rejectedBy ? String(payload.rejectedBy) : undefined,
+          }),
+        );
+      }
+      break;
+    }
+    case "contact:request:cancelled": {
+      const requestId = String(payload?.requestId ?? "").trim();
+      if (requestId) {
+        emitToSubscribers((h) =>
+          h.onContactRequestCancelled?.({
+            requestId,
+            cancelledBy: payload?.cancelledBy ? String(payload.cancelledBy) : undefined,
+          }),
+        );
+      }
+      break;
+    }
+    case "contact:blocked": {
+      const userId = String(payload?.userId ?? "").trim();
+      if (userId) {
+        emitToSubscribers((h) => h.onContactBlocked?.({ userId }));
+      }
+      break;
+    }
+    case "contact:unblocked": {
+      const userId = String(payload?.userId ?? "").trim();
+      if (userId) {
+        emitToSubscribers((h) => h.onContactUnblocked?.({ userId }));
+      }
+      break;
+    }
+    case "getOnlineUsers": {
+      const online = Array.isArray(payload?.online)
+        ? payload.online.map(String)
+        : Array.isArray(payload)
+          ? payload.map(String)
+          : [];
+      const hidden = Array.isArray(payload?.hidden) ? payload.hidden.map(String) : undefined;
+      emitToSubscribers((h) => h.onOnlineUsers?.({ online, hidden }));
+      break;
+    }
+    case "presence:updated": {
+      const userId = String(payload?.userId ?? "").trim();
+      if (userId) {
+        emitToSubscribers((h) =>
+          h.onPresenceUpdated?.({
+            userId,
+            isOnline: Boolean(payload?.isOnline),
+            lastSeen: typeof payload?.lastSeen === "string" ? payload.lastSeen : null,
+          }),
+        );
+      }
+      break;
+    }
+    case "newMessage": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onNewMessage?.(payload));
+      }
+      break;
+    }
+    case "messagesDelivered": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onMessagesDelivered?.(payload));
+      }
+      break;
+    }
+    case "messagesSeen": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onMessagesSeen?.(payload));
+      }
+      break;
+    }
+    case "messageEdited": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onMessageEdited?.(payload));
+      }
+      break;
+    }
+    case "messagePinned": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onMessagePinned?.(payload));
+      }
+      break;
+    }
+    case "messageStarred": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onMessageStarred?.(payload));
+      }
+      break;
+    }
+    case "messageReaction":
+    case "message:reaction:updated": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onMessageReaction?.(payload));
+      }
+      break;
+    }
+    case "messageDeleted": {
+      const messageId = String(payload?.messageId ?? "").trim();
+      if (messageId) {
+        emitToSubscribers((h) => h.onMessageDeleted?.({ messageId }));
+      }
+      break;
+    }
+    case "messageDeletedForMe": {
+      const messageId = String(payload?.messageId ?? "").trim();
+      if (messageId) {
+        emitToSubscribers((h) => h.onMessageDeletedForMe?.({ messageId }));
+      }
+      break;
+    }
+    case "messageLinkPreview": {
+      const messageId = String(payload?.messageId ?? "").trim();
+      if (messageId) {
+        emitToSubscribers((h) =>
+          h.onMessageLinkPreview?.({
+            messageId,
+            linkPreview: payload?.linkPreview ?? null,
+          }),
+        );
+      }
+      break;
+    }
+    case "threadReply": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onThreadReply?.(payload));
+      }
+      break;
+    }
+    case "threadUpdated": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onThreadUpdated?.(payload));
+      }
+      break;
+    }
+    case "threadReplyDeleted": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onThreadReplyDeleted?.(payload));
+      }
+      break;
+    }
+    case "pollUpdated": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onPollUpdated?.(payload));
+      }
+      break;
+    }
+    case "viewOnceOpened": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onViewOnceOpened?.(payload));
+      }
+      break;
+    }
+    case "disappearingUpdated": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onDisappearingUpdated?.(payload));
+      }
+      break;
+    }
+    case "chatArchived": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onChatArchived?.(payload));
+      }
+      break;
+    }
+    case "chatPinned": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onChatPinned?.(payload));
+      }
+      break;
+    }
+    case "chatMuted": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onChatMuted?.(payload));
+      }
+      break;
+    }
+    case "typing": {
+      const from = String(payload?.from ?? "").trim();
+      if (from) {
+        emitToSubscribers((h) =>
+          h.onTyping?.({ from, isTyping: Boolean(payload?.isTyping) }),
+        );
+      }
+      break;
+    }
+    case "scheduled:created": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onScheduledCreated?.(payload));
+      }
+      break;
+    }
+    case "scheduled:updated": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onScheduledUpdated?.(payload));
+      }
+      break;
+    }
+    case "scheduled:cancelled": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onScheduledCancelled?.(payload));
+      }
+      break;
+    }
+    case "scheduled:sent": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onScheduledSent?.(payload));
+      }
+      break;
+    }
+    case "scheduled:failed": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onScheduledFailed?.(payload));
+      }
+      break;
+    }
+    case "location:update": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onLocationUpdate?.(payload));
+      }
+      break;
+    }
+    case "location:ended": {
+      const shareId = String(payload?.shareId ?? "").trim();
+      if (shareId) {
+        emitToSubscribers((h) => h.onLocationEnded?.({ shareId }));
+      }
+      break;
+    }
+    case "conversationUpdated": {
+      const userId = String(payload?.userId ?? "").trim();
+      if (userId) {
+        emitToSubscribers((h) =>
+          h.onConversationUpdated?.({
+            userId,
+            unreadCount:
+              typeof payload?.unreadCount === "number" &&
+              Number.isFinite(payload.unreadCount)
+                ? Math.max(0, payload.unreadCount)
+                : 0,
+            lastMessage: payload?.lastMessage ?? null,
+            lastMessageAt:
+              typeof payload?.lastMessageAt === "string"
+                ? payload.lastMessageAt
+                : null,
+            ts: typeof payload?.ts === "number" ? payload.ts : undefined,
+          }),
+        );
+      }
+      break;
+    }
+    case "e2ee:device:changed": {
+      emitToSubscribers((h) =>
+        h.onE2EEDeviceChanged?.({
+          userId: payload?.userId ? String(payload.userId) : undefined,
+          type: payload?.type || "registered",
+          deviceId: payload?.deviceId,
+          keyVersion: payload?.keyVersion,
+        }),
+      );
+      break;
+    }
+    case "e2ee:device:registered": {
+      emitToSubscribers((h) =>
+        h.onE2EEDeviceChanged?.({
+          type: "registered",
+          deviceId: payload?.deviceId,
+        }),
+      );
+      break;
+    }
+    case "e2ee:device:rotated": {
+      emitToSubscribers((h) =>
+        h.onE2EEDeviceChanged?.({
+          type: "rotated",
+          deviceId: payload?.deviceId,
+          keyVersion: payload?.keyVersion,
+        }),
+      );
+      break;
+    }
+    case "e2ee:device:revoked": {
+      emitToSubscribers((h) =>
+        h.onE2EEDeviceChanged?.({
+          type: "revoked",
+          deviceId: payload?.deviceId,
+        }),
+      );
+      break;
+    }
+    case "e2ee:device-link:requested": {
+      emitToSubscribers((h) => h.onE2EEDeviceLinkRequested?.(payload));
+      break;
+    }
+    case "e2ee:device-link:connecting": {
+      emitToSubscribers((h) => h.onE2EEDeviceLinkConnecting?.(payload));
+      break;
+    }
+    case "e2ee:device-link:approved": {
+      emitToSubscribers((h) => h.onE2EEDeviceLinkApproved?.(payload));
+      break;
+    }
+    case "e2ee:device-link:completed": {
+      emitToSubscribers((h) => h.onE2EEDeviceLinkCompleted?.(payload));
+      break;
+    }
+    case "e2ee:device-link:cancelled": {
+      emitToSubscribers((h) => h.onE2EEDeviceLinkCancelled?.(payload));
+      break;
+    }
+    case "e2ee:backup:updated": {
+      emitToSubscribers((h) => h.onE2EEBackupUpdated?.(payload));
+      break;
+    }
+    case "e2ee:reset": {
+      emitToSubscribers((h) => h.onE2EEReset?.(payload));
       break;
     }
     default:
@@ -427,6 +927,41 @@ export const notificationSocket = {
     } catch {
       return false;
     }
+  },
+
+  emitEvent(eventName: string, payload?: unknown): boolean {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+    try {
+      const frame =
+        payload === undefined ? [eventName] : [eventName, payload];
+      ws.send(`42${JSON.stringify(frame)}`);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
+  emitChatOpen(otherUserId: string): boolean {
+    return this.emitEvent("chat:open", otherUserId);
+  },
+
+  emitChatClose(): boolean {
+    return this.emitEvent("chat:close");
+  },
+
+  emitTyping(to: string, isTyping: boolean): boolean {
+    return this.emitEvent("typing", { to, isTyping });
+  },
+
+  emitLocationUpdate(payload: {
+    shareId: string;
+    lat: number;
+    lng: number;
+    accuracy?: number;
+    heading?: number;
+    speed?: number;
+  }): boolean {
+    return this.emitEvent("location:update", payload);
   },
 
   /** Exposed strictly for deterministic integration testing */

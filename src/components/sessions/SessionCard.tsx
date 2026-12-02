@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Text, UiPalette, fonts, usePalette } from "../ui";
 import { alpha } from "../../theme/theme";
+import { secondaryFonts } from "../../theme/typography";
 import { MappedSession } from "../../lib/sessions/sessionHelpers";
 import { DANGER, IconName, SUCCESS } from "../settings/settings";
 
@@ -45,7 +46,10 @@ function MetaItem({
           metaStyles.text,
           {
             color,
-            fontFamily: tone === "success" ? fonts.medium : fonts.regular,
+            fontFamily:
+              tone === "success"
+                ? secondaryFonts.medium
+                : secondaryFonts.regular,
           },
         ]}
       >
@@ -245,7 +249,7 @@ const makeStyles = (p: UiPalette) =>
       includeFontPadding: false,
     },
     meta: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 12.5,
       lineHeight: 17,
       color: p.muted,

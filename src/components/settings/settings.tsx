@@ -23,6 +23,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { alpha } from "../../theme/theme";
+import { secondaryFonts } from "../../theme/typography";
 import { Text, fonts, usePalette, UiPalette } from "./../ui";
 
 export type IconName = keyof typeof Ionicons.glyphMap;
@@ -697,10 +698,12 @@ export function Segmented<T extends string>({
   value,
   onChange,
   options,
+  accentThumb = false,
 }: {
   value: T;
   onChange: (v: T) => void;
   options: { value: T; label: string }[];
+  accentThumb?: boolean;
 }) {
   const p = usePalette();
   const s = useSettingsStyles();
@@ -727,11 +730,18 @@ export function Segmented<T extends string>({
   });
 
   return (
-    <View style={s.seg} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+    <View
+      style={[s.seg, accentThumb && { borderWidth: StyleSheet.hairlineWidth, borderColor: p.line }]}
+      onLayout={(e) => setW(e.nativeEvent.layout.width)}
+    >
       {thumbW > 0 && (
         <Animated.View
           pointerEvents="none"
-          style={[s.segThumb, { width: thumbW, transform: [{ translateX }] }]}
+          style={[
+            s.segThumb,
+            accentThumb && { backgroundColor: p.primary },
+            { width: thumbW, transform: [{ translateX }] },
+          ]}
         />
       )}
       {options.map((o) => {
@@ -748,7 +758,10 @@ export function Segmented<T extends string>({
             <Text
               style={[
                 s.segText,
-                on && { color: p.text, fontFamily: fonts.semiBold },
+                on && {
+                  color: accentThumb ? p.onPrimary : p.text,
+                  fontFamily: fonts.semiBold,
+                },
               ]}
               numberOfLines={1}
             >
@@ -1025,7 +1038,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
       includeFontPadding: false,
     },
     headerSub: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 12,
       lineHeight: 16,
       color: p.muted,
@@ -1062,7 +1075,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
       includeFontPadding: false,
     },
     sectionHint: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 11.5,
       lineHeight: 15,
       color: p.muted,
@@ -1080,7 +1093,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
       includeFontPadding: false,
     },
     body: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 13,
       lineHeight: 20,
       color: p.muted,
@@ -1121,7 +1134,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
       includeFontPadding: false,
     },
     settingSub: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 11.5,
       lineHeight: 16,
       color: p.muted,
@@ -1129,7 +1142,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
       includeFontPadding: false,
     },
     settingValue: {
-      fontFamily: fonts.medium,
+      fontFamily: secondaryFonts.medium,
       fontSize: 12.5,
       lineHeight: 17,
       color: p.muted,
@@ -1163,7 +1176,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
       includeFontPadding: false,
     },
     heroText: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 13,
       lineHeight: 19,
       color: p.muted,
@@ -1195,7 +1208,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
       includeFontPadding: false,
     },
     introText: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 12,
       lineHeight: 17,
       color: p.muted,
@@ -1299,7 +1312,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
     },
     bannerText: {
       flex: 1,
-      fontFamily: fonts.medium,
+      fontFamily: secondaryFonts.medium,
       fontSize: 12.5,
       lineHeight: 18,
       color: p.text,
@@ -1365,14 +1378,14 @@ export const makeSettingsStyles = (p: UiPalette) =>
       includeFontPadding: false,
     },
     error: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 12,
       lineHeight: 16,
       color: DANGER,
       includeFontPadding: false,
     },
     hint: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 11.5,
       lineHeight: 16,
       color: p.muted,

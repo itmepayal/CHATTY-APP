@@ -1,9 +1,16 @@
-export const fonts = {
-  regular: "Poppins_400Regular",
-  medium: "Poppins_500Medium",
-  semiBold: "Poppins_600SemiBold",
-  bold: "Poppins_700Bold",
-} as const;
+import {
+  fontFamilies,
+  fonts,
+  primaryFonts,
+  secondaryFonts,
+} from "./typography";
+
+export { fontFamilies, fonts, primaryFonts, secondaryFonts };
+export type {
+  FontWeightKey,
+  PrimaryFontFamily,
+  SecondaryFontFamily,
+} from "./typography";
 
 type Base = {
   primary: string;

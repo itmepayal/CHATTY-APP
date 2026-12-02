@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { alpha, makeUseStyles, useTheme } from "../../theme/theme";
+import { alpha, makeUseStyles, secondaryFonts, useTheme } from "../../theme/theme";
 
 type Props = {
   visible: boolean;
@@ -53,7 +53,7 @@ const useStyles = makeUseStyles((t) =>
       includeFontPadding: false,
     },
     subtitle: {
-      fontFamily: t.fonts.regular,
+      fontFamily: (t.secondaryFonts ?? secondaryFonts).regular,
       fontSize: 12,
       lineHeight: 17,
       color: t.colors.muted,
@@ -88,7 +88,7 @@ const useStyles = makeUseStyles((t) =>
       includeFontPadding: false,
     },
     rowHint: {
-      fontFamily: t.fonts.regular,
+      fontFamily: (t.secondaryFonts ?? secondaryFonts).regular,
       fontSize: 11,
       lineHeight: 15,
       color: t.colors.muted,

@@ -1,10 +1,12 @@
 import { StyleSheet } from "react-native";
 import { makeUseStyles } from "../theme/theme";
+import { secondaryFonts } from "../theme/typography";
 import { authBase } from "./auth.base";
 
 export const useStyles = makeUseStyles((t) => {
   const c = t.colors;
   const f = t.fonts;
+  const sf = t.secondaryFonts ?? secondaryFonts;
   const base = authBase(t);
 
   return StyleSheet.create({
@@ -39,7 +41,7 @@ export const useStyles = makeUseStyles((t) => {
     },
     emailChipBody: { flex: 1, minWidth: 0 },
     emailChipLabel: {
-      fontFamily: f.regular,
+      fontFamily: sf.regular,
       fontSize: 10.5,
       lineHeight: 14,
       color: c.subtle,
@@ -55,7 +57,7 @@ export const useStyles = makeUseStyles((t) => {
     hint: {
       marginTop: 14,
       marginBottom: 22,
-      fontFamily: f.regular,
+      fontFamily: sf.regular,
       fontSize: 12,
       lineHeight: 18,
       color: c.subtle,

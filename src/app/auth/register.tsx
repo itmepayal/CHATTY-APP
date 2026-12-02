@@ -21,13 +21,6 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import {
-  useFonts,
-  Poppins_400Regular,
-  Poppins_500Medium,
-  Poppins_600SemiBold,
-  Poppins_700Bold,
-} from "@expo-google-fonts/poppins";
 import AuthInput, { AuthInputRef } from "../../components/forms/AuthInput";
 import GoogleIcon from "../../components/icons/GoogleIcon";
 import AppAlert, {
@@ -116,13 +109,6 @@ export default function Register() {
   const reduce = useReduceMotion();
   const { colors } = useTheme();
   const styles = useStyles();
-
-  const [fontsLoaded] = useFonts({
-    Poppins_400Regular,
-    Poppins_500Medium,
-    Poppins_600SemiBold,
-    Poppins_700Bold,
-  });
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -341,8 +327,6 @@ export default function Register() {
   const submitFromKeyboard = useCallback(() => {
     onRegisterRef.current();
   }, []);
-
-  if (!fontsLoaded) return null;
 
   const strengthMeta = strengthMetaList[strength];
 

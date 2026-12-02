@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { alpha, makeUseStyles, useTheme } from "../../theme/theme";
+import { alpha, makeUseStyles, secondaryFonts, useTheme } from "../../theme/theme";
 
 export type AlertType = "success" | "error" | "warning" | "info";
 export type AlertButton = {
@@ -82,7 +82,7 @@ const useStyles = makeUseStyles((t) =>
       includeFontPadding: false,
     },
     message: {
-      fontFamily: t.fonts.regular,
+      fontFamily: (t.secondaryFonts ?? secondaryFonts).regular,
       fontSize: 12.5,
       lineHeight: 18,
       color: t.colors.muted,

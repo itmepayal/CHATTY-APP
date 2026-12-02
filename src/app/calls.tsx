@@ -1,5 +1,10 @@
-import React, { useCallback, useMemo, useState } from "react";
-import { Alert, SectionList } from "react-native";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  RefreshControl,
+  SectionList,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import {
@@ -9,7 +14,6 @@ import {
   EmptyState,
   Fab,
   HeaderButton,
-  IconName,
   ListRow,
   ONLINE,
   PreviewText,
@@ -31,148 +35,66 @@ import {
   useScrolled,
 } from "../components/ui";
 import { useNotificationUnreadCount } from "../lib/notifications/notificationStore";
+import { useCallHistory } from "../hooks/useCallHistory";
+import { useToast } from "../hooks/useToast";
+import { getAvatarTint } from "../lib/contacts/contactHelpers";
+import type { CallHistoryItem } from "../lib/api/calls.api";
 
 type Direction = "incoming" | "outgoing" | "missed";
 type CallKind = "voice" | "video";
-
-type CallItem = {
-  id: string;
+type CallRow = CallHistoryItem & {
   name: string;
-  direction: Direction;
+  directionLabel: Direction;
   kind: CallKind;
   time: string;
   day: "Today" | "Yesterday" | "Earlier";
-  duration?: string;
-  group?: boolean;
-  online?: boolean;
   tint: Tint;
-  icon?: IconName;
+  online?: boolean;
 };
-
-const INITIAL_CALLS: CallItem[] = [
-  {
-    id: "1",
-    name: "Rohit Sharma",
-    direction: "incoming",
-    kind: "voice",
-    time: "10:24 AM",
-    day: "Today",
-    duration: "12:40",
-    online: true,
-    tint: ["#FFE8D6", "#C2410C"],
-  },
-  {
-    id: "2",
-    name: "Priya Singh",
-    direction: "missed",
-    kind: "video",
-    time: "9:05 AM",
-    day: "Today",
-    online: true,
-    tint: ["#FCE7F3", "#BE185D"],
-  },
-  {
-    id: "3",
-    name: "Study Group",
-    direction: "outgoing",
-    kind: "video",
-    time: "8:30 AM",
-    day: "Today",
-    duration: "45:12",
-    group: true,
-    icon: "book",
-    tint: ["#D1FAE5", "#047857"],
-  },
-  {
-    id: "4",
-    name: "Amit Kumar",
-    direction: "outgoing",
-    kind: "voice",
-    time: "9:45 PM",
-    day: "Yesterday",
-    duration: "03:18",
-    tint: ["#FEF3C7", "#B45309"],
-  },
-  {
-    id: "5",
-    name: "Neha Verma",
-    direction: "missed",
-    kind: "voice",
-    time: "6:10 PM",
-    day: "Yesterday",
-    online: true,
-    tint: ["#CFFAFE", "#0E7490"],
-  },
-  {
-    id: "6",
-    name: "Work Team",
-    direction: "incoming",
-    kind: "video",
-    time: "4:00 PM",
-    day: "Yesterday",
-    duration: "1:02:44",
-    group: true,
-    icon: "briefcase",
-    tint: ["#EDE9FE", "#6D28D9"],
-  },
-  {
-    id: "7",
-    name: "Family Group",
-    direction: "incoming",
-    kind: "voice",
-    time: "Mon, 7:20 PM",
-    day: "Earlier",
-    duration: "22:05",
-    group: true,
-    icon: "home",
-    tint: ["#DBEAFE", "#1D4ED8"],
-  },
-  {
-    id: "8",
-    name: "Rohit Sharma",
-    direction: "outgoing",
-    kind: "video",
-    time: "Sun, 11:15 AM",
-    day: "Earlier",
-    duration: "08:51",
-    online: true,
-    tint: ["#FFE8D6", "#C2410C"],
-  },
-];
-
 const TABS = ["All", "Missed", "Incoming", "Outgoing"] as const;
 type Tab = (typeof TABS)[number];
-
-const dirLabel = (c: CallItem) => {
-  if (c.direction === "missed") return `Missed ${c.kind} call`;
-  const d = c.direction === "incoming" ? "Incoming" : "Outgoing";
-  return `${d} ${c.kind}${c.duration ? ` · ${c.duration}` : ""}`;
+const formatTime = (value: string | null) => {
+  if (!value) return "";
+  const date = new Date(value);
+  const now = new Date();
+  const day = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  ).getTime();
+  const targetDay = new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate(),
+  ).getTime();
+  const time = date.toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return targetDay === day
+    ? time
+    : targetDay === day - 86400000
+      ? `Yesterday, ${time}`
+      : date.toLocaleString([], {
+          month: "short",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        });
 };
-
-const missedText = (n: number) =>
-  n === 0 ? "No missed calls" : `${n} missed ${n === 1 ? "call" : "calls"}`;
-
-const emptyCopy = (tab: Tab) => {
-  switch (tab) {
-    case "Missed":
-      return { title: "No missed calls", sub: "You're all caught up." };
-    case "Incoming":
-      return {
-        title: "No incoming calls",
-        sub: "Calls you receive show up here.",
-      };
-    case "Outgoing":
-      return {
-        title: "No outgoing calls",
-        sub: "Start a call to see it here.",
-      };
-    default:
-      return {
-        title: "No calls here",
-        sub: "Your voice and video calls will show up here.",
-      };
-  }
-};
+const durationLabel = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+const emptyCopy = (tab: Tab) =>
+  tab === "Missed"
+    ? { title: "No missed calls", sub: "You're all caught up." }
+    : tab === "Incoming"
+      ? { title: "No incoming calls", sub: "Calls you receive show up here." }
+      : tab === "Outgoing"
+        ? { title: "No outgoing calls", sub: "Start a call to see it here." }
+        : {
+            title: "No calls here",
+            sub: "Your voice and video calls will show up here.",
+          };
 
 export default function Calls() {
   const router = useRouter();
@@ -180,73 +102,204 @@ export default function Calls() {
     (path: string) => router.push(path as never),
     [router],
   );
-
   const reduceMotion = useReduceMotion();
   const { scrolled, onScroll } = useScrolled();
   const unreadNotifications = useNotificationUnreadCount();
-
-  const [calls, setCalls] = useState<CallItem[]>(INITIAL_CALLS);
+  const history = useCallHistory();
+  const toast = useToast();
+  useEffect(() => {
+    void history
+      .markMissedSeen()
+      .catch((error) =>
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "Couldn't mark missed calls as seen.",
+        ),
+      );
+  }, [history.markMissedSeen, toast]);
   const [tab, setTab] = useState<Tab>("All");
   const [query, setQuery] = useState("");
   const [sheetId, setSheetId] = useState<string | null>(null);
-
-  const missedCount = calls.filter((c) => c.direction === "missed").length;
-  const sheetCall = calls.find((c) => c.id === sheetId) ?? null;
-  const q = query.trim().toLowerCase();
-  const empty = emptyCopy(tab);
-  const close = () => setSheetId(null);
-
-  const startCall = (c: CallItem, kind: CallKind = c.kind) =>
-    go(kind === "video" ? `/video-call/${c.id}` : `/call/${c.id}`);
-
-  const sections = useMemo(() => {
-    const filtered = calls.filter((c) => {
-      if (tab === "Missed" && c.direction !== "missed") return false;
-      if (tab === "Incoming" && c.direction !== "incoming") return false;
-      if (tab === "Outgoing" && c.direction !== "outgoing") return false;
-      if (!q) return true;
-      return c.name.toLowerCase().includes(q);
-    });
-    const days: CallItem["day"][] = ["Today", "Yesterday", "Earlier"];
-    return days
-      .map((d) => ({ title: d, data: filtered.filter((c) => c.day === d) }))
-      .filter((sec) => sec.data.length > 0);
-  }, [calls, tab, q]);
-
+  const [selected, setSelected] = useState<string[]>([]);
+  const calls = useMemo<CallRow[]>(
+    () =>
+      history.items.map((item) => {
+        const date = item.endedAt || item.startedAt;
+        const dateObj = date ? new Date(date) : new Date(0);
+        const today = new Date();
+        const day =
+          dateObj.toDateString() === today.toDateString()
+            ? "Today"
+            : dateObj.toDateString() ===
+                new Date(
+                  today.getFullYear(),
+                  today.getMonth(),
+                  today.getDate() - 1,
+                ).toDateString()
+              ? "Yesterday"
+              : "Earlier";
+        const directionLabel =
+          item.status === "missed" && item.direction === "incoming"
+            ? "missed"
+            : item.direction;
+        return {
+          ...item,
+          name: item.user.fullName,
+          directionLabel,
+          kind: item.type === "video" ? "video" : "voice",
+          time: formatTime(date),
+          day,
+          tint: getAvatarTint(item.user.id || item.id),
+        };
+      }),
+    [history.items],
+  );
+  const missedCount = history.missedUnseenCount;
+  const sheetCall = calls.find((item) => item.id === sheetId) ?? null;
+  const filtered = useMemo(
+    () =>
+      calls.filter((item) => {
+        if (tab === "Missed" && item.directionLabel !== "missed") return false;
+        if (tab === "Incoming" && item.direction !== "incoming") return false;
+        if (tab === "Outgoing" && item.direction !== "outgoing") return false;
+        return item.name.toLowerCase().includes(query.trim().toLowerCase());
+      }),
+    [calls, tab, query],
+  );
+  const sections = useMemo(
+    () =>
+      (["Today", "Yesterday", "Earlier"] as const)
+        .map((day) => ({
+          title: day,
+          data: filtered.filter((item) => item.day === day),
+        }))
+        .filter((section) => section.data.length),
+    [filtered],
+  );
   const quickDial = useMemo(() => {
     const seen = new Set<string>();
-    return calls.filter((c) => {
-      if (c.group || seen.has(c.name)) return false;
-      seen.add(c.name);
-      return true;
-    });
+    return calls.filter(
+      (item) => !seen.has(item.user.id) && !!seen.add(item.user.id),
+    );
   }, [calls]);
-
-  const clearAll = () => {
-    if (calls.length === 0) return;
+  const startCall = (item: CallRow, kind = item.kind) =>
+    go(
+      kind === "video"
+        ? `/video-call/${item.user.id}`
+        : `/call/${item.user.id}`,
+    );
+  const clearAll = () =>
     Alert.alert(
       "Clear call history?",
-      "All calls will be removed from this device.",
+      "All calls will be removed from your history.",
       [
         { text: "Cancel", style: "cancel" },
-        { text: "Clear", style: "destructive", onPress: () => setCalls([]) },
+        {
+          text: "Clear",
+          style: "destructive",
+          onPress: () => {
+            void history
+              .clear()
+              .then(() => toast.success("Call history cleared."))
+              .catch((error) =>
+                toast.error(
+                  error instanceof Error
+                    ? error.message
+                    : "Couldn't clear call history.",
+                ),
+              );
+          },
+        },
       ],
     );
-  };
+  const bulkDelete = () =>
+    Alert.alert(
+      "Delete selected calls?",
+      `${selected.length} calls will be removed.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            void history
+              .bulkDelete(selected)
+              .then(() => {
+                setSelected([]);
+                toast.success("Selected calls deleted.");
+              })
+              .catch((error) =>
+                toast.error(
+                  error instanceof Error
+                    ? error.message
+                    : "Couldn't delete calls.",
+                ),
+              );
+          },
+        },
+      ],
+    );
+  const deleteOne = (id: string) =>
+    Alert.alert(
+      "Delete call?",
+      "This call will be removed from your history.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            void history
+              .deleteOne(id)
+              .then(() => toast.success("Call deleted."))
+              .catch((error) =>
+                toast.error(
+                  error instanceof Error
+                    ? error.message
+                    : "Couldn't delete call.",
+                ),
+              );
+          },
+        },
+      ],
+    );
+  const toggleSelected = (id: string) =>
+    setSelected((prev) =>
+      prev.includes(id) ? prev.filter((value) => value !== id) : [...prev, id],
+    );
+  const empty = emptyCopy(tab);
 
   return (
     <Screen>
       <ScreenTop
-        title="Calls"
-        subtitle={missedText(missedCount)}
+        title={selected.length ? `${selected.length} selected` : "Calls"}
+        subtitle={`${missedCount} missed ${missedCount === 1 ? "call" : "calls"}`}
         scrolled={scrolled}
         actions={
           <>
-            <HeaderButton
-              icon="trash-outline"
-              label="Clear call history"
-              onPress={clearAll}
-            />
+            {history.error ? (
+              <HeaderButton
+                icon="refresh"
+                label="Retry loading calls"
+                onPress={() => {
+                  void history.refresh().catch(() => {});
+                }}
+              />
+            ) : null}
+            {selected.length > 0 ? (
+              <HeaderButton
+                icon="trash-outline"
+                label="Delete selected calls"
+                onPress={bulkDelete}
+              />
+            ) : history.items.length > 0 ? (
+              <HeaderButton
+                icon="trash-outline"
+                label="Clear call history"
+                onPress={clearAll}
+              />
+            ) : null}
             <HeaderButton
               icon="notifications-outline"
               label="Notifications"
@@ -270,33 +323,38 @@ export default function Calls() {
           badgeTone="danger"
         />
       </ScreenTop>
-
       <SectionList
         sections={sections}
-        keyExtractor={(c) => c.id}
+        keyExtractor={(item) => item.id}
         stickySectionHeadersEnabled={false}
         onScroll={onScroll}
+        onEndReached={() => {
+          void history.loadMore().catch(() => {});
+        }}
+        onEndReachedThreshold={0.35}
+        refreshControl={
+          <RefreshControl
+            refreshing={history.refreshing}
+            onRefresh={() => {
+              void history.refresh().catch(() => {});
+            }}
+          />
+        }
         scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={listContentStyle}
         ListHeaderComponent={
-          !q && tab === "All" && quickDial.length > 0 ? (
+          !query && tab === "All" && quickDial.length ? (
             <StripSection title="Quick dial">
-              {quickDial.map((p) => (
+              {quickDial.map((person) => (
                 <StripItem
-                  key={p.id}
-                  label={p.name.split(" ")[0]}
-                  accessibilityLabel={`Call ${p.name}`}
-                  onPress={() => startCall(p)}
+                  key={person.id}
+                  label={person.name.split(" ")[0]}
+                  accessibilityLabel={`Call ${person.name}`}
+                  onPress={() => startCall(person)}
                   avatar={
-                    <Avatar
-                      name={p.name}
-                      icon={p.icon}
-                      tint={p.tint}
-                      size={46}
-                      online={p.online && !p.group}
-                    />
+                    <Avatar name={person.name} tint={person.tint} size={46} />
                   }
                 />
               ))}
@@ -307,8 +365,8 @@ export default function Calls() {
           <SectionHeader title={section.title} count={section.data.length} />
         )}
         renderItem={({ item, index }) => {
-          const missed = item.direction === "missed";
-          const incoming = item.direction === "incoming" || missed;
+          const missed = item.directionLabel === "missed";
+          const incoming = item.direction === "incoming";
           return (
             <ListRow
               index={index}
@@ -316,18 +374,23 @@ export default function Calls() {
               avatar={
                 <Avatar
                   name={item.name}
-                  icon={item.icon}
                   tint={item.tint}
-                  online={item.online && !item.group}
+                  online={item.online}
                 />
               }
-              title={item.name}
+              title={selected.includes(item.id) ? `✓ ${item.name}` : item.name}
               titleDanger={missed}
               time={item.time}
-              onPress={() => startCall(item)}
-              onLongPress={() => setSheetId(item.id)}
-              accessibilityHint="Tap to call again. Long press for more options"
-              accessibilityLabel={`${item.name}. ${dirLabel(item)}. ${item.time}`}
+              onPress={() =>
+                selected.length
+                  ? toggleSelected(item.id)
+                  : go(`/chat/${item.user.id}`)
+              }
+              onLongPress={() =>
+                selected.length ? toggleSelected(item.id) : setSheetId(item.id)
+              }
+              accessibilityHint="Tap to open chat. Long press to select"
+              accessibilityLabel={`${item.name}. ${item.directionLabel} ${item.kind} call. ${item.time}`}
             >
               <Ionicons
                 name={incoming ? "arrow-down" : "arrow-up"}
@@ -335,7 +398,13 @@ export default function Calls() {
                 color={missed ? DANGER : ONLINE}
                 style={[rowIconStyle, { transform: [{ rotate: "45deg" }] }]}
               />
-              <PreviewText>{dirLabel(item)}</PreviewText>
+              <PreviewText>
+                {missed
+                  ? `Missed ${item.kind} call`
+                  : item.status === "completed"
+                    ? `${incoming ? "Incoming" : "Outgoing"} ${item.kind} · ${durationLabel(item.duration)}`
+                    : `${item.status[0]?.toUpperCase()}${item.status.slice(1)} ${item.kind} call`}
+              </PreviewText>
               <RowMeta>
                 <Ionicons
                   name={
@@ -349,42 +418,50 @@ export default function Calls() {
           );
         }}
         ItemSeparatorComponent={Separator}
+        ListFooterComponent={
+          history.loadingMore ? (
+            <ActivityIndicator
+              color={colors.primary}
+              style={{ paddingVertical: 16 }}
+            />
+          ) : undefined
+        }
         ListEmptyComponent={
-          <EmptyState
-            icon={q ? "search" : "call-outline"}
-            title={q ? `No results for “${query.trim()}”` : empty.title}
-            subtitle={
-              q ? "Check the spelling or try a different name." : empty.sub
-            }
-          />
-        }
-      />
-
-      <Fab icon="call" label="Start new call" onPress={() => go("/new-chat")} />
-
-      <ActionSheet
-        visible={!!sheetCall}
-        onClose={close}
-        title={sheetCall?.name}
-        subtitle={
-          sheetCall
-            ? sheetCall.group
-              ? "Group"
-              : sheetCall.online
-                ? "Online"
-                : "Offline"
-            : undefined
-        }
-        avatar={
-          sheetCall && (
-            <Avatar
-              name={sheetCall.name}
-              icon={sheetCall.icon}
-              tint={sheetCall.tint}
-              size={42}
-              online={sheetCall.online && !sheetCall.group}
+          history.loading ? (
+            <ActivityIndicator
+              color={colors.primary}
+              style={{ paddingVertical: 36 }}
+            />
+          ) : (
+            <EmptyState
+              icon={query ? "search" : "call-outline"}
+              title={
+                history.error
+                  ? "Couldn't load calls"
+                  : query
+                    ? `No results for “${query.trim()}”`
+                    : empty.title
+              }
+              subtitle={
+                history.error ||
+                (query
+                  ? "Check the spelling or try a different name."
+                  : empty.sub)
+              }
             />
           )
+        }
+      />
+      <Fab icon="call" label="Start new call" onPress={() => go("/new-chat")} />
+      <ActionSheet
+        visible={!!sheetCall}
+        onClose={() => setSheetId(null)}
+        title={sheetCall?.name}
+        subtitle={sheetCall?.directionLabel}
+        avatar={
+          sheetCall ? (
+            <Avatar name={sheetCall.name} tint={sheetCall.tint} size={42} />
+          ) : undefined
         }
       >
         {sheetCall && (
@@ -394,7 +471,7 @@ export default function Calls() {
               label="Voice call"
               onPress={() => {
                 startCall(sheetCall, "voice");
-                close();
+                setSheetId(null);
               }}
             />
             <SheetAction
@@ -402,7 +479,19 @@ export default function Calls() {
               label="Video call"
               onPress={() => {
                 startCall(sheetCall, "video");
-                close();
+                setSheetId(null);
+              }}
+            />
+            <SheetAction
+              icon="checkmark-circle-outline"
+              label={
+                selected.includes(sheetCall.id)
+                  ? "Deselect"
+                  : "Select for bulk delete"
+              }
+              onPress={() => {
+                toggleSelected(sheetCall.id);
+                setSheetId(null);
               }}
             />
             <SheetAction
@@ -410,8 +499,9 @@ export default function Calls() {
               label="Delete from history"
               danger
               onPress={() => {
-                close();
-                setCalls((prev) => prev.filter((x) => x.id !== sheetCall.id));
+                const id = sheetCall.id;
+                setSheetId(null);
+                deleteOne(id);
               }}
             />
           </>

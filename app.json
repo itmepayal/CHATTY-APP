@@ -38,7 +38,11 @@
       ],
       "expo-status-bar",
       "expo-font",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-image",
+      "expo-web-browser",
+      "./plugins/withCleartextTraffic",
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,

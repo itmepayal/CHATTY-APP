@@ -17,13 +17,6 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import {
-  useFonts,
-  Poppins_400Regular,
-  Poppins_500Medium,
-  Poppins_600SemiBold,
-  Poppins_700Bold,
-} from "@expo-google-fonts/poppins";
 import AuthInput from "../../components/forms/AuthInput";
 import AppAlert, {
   AlertButton,
@@ -62,13 +55,6 @@ export default function NewPassword() {
   const styles = useStyles();
   const params = useLocalSearchParams<{ token?: string | string[] }>();
   const token = Array.isArray(params.token) ? params.token[0] : params.token;
-
-  const [fontsLoaded] = useFonts({
-    Poppins_400Regular,
-    Poppins_500Medium,
-    Poppins_600SemiBold,
-    Poppins_700Bold,
-  });
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -138,8 +124,6 @@ export default function NewPassword() {
       setLoading(false);
     }
   };
-
-  if (!fontsLoaded) return null;
 
   return (
     <LinearGradient

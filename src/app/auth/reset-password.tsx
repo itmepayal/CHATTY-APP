@@ -20,13 +20,6 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import {
-  useFonts,
-  Poppins_400Regular,
-  Poppins_500Medium,
-  Poppins_600SemiBold,
-  Poppins_700Bold,
-} from "@expo-google-fonts/poppins";
 import AuthInput from "../../components/forms/AuthInput";
 import AppAlert, {
   AlertButton,
@@ -82,13 +75,6 @@ export default function ResetPassword() {
   const reduce = useReduceMotion();
   const { colors } = useTheme();
   const styles = useStyles();
-
-  const [fontsLoaded] = useFonts({
-    Poppins_400Regular,
-    Poppins_500Medium,
-    Poppins_600SemiBold,
-    Poppins_700Bold,
-  });
 
   const [email, setEmail] = useState("");
   // Form clear hone ke baad bhi "Sent to" chip aur Resend ke liye email yaha rehta hai.
@@ -224,8 +210,6 @@ export default function ResetPassword() {
   const submitFromKeyboard = useCallback(() => {
     onSendRef.current();
   }, []);
-
-  if (!fontsLoaded) return null;
 
   const base = sent ? 60 : 280;
 

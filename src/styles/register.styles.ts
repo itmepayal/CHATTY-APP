@@ -1,6 +1,7 @@
 import { StyleSheet } from "react-native";
 import { makeUseStyles } from "../theme/theme";
 import { alpha } from "../theme/theme";
+import { secondaryFonts } from "../theme/typography";
 import { authBase } from "./auth.base";
 
 const AVATAR = 96;
@@ -8,6 +9,7 @@ const AVATAR = 96;
 export const useStyles = makeUseStyles((t) => {
   const c = t.colors;
   const f = t.fonts;
+  const sf = t.secondaryFonts ?? secondaryFonts;
 
   return StyleSheet.create({
     ...authBase(t),
@@ -69,7 +71,7 @@ export const useStyles = makeUseStyles((t) => {
     },
     avatarHint: {
       marginTop: 2,
-      fontFamily: f.regular,
+      fontFamily: sf.regular,
       fontSize: 11.5,
       lineHeight: 16,
       color: c.muted,

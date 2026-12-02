@@ -1,5 +1,5 @@
 import { StyleSheet } from "react-native";
-import { fonts, radius, space } from "../../components/ui";
+import { fonts, radius, secondaryFonts, space } from "../../components/ui";
 
 export const TRACK_PAD = 4;
 export const TAB_H = 38;
@@ -36,7 +36,7 @@ export const s = StyleSheet.create({
     includeFontPadding: false,
   },
   subtitle: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 11.5,
     lineHeight: 16,
     includeFontPadding: false,

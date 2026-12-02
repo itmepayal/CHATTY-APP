@@ -11,10 +11,15 @@ import {
   AppColors,
   ThemeName,
   defaultTheme,
+  fontFamilies,
   fonts,
   getTheme,
+  primaryFonts,
+  secondaryFonts,
   themes,
 } from "./themes";
+
+export { fontFamilies, fonts, primaryFonts, secondaryFonts };
 
 export const spacing = {
   none: 0,
@@ -52,14 +57,37 @@ export const typography = {
   h2: { fontFamily: fonts.bold, fontSize: fontSize.xxl, lineHeight: 36 },
   h3: { fontFamily: fonts.semiBold, fontSize: fontSize.xl, lineHeight: 30 },
   title: { fontFamily: fonts.semiBold, fontSize: fontSize.lg, lineHeight: 26 },
+  subtitle: {
+    fontFamily: secondaryFonts.medium,
+    fontSize: fontSize.sm,
+    lineHeight: 20,
+  },
   body: { fontFamily: fonts.regular, fontSize: fontSize.md, lineHeight: 24 },
   bodyMedium: {
     fontFamily: fonts.medium,
     fontSize: fontSize.md,
     lineHeight: 24,
   },
-  small: { fontFamily: fonts.regular, fontSize: fontSize.sm, lineHeight: 20 },
-  caption: { fontFamily: fonts.regular, fontSize: fontSize.xs, lineHeight: 16 },
+  description: {
+    fontFamily: secondaryFonts.regular,
+    fontSize: fontSize.sm,
+    lineHeight: 20,
+  },
+  helper: {
+    fontFamily: secondaryFonts.regular,
+    fontSize: fontSize.xs,
+    lineHeight: 17,
+  },
+  small: {
+    fontFamily: secondaryFonts.regular,
+    fontSize: fontSize.sm,
+    lineHeight: 20,
+  },
+  caption: {
+    fontFamily: secondaryFonts.regular,
+    fontSize: fontSize.xs,
+    lineHeight: 16,
+  },
   button: { fontFamily: fonts.semiBold, fontSize: fontSize.md, lineHeight: 22 },
 } satisfies Record<string, TextStyle>;
 
@@ -104,6 +132,7 @@ export type Theme = {
   radius: typeof radius;
   fontSize: typeof fontSize;
   fonts: typeof fonts;
+  secondaryFonts: typeof secondaryFonts;
   typography: typeof typography;
   sizes: typeof sizes;
   shadows: ReturnType<typeof makeShadows>;
@@ -118,6 +147,7 @@ export const buildTheme = (name: ThemeName): Theme => {
     radius,
     fontSize,
     fonts,
+    secondaryFonts,
     typography,
     sizes,
     shadows: makeShadows(colors),

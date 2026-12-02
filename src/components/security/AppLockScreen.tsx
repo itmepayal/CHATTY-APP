@@ -9,7 +9,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { usePalette } from "../ui";
+import { fonts, secondaryFonts, usePalette } from "../ui";
 import { useAppLock } from "../../hooks/useAppLock";
 import { AppLockRecoveryModal } from "./AppLockRecoveryModal";
 
@@ -225,15 +225,18 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   title: {
+    fontFamily: fonts.bold,
     fontSize: 22,
-    fontWeight: "700",
     marginBottom: 8,
+    includeFontPadding: false,
   },
   subtitle: {
+    fontFamily: secondaryFonts.regular,
     fontSize: 13,
     textAlign: "center",
     paddingHorizontal: 20,
     lineHeight: 18,
+    includeFontPadding: false,
   },
   dotsRow: {
     flexDirection: "row",
@@ -253,8 +256,9 @@ const styles = StyleSheet.create({
   },
   errorText: {
     color: "#EF4444",
+    fontFamily: secondaryFonts.semiBold,
     fontSize: 13,
-    fontWeight: "600",
+    includeFontPadding: false,
   },
   keypad: {
     width: "100%",
@@ -278,14 +282,16 @@ const styles = StyleSheet.create({
     height: 72,
   },
   keyText: {
+    fontFamily: fonts.semiBold,
     fontSize: 24,
-    fontWeight: "600",
+    includeFontPadding: false,
   },
   recoveryLink: {
     paddingVertical: 12,
   },
   recoveryLinkText: {
+    fontFamily: fonts.semiBold,
     fontSize: 13,
-    fontWeight: "600",
+    includeFontPadding: false,
   },
 });

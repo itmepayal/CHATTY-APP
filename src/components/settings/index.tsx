@@ -14,6 +14,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { secondaryFonts } from "../../theme/typography";
 import {
   BG,
   DANGER,
@@ -446,7 +447,7 @@ const s = StyleSheet.create({
     includeFontPadding: false,
   },
   subtitle: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 12,
     lineHeight: 17,
     color: MUTED,
@@ -488,7 +489,7 @@ const s = StyleSheet.create({
     includeFontPadding: false,
   },
   body: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 13,
     lineHeight: 20,
     color: MUTED,
@@ -517,14 +518,14 @@ const s = StyleSheet.create({
     includeFontPadding: false,
   },
   rowSub: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 11.5,
     lineHeight: 16,
     color: MUTED,
     includeFontPadding: false,
   },
   rowValue: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 12,
     color: MUTED,
     includeFontPadding: false,
@@ -597,14 +598,14 @@ const s = StyleSheet.create({
     includeFontPadding: false,
   },
   error: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 11.5,
     lineHeight: 16,
     color: DANGER,
     includeFontPadding: false,
   },
   hint: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 11.5,
     lineHeight: 16,
     color: MUTED,
@@ -633,7 +634,7 @@ const s = StyleSheet.create({
   },
   bannerText: {
     flex: 1,
-    fontFamily: fonts.medium,
+    fontFamily: secondaryFonts.medium,
     fontSize: 12.5,
     lineHeight: 18,
     includeFontPadding: false,

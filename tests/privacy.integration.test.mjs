@@ -28,9 +28,32 @@ function createHookHarness() {
 
   const reactStub = {
     Fragment: ({ children }) => children ?? null,
+    Children: {
+      toArray(children) {
+        if (children === null || children === undefined || typeof children === "boolean") {
+          return [];
+        }
+        return (Array.isArray(children) ? children.flat(Infinity) : [children]).filter(
+          (x) => x !== null && x !== undefined && typeof x !== "boolean",
+        );
+      },
+    },
     createElement(type, props, ...children) {
       const flat = children.length <= 1 ? children[0] : children;
       return { type, props: { ...(props || {}), children: flat } };
+    },
+    createContext(defaultValue) {
+      const ctx = {
+        _currentValue: defaultValue,
+        Provider: ({ value, children }) => {
+          ctx._currentValue = value;
+          return children ?? null;
+        },
+      };
+      return ctx;
+    },
+    useContext(ctx) {
+      return ctx?._currentValue;
     },
     useState(initial) {
       const i = hookIdx++;
@@ -579,12 +602,12 @@ describe("Privacy Settings Module -> Complete Backend API Integration", () => {
           KeyboardAvoidingView: NamedBox("KeyboardAvoidingView"),
           Animated: {
             Value: function () {
-              return { interpolate: () => 0 };
+              return { interpolate: () => 0, setValue: () => {} };
             },
             timing: () => ({ start: () => {} }),
             View: NamedBox("Animated.View"),
           },
-          Easing: { out: () => () => {} },
+          Easing: { out: () => () => {}, cubic: () => {} },
         };
       }
       if (request === "expo-router") {
@@ -647,7 +670,13 @@ describe("Privacy Settings Module -> Complete Backend API Integration", () => {
         };
       }
       if (request === "react-native-safe-area-context") {
-        return { SafeAreaView: NamedBox("SafeAreaView") };
+        return {
+          SafeAreaView: NamedBox("SafeAreaView"),
+          useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+        };
+      }
+      if (request === "expo-linear-gradient") {
+        return { LinearGradient: NamedBox("LinearGradient") };
       }
       if (request.endsWith("theme/theme") || request.endsWith("../theme/theme")) {
         return {
@@ -921,11 +950,11 @@ describe("Privacy Settings Module -> Complete Backend API Integration", () => {
     await waitFor(() => privacyStore.getState().isLoaded);
 
     const txt = textContent(hookHarness.render(PrivacyScreen));
-    assert.ok(txt.includes("Privacy Checkup"));
-    assert.ok(txt.includes("Personal Information Visibility"));
-    assert.ok(txt.includes("1 contact(s) blocked"));
-    assert.ok(txt.includes("1 conversation locked with PIN"));
-    assert.ok(txt.includes("1 group locked with PIN"));
+    assert.ok(txt.includes("Privacy checkup"));
+    assert.ok(txt.includes("Personal information"));
+    assert.ok(txt.includes("1 blocked"));
+    assert.ok(txt.includes("2 locked"));
+    assert.ok(txt.includes("1 chat · 1 group"));
 
     // Change Last Seen -> My Contacts -> Except... -> Save ContactExclusionModal
     await privacyStore.setPrivacy("lastSeenVisibility", "contacts");
@@ -1031,7 +1060,11 @@ describe("Privacy Settings Module -> Complete Backend API Integration", () => {
       (n) => n.type === "ActionButton" && n.props?.label === "Save Changes",
     )[0];
     await saveBtn.props.onPress();
+    await waitFor(() => savedIds !== null);
     assert.deepEqual(savedIds, ["c1", "c2", "c3"]);
+    await waitFor(
+      () => state.privacy.profilePhotoExceptions.length === 3,
+    );
     assert.deepEqual(state.privacy.profilePhotoExceptions, ["c1", "c2", "c3"]);
   });
 
@@ -1190,7 +1223,8 @@ describe("Privacy Settings Module -> Complete Backend API Integration", () => {
     assert.equal(privacyStore.getState().privacy.aboutVisibility, "everyone");
     assert.equal(privacyStore.getState().saveError, "Validation rejected");
 
-    // Simulate close & reopen (cache intact) -> preserves settings even before refresh
+    // Simulate close & reopen (cache intact) -> preserves settings across store reset & refresh
+    await privacyStore.setPrivacy("lastSeenVisibility", "contacts");
     privacyStore.reset({ clearStorage: false });
     await privacyStore.fetchPrivacy();
     assert.equal(privacyStore.getState().privacy.lastSeenVisibility, "contacts");

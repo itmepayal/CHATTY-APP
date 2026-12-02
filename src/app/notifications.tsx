@@ -31,12 +31,14 @@ import {
   notificationStore,
   useNotificationStore,
 } from "../lib/notifications/notificationStore";
+import { useToast } from "../hooks/useToast";
 
 type ConfirmCleanup = null | { mode: "clear_read" | "clear_all" } | { mode: "delete_one"; item: NotificationItem };
 
 export default function Notifications() {
   const p = usePalette();
   const router = useRouter();
+  const toast = useToast();
   const st = useMemo(() => makeStyles(p), [p]);
 
   const {
@@ -57,7 +59,6 @@ export default function Notifications() {
   const [itemMenu, setItemMenu] = useState<NotificationItem | null>(null);
   const [optionsMenuOpen, setOptionsMenuOpen] = useState(false);
   const [confirmCleanup, setConfirmCleanup] = useState<ConfirmCleanup>(null);
-  const [statusBanner, setStatusBanner] = useState<string | undefined>();
 
   const handleBack = useCallback(() => {
     if (router.canGoBack?.()) {
@@ -82,12 +83,12 @@ export default function Notifications() {
     }, [handleBack]),
   );
 
-  const showToast = useCallback((text: string) => {
-    setStatusBanner(text);
-    setTimeout(() => {
-      setStatusBanner((cur) => (cur === text ? undefined : cur));
-    }, 3000);
-  }, []);
+  const showToast = useCallback(
+    (text: string) => {
+      toast.success(text);
+    },
+    [toast],
+  );
 
   const handleOpenNotification = useCallback(
     async (item: NotificationItem) => {
@@ -282,16 +283,12 @@ export default function Notifications() {
         </ScrollView>
       </View>
 
-      {/* Status & Error Banners */}
-      {!!(actionError || statusBanner) && (
+      {/* Error Banner */}
+      {actionError ? (
         <View style={st.bannerWrap}>
-          {actionError ? (
-            <Banner tone="danger" text={actionError} />
-          ) : statusBanner ? (
-            <Banner tone="success" text={statusBanner} />
-          ) : null}
+          <Banner tone="danger" text={actionError} />
         </View>
-      )}
+      ) : null}
 
       {/* Content */}
       {loading && items.length === 0 ? (

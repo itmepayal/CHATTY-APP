@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import {
-  Banner,
   Button,
   Card,
   OptionRow,
@@ -8,8 +7,8 @@ import {
   SectionLabel,
   Segmented,
   ToggleRow,
-  useFlash,
 } from "../../components/settings";
+import { useToast } from "../../hooks/useToast";
 
 type Dl = "wifi" | "mobile" | "never";
 type Timer = "off" | "24h" | "7d" | "90d";
@@ -27,16 +26,21 @@ export default function ChatSettings() {
   const [archived, setArchived] = useState(true);
   const [dl, setDl] = useState<Dl>("wifi");
   const [timer, setTimer] = useState<Timer>("off");
-  const [done, flash] = useFlash();
+  const toast = useToast();
 
   // UI only: GET /users/chat-settings to load, PATCH /users/chat-settings to save
   return (
     <Page
       title="Chat settings"
       subtitle="Defaults for all your chats"
-      footer={<Button label="Save changes" icon="checkmark" onPress={flash} />}
+      footer={
+        <Button
+          label="Save changes"
+          icon="checkmark"
+          onPress={() => toast.success("Chat settings saved")}
+        />
+      }
     >
-      {done && <Banner tone="success" text="Chat settings saved." />}
 
       <SectionLabel>Messages</SectionLabel>
       <Card>

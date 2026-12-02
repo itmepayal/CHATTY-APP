@@ -27,6 +27,7 @@ import {
   ViewStyle,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
+import { Image as ExpoImage } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import {
   SafeAreaView,
@@ -34,8 +35,16 @@ import {
 } from "react-native-safe-area-context";
 import { makeUseStyles, useTheme } from "../../theme/theme";
 import { alpha } from "../../theme/theme";
-import { AppColors, colors as brandColors } from "../../theme/themes";
+import {
+  AppColors,
+  colors as brandColors,
+  fontFamilies,
+  fonts,
+  primaryFonts,
+  secondaryFonts,
+} from "../../theme/themes";
 
+export { fontFamilies, fonts, primaryFonts, secondaryFonts };
 export const colors = brandColors;
 export const BG = "#FFFFFF";
 export const SURFACE = "#F3F4F8";
@@ -46,13 +55,6 @@ export const LINE = "#ECEEF3";
 export const ONLINE = "#16A34A";
 export const DANGER = "#DC2626";
 export const PRESSED = "#F7F8FB";
-
-export const fonts = {
-  regular: "Poppins_400Regular",
-  medium: "Poppins_500Medium",
-  semiBold: "Poppins_600SemiBold",
-  bold: "Poppins_700Bold",
-};
 
 export const space = {
   screen: 16,
@@ -136,7 +138,7 @@ const useStyles = makeUseStyles((t) => {
       includeFontPadding: false,
     },
     subtitle: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 11.5,
       lineHeight: 16,
       color: p.muted,
@@ -269,7 +271,7 @@ const useStyles = makeUseStyles((t) => {
       includeFontPadding: false,
     },
     sectionCount: {
-      fontFamily: fonts.medium,
+      fontFamily: secondaryFonts.medium,
       fontSize: 10,
       lineHeight: 14,
       color: p.muted,
@@ -320,23 +322,23 @@ const useStyles = makeUseStyles((t) => {
     nameStrong: { fontFamily: fonts.semiBold },
     nameDanger: { color: p.danger },
     time: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 10.5,
       lineHeight: 15,
       color: p.muted,
       includeFontPadding: false,
     },
-    timeStrong: { fontFamily: fonts.semiBold, color: p.primary },
+    timeStrong: { fontFamily: secondaryFonts.semiBold, color: p.primary },
     preview: {
       flex: 1,
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 12,
       lineHeight: 17,
       color: p.muted,
       includeFontPadding: false,
     },
-    previewStrong: { fontFamily: fonts.medium, color: p.text2 },
-    previewAccent: { fontFamily: fonts.medium, color: p.primary },
+    previewStrong: { fontFamily: secondaryFonts.medium, color: p.text2 },
+    previewAccent: { fontFamily: secondaryFonts.medium, color: p.primary },
     meta: { flexDirection: "row", alignItems: "center", marginLeft: 8, gap: 6 },
     separator: {
       height: StyleSheet.hairlineWidth,
@@ -351,7 +353,7 @@ const useStyles = makeUseStyles((t) => {
       marginTop: 2,
     },
     caption: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 10.5,
       lineHeight: 15,
       color: p.muted,
@@ -410,7 +412,7 @@ const useStyles = makeUseStyles((t) => {
       includeFontPadding: false,
     },
     emptySub: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 12,
       lineHeight: 18,
       color: p.muted,
@@ -511,7 +513,7 @@ const useStyles = makeUseStyles((t) => {
       includeFontPadding: false,
     },
     sheetSub: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 11,
       lineHeight: 16,
       color: p.muted,
@@ -551,12 +553,18 @@ const useStyles = makeUseStyles((t) => {
   });
 });
 
-export const Text = (props: TextProps) => (
-  <RNText maxFontSizeMultiplier={1.1} {...props} />
+const DEFAULT_TEXT_FONT: TextStyle = { fontFamily: fonts.regular };
+
+export const Text = ({ style, ...props }: TextProps) => (
+  <RNText maxFontSizeMultiplier={1.1} {...props} style={[DEFAULT_TEXT_FONT, style]} />
 );
 
-export const TextInput = (props: TextInputProps) => (
-  <RNTextInput maxFontSizeMultiplier={1.1} {...props} />
+export const TextInput = ({ style, ...props }: TextInputProps) => (
+  <RNTextInput
+    maxFontSizeMultiplier={1.1}
+    {...props}
+    style={[DEFAULT_TEXT_FONT, style]}
+  />
 );
 
 export const initials = (name: string) =>
@@ -852,18 +860,27 @@ export function StripItem({
 
 export function Avatar({
   name,
+  uri,
   icon,
   tint,
   size = 48,
   online,
 }: {
   name?: string;
+  uri?: string | null;
   icon?: IconName;
   tint: Tint;
   size?: number;
   online?: boolean;
 }) {
   const s = useStyles();
+  const [imgFailed, setImgFailed] = useState(false);
+  const cleanUri = typeof uri === "string" && uri.trim() ? uri.trim() : null;
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [cleanUri]);
+
   return (
     <View>
       <View
@@ -874,10 +891,21 @@ export function Avatar({
             height: size,
             borderRadius: size / 2,
             backgroundColor: tint[0],
+            overflow: "hidden",
           },
         ]}
       >
-        {icon ? (
+        {cleanUri && !imgFailed ? (
+          <ExpoImage
+            source={{ uri: cleanUri }}
+            style={{ width: size, height: size }}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+            transition={150}
+            onError={() => setImgFailed(true)}
+            accessibilityLabel={name ? `${name} avatar` : "User avatar"}
+          />
+        ) : icon ? (
           <Ionicons name={icon} size={size * 0.42} color={tint[1]} />
         ) : (
           <Text

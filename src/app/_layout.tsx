@@ -1,3 +1,4 @@
+import "../lib/polyfills/crypto";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Animated,
@@ -9,18 +10,14 @@ import {
   View,
 } from "react-native";
 import { Tabs, useRouter, useSegments } from "expo-router";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import {
-  useFonts,
-  Poppins_400Regular,
-  Poppins_500Medium,
-  Poppins_600SemiBold,
-  Poppins_700Bold,
-} from "@expo-google-fonts/poppins";
+import { useFonts } from "expo-font";
 import { ThemeProvider, makeUseStyles, useTheme } from "../theme/theme";
+import { APP_FONT_ASSETS } from "../theme/fontAssets";
 import { usePalette } from "../components/ui";
 import { authApi } from "../lib/api/auth.api";
 import { setUnauthorizedHandler } from "../lib/api/client";
@@ -28,10 +25,59 @@ import { extractResetTokenFromDeepLink } from "../lib/navigation/deepLinks";
 import { notificationStore } from "../lib/notifications/notificationStore";
 import { notificationSettingsStore } from "../lib/notifications/notificationSettingsStore";
 import { privacyStore } from "../lib/privacy/privacyStore";
-import { resetAppLock } from "../hooks/useAppLock";
+import { contactsStore } from "../lib/contacts/contactsStore";
+import { useContactChats } from "../hooks/useContacts";
+import { useCallHistory } from "../hooks/useCallHistory";
+import { initAppLockForUser, resetAppLock } from "../hooks/useAppLock";
 import { AppLockScreen } from "../components/security/AppLockScreen";
+import { ChatUnlockModal } from "../components/chat/ChatUnlockModal";
+import { chatLockManager } from "../lib/messages/chatLockManager";
+import { messagesStore } from "../lib/messages/messagesStore";
 import { twoFactorStore } from "../lib/security/twoFactorStore";
 import { authState } from "../lib/storage/authState";
+import { tokenStorage } from "../lib/storage/tokenStorage";
+import { ToastProvider, toast, toastService } from "../components/toast";
+
+function decodeBase64UrlUtf8(input: string): string | null {
+  const b64 = input.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+  if (typeof atob === "function") {
+    return atob(padded);
+  }
+  const alphabet =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  let bits = 0;
+  let value = 0;
+  let out = "";
+  for (let i = 0; i < padded.length; i++) {
+    const ch = padded[i];
+    if (ch === "=") break;
+    const idx = alphabet.indexOf(ch);
+    if (idx < 0) continue;
+    value = (value << 6) | idx;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out += String.fromCharCode((value >>> bits) & 0xff);
+    }
+  }
+  return out;
+}
+
+function decodeUserIdFromJwt(token: string | null): string | null {
+  if (!token || typeof token !== "string") return null;
+  try {
+    const parts = token.split(".");
+    if (parts.length < 2) return null;
+    const json = decodeBase64UrlUtf8(parts[1]);
+    if (!json) return null;
+    const payload = JSON.parse(json);
+    const id = payload?.userId ?? payload?.sub ?? payload?.id ?? payload?._id;
+    return typeof id === "string" && id.trim() ? id.trim() : null;
+  } catch {
+    return null;
+  }
+}
 
 SplashScreen.preventAutoHideAsync();
 
@@ -81,7 +127,10 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       if (alive) setAuthed(ok);
     });
     const unsub = authState.subscribe((v) => setAuthed(v));
-    setUnauthorizedHandler(() => router.replace("/auth/login" as never));
+    setUnauthorizedHandler(() => {
+      toast.warning("Your session expired. Please sign in again.");
+      router.replace("/auth/login" as never);
+    });
 
     const handleIncomingUrl = (url: string | null) => {
       if (!url || handledUrlRef.current === url) return;
@@ -117,6 +166,19 @@ function AuthGate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (authed === true) {
+      void tokenStorage
+        .get()
+        .then((tok) => {
+          const uid = decodeUserIdFromJwt(tok);
+          void initAppLockForUser(uid);
+          void contactsStore.startRealtime(uid);
+          void messagesStore.startRealtime(uid);
+        })
+        .catch(() => {
+          void initAppLockForUser(null);
+          void contactsStore.startRealtime(null);
+          void messagesStore.startRealtime(null);
+        });
       notificationStore.startRealtime();
       notificationSettingsStore.startRealtime();
       privacyStore.startRealtime();
@@ -125,8 +187,12 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       notificationStore.reset();
       notificationSettingsStore.reset({ clearStorage: true });
       privacyStore.reset({ clearStorage: true });
+      contactsStore.reset({ clearStorage: true });
+      messagesStore.reset({ clearCacheForUser: true });
+      chatLockManager.reset();
       void resetAppLock({ clearStorage: true });
       twoFactorStore.reset();
+      toastService.reset();
     }
   }, [authed]);
 
@@ -162,6 +228,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         />
       )}
       {authed === true ? <AppLockScreen /> : null}
+      {authed === true ? <ChatUnlockModal /> : null}
     </View>
   );
 }
@@ -438,13 +505,130 @@ function FloatingTabBar({
   );
 }
 
+function AppTabs() {
+  const { totalUnread } = useContactChats({ autoFetch: false });
+  const { missedUnseenCount } = useCallHistory();
+  return (
+    <Tabs
+      tabBar={(props) => <FloatingTabBar {...props} />}
+      backBehavior="history"
+      screenOptions={{ headerShown: false }}
+    >
+      {/* Main tabs */}
+      <Tabs.Screen
+        name="chats"
+        options={{
+          title: "Chats",
+          tabBarBadge: totalUnread > 0 ? totalUnread : undefined,
+        }}
+      />
+      <Tabs.Screen name="calls" options={{ title: "Calls", tabBarBadge: missedUnseenCount > 0 ? missedUnseenCount : undefined }} />
+      <Tabs.Screen name="groups" options={{ title: "Groups" }} />
+      <Tabs.Screen name="settings" options={{ title: "Settings" }} />
+
+      {/* Settings sub-screens */}
+      <Tabs.Screen
+        name="settings/security"
+        options={{ title: "Security" }}
+      />
+      <Tabs.Screen name="settings/privacy" options={{ title: "Privacy" }} />
+      <Tabs.Screen
+        name="settings/app-lock"
+        options={{ title: "AppLock" }}
+      />
+      <Tabs.Screen
+        name="settings/appearance"
+        options={{ title: "Appearance" }}
+      />
+      <Tabs.Screen
+        name="settings/chat-settings"
+        options={{ title: "ChatSettings" }}
+      />
+      <Tabs.Screen
+        name="settings/notifications-settings"
+        options={{ title: "Notifications" }}
+      />
+      <Tabs.Screen name="settings/profile" options={{ title: "Profile" }} />
+      <Tabs.Screen
+        name="settings/sessions"
+        options={{ title: "Sessions" }}
+      />
+      <Tabs.Screen
+        name="settings/change-password"
+        options={{ title: "ChangePassword" }}
+      />
+      <Tabs.Screen
+        name="settings/recovery-codes"
+        options={{ title: "RecoveryCodes" }}
+      />
+      <Tabs.Screen
+        name="settings/two-factor-setup"
+        options={{ title: "TwoFactorSetup" }}
+      />
+      <Tabs.Screen
+        name="settings/two-factor-disable"
+        options={{ title: "TwoFactorDisable" }}
+      />
+      <Tabs.Screen
+        name="settings/two-factor-login"
+        options={{ title: "TwoFactorLogin" }}
+      />
+      <Tabs.Screen
+        name="settings/admin-mfa-enroll"
+        options={{ title: "AdminMfaEnroll" }}
+      />
+      <Tabs.Screen
+        name="settings/delete-account"
+        options={{ title: "DeleteAccount" }}
+      />
+      <Tabs.Screen name="settings/logout" options={{ title: "Logout" }} />
+      <Tabs.Screen
+        name="settings/help"
+        options={{ title: "HelpSupport" }}
+      />
+
+      {/* Auth */}
+      <Tabs.Screen name="auth/login" options={{ title: "Login" }} />
+      <Tabs.Screen name="auth/register" options={{ title: "Register" }} />
+      <Tabs.Screen
+        name="auth/reset-password"
+        options={{ title: "ResetPassword" }}
+      />
+      <Tabs.Screen
+        name="auth/new-password"
+        options={{ title: "NewPassword" }}
+      />
+      <Tabs.Screen
+        name="auth/open-app/reset-password/[token]"
+        options={{ title: "OpenAppResetPassword" }}
+      />
+
+      {/* Others */}
+      <Tabs.Screen name="index" options={{ title: "GetStarted" }} />
+      <Tabs.Screen name="chat/[id]" options={{ title: "ChatScreen" }} />
+      <Tabs.Screen name="chat-info/[id]" options={{ title: "ChatInfo" }} />
+      <Tabs.Screen name="chat-thread/[messageId]" options={{ title: "ChatThread" }} />
+      <Tabs.Screen name="forward/[messageId]" options={{ title: "ForwardMessage" }} />
+      <Tabs.Screen name="scheduled" options={{ title: "ScheduledMessages" }} />
+      <Tabs.Screen name="contact/[userId]" options={{ title: "ContactProfile" }} />
+      <Tabs.Screen name="contact-requests" options={{ title: "ContactRequests" }} />
+      <Tabs.Screen name="call/[id]" options={{ title: "CallDetail" }} />
+      <Tabs.Screen
+        name="video-call/[id]"
+        options={{ title: "VideoCall" }}
+      />
+      <Tabs.Screen name="new-chat" options={{ title: "NewChat" }} />
+      <Tabs.Screen name="new-group" options={{ title: "NewGroup" }} />
+      <Tabs.Screen
+        name="notifications"
+        options={{ title: "Notifications" }}
+      />
+    </Tabs>
+  );
+}
+
 export default function RootLayout() {
-  const [loaded, error] = useFonts({
-    Poppins_400Regular,
-    Poppins_500Medium,
-    Poppins_600SemiBold,
-    Poppins_700Bold,
-  });
+  const [loaded, error] = useFonts(APP_FONT_ASSETS);
 
   useEffect(() => {
     if (loaded || error) SplashScreen.hideAsync();
@@ -453,116 +637,14 @@ export default function RootLayout() {
   if (!loaded && !error) return null;
 
   return (
-    <ThemeProvider>
-      <AuthGate>
-        <Tabs
-          tabBar={(props) => <FloatingTabBar {...props} />}
-          backBehavior="history"
-          screenOptions={{ headerShown: false }}
-        >
-          {/* Main tabs */}
-          <Tabs.Screen
-            name="chats"
-            options={{ title: "Chats", tabBarBadge: 3 }}
-          />
-          <Tabs.Screen name="calls" options={{ title: "Calls" }} />
-          <Tabs.Screen name="groups" options={{ title: "Groups" }} />
-          <Tabs.Screen name="settings" options={{ title: "Settings" }} />
-
-          {/* Settings sub-screens */}
-          <Tabs.Screen
-            name="settings/security"
-            options={{ title: "Security" }}
-          />
-          <Tabs.Screen name="settings/privacy" options={{ title: "Privacy" }} />
-          <Tabs.Screen
-            name="settings/app-lock"
-            options={{ title: "AppLock" }}
-          />
-          <Tabs.Screen
-            name="settings/appearance"
-            options={{ title: "Appearance" }}
-          />
-          <Tabs.Screen
-            name="settings/chat-settings"
-            options={{ title: "ChatSettings" }}
-          />
-          <Tabs.Screen
-            name="settings/notifications-settings"
-            options={{ title: "Notifications" }}
-          />
-          <Tabs.Screen name="settings/profile" options={{ title: "Profile" }} />
-          <Tabs.Screen
-            name="settings/sessions"
-            options={{ title: "Sessions" }}
-          />
-          <Tabs.Screen
-            name="settings/change-password"
-            options={{ title: "ChangePassword" }}
-          />
-          <Tabs.Screen
-            name="settings/recovery-codes"
-            options={{ title: "RecoveryCodes" }}
-          />
-          <Tabs.Screen
-            name="settings/two-factor-setup"
-            options={{ title: "TwoFactorSetup" }}
-          />
-          <Tabs.Screen
-            name="settings/two-factor-disable"
-            options={{ title: "TwoFactorDisable" }}
-          />
-          <Tabs.Screen
-            name="settings/two-factor-login"
-            options={{ title: "TwoFactorLogin" }}
-          />
-          <Tabs.Screen
-            name="settings/admin-mfa-enroll"
-            options={{ title: "AdminMfaEnroll" }}
-          />
-          <Tabs.Screen
-            name="settings/delete-account"
-            options={{ title: "DeleteAccount" }}
-          />
-          <Tabs.Screen name="settings/logout" options={{ title: "Logout" }} />
-          <Tabs.Screen
-            name="settings/help"
-            options={{ title: "HelpSupport" }}
-          />
-
-          {/* Auth */}
-          <Tabs.Screen name="auth/login" options={{ title: "Login" }} />
-          <Tabs.Screen name="auth/register" options={{ title: "Register" }} />
-          <Tabs.Screen
-            name="auth/reset-password"
-            options={{ title: "ResetPassword" }}
-          />
-          <Tabs.Screen
-            name="auth/new-password"
-            options={{ title: "NewPassword" }}
-          />
-          <Tabs.Screen
-            name="auth/open-app/reset-password/[token]"
-            options={{ title: "OpenAppResetPassword" }}
-          />
-
-          {/* Others */}
-          <Tabs.Screen name="index" options={{ title: "GetStarted" }} />
-          <Tabs.Screen name="chat/[id]" options={{ title: "ChatScreen" }} />
-          <Tabs.Screen name="chat-info/[id]" options={{ title: "ChatInfo" }} />
-          <Tabs.Screen name="call/[id]" options={{ title: "CallDetail" }} />
-          <Tabs.Screen
-            name="video-call/[id]"
-            options={{ title: "VideoCall" }}
-          />
-          <Tabs.Screen name="new-chat" options={{ title: "NewChat" }} />
-          <Tabs.Screen name="new-group" options={{ title: "NewGroup" }} />
-          <Tabs.Screen
-            name="notifications"
-            options={{ title: "Notifications" }}
-          />
-        </Tabs>
-      </AuthGate>
-    </ThemeProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <ThemeProvider>
+        <ToastProvider>
+          <AuthGate>
+            <AppTabs />
+          </AuthGate>
+        </ToastProvider>
+      </ThemeProvider>
+    </GestureHandlerRootView>
   );
 }

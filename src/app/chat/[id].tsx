@@ -6,2612 +6,1332 @@ import React, {
   useState,
 } from "react";
 import {
+  ActivityIndicator,
   Alert,
-  Animated,
-  Easing,
   FlatList,
-  Image,
-  Keyboard,
   KeyboardAvoidingView,
+  Modal,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
+  Text,
   View,
 } from "react-native";
+import { Image } from "expo-image";
+import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  Avatar,
   BottomSheet,
+  EmptyState,
   HeaderButton,
-  IconName,
+  PrimaryButton,
   Screen,
-  Text,
-  TextInput,
-  Tint,
-  BG,
-  SURFACE,
-  TEXT,
-  TEXT_2,
-  MUTED,
-  LINE,
-  ONLINE,
-  colors,
-  fonts,
-  space,
+  SearchBar,
 } from "../../components/ui";
-import AiAssistSheet, { AiMode } from "../../components/chat/AiAssistSheet";
+import { AttachmentSheet } from "../../components/chat/AttachmentSheet";
+import { ChatConversationSkeleton } from "../../components/chat/ChatSkeleton";
+import { ChatHeader } from "../../components/chat/ChatHeader";
+import { Composer } from "../../components/chat/Composer";
+import { CreatePollSheet } from "../../components/chat/CreatePollSheet";
+import { DateSeparator } from "../../components/chat/DateSeparator";
 import EmojiPicker from "../../components/chat/EmojiPicker";
+import { MessageActionsSheet } from "../../components/chat/MessageActionsSheet";
+import { MessageBubble } from "../../components/chat/MessageBubble";
+import { PollVotersSheet } from "../../components/chat/PollVotersSheet";
+import { ReactionDetailsSheet } from "../../components/chat/ReactionDetailsSheet";
+import { SchedulePickerSheet } from "../../components/chat/SchedulePickerSheet";
+import { ViewOnceViewerModal } from "../../components/chat/ViewOnceViewerModal";
 import {
-  VoiceRecorderBar,
-  VoicePlayer,
-  fmtDur,
-} from "../../components/chat/VoiceMessage";
-import VideoRecorderModal from "../../components/chat/VideoRecorderModal";
+  dateDayKey,
+  formatDateLabel,
+  formatLastSeenLabel,
+  isSameGroupCluster,
+  useChatTokens,
+} from "../../components/chat/chatTokens";
+import { useContactsStore } from "../../hooks/useContacts";
+import {
+  useChatSearch,
+  useChatSidebar,
+  useConversation,
+  useScheduledMessages,
+} from "../../hooks/useMessages";
+import { useToast } from "../../hooks/useToast";
+import {
+  getAvatarTint,
+  getContactDisplayName,
+} from "../../lib/contacts/contactHelpers";
+import { chatLockManager } from "../../lib/messages/chatLockManager";
+import { messagesApi } from "../../lib/api/messages.api";
+import { messagesStore, type ChatMessage } from "../../lib/messages/messagesStore";
+import { alpha } from "../../theme/theme";
+import { fonts, secondaryFonts } from "../../theme/themes";
 
-type Contact = {
-  name: string;
-  type: "personal" | "group";
-  online?: boolean;
-  members?: number;
-  icon?: IconName;
-  tint: Tint;
-};
-
-const CONTACTS: Record<string, Contact> = {
-  "1": {
-    name: "Rohit Sharma",
-    type: "personal",
-    online: true,
-    tint: ["#FFE8D6", "#C2410C"],
-  },
-  "2": {
-    name: "Family Group",
-    type: "group",
-    members: 5,
-    icon: "home",
-    tint: ["#DBEAFE", "#1D4ED8"],
-  },
-  "3": {
-    name: "Work Team",
-    type: "group",
-    members: 8,
-    icon: "briefcase",
-    tint: ["#EDE9FE", "#6D28D9"],
-  },
-  "4": {
-    name: "Priya Singh",
-    type: "personal",
-    online: true,
-    tint: ["#FCE7F3", "#BE185D"],
-  },
-  "5": {
-    name: "Study Group",
-    type: "group",
-    members: 12,
-    icon: "book",
-    tint: ["#D1FAE5", "#047857"],
-  },
-  "6": { name: "Amit Kumar", type: "personal", tint: ["#FEF3C7", "#B45309"] },
-  "7": {
-    name: "Neha Verma",
-    type: "personal",
-    online: true,
-    tint: ["#CFFAFE", "#0E7490"],
-  },
-};
-
-const FALLBACK: Contact = {
-  name: "Chat",
-  type: "personal",
-  tint: ["#E0E7FF", "#4338CA"],
-};
-
-const SAMPLE_IMAGE =
-  "https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=600&q=70";
-
-const DANGER = "#DC2626";
-const EMOJIS = ["❤️", "👍", "😂", "😮", "😢", "🙏"];
-
-type Status = "sent" | "delivered" | "read";
-
-type Msg = {
-  kind: "msg";
-  id: string;
-  mine: boolean;
-  text?: string;
-  image?: string;
-  voice?: { duration: number; bars: number[] };
-  video?: { duration: number; thumb: string };
-  time: string;
-  status?: Status;
-  sender?: string;
-  reactions?: string[];
-  myReaction?: string;
-  edited?: boolean;
-  pinned?: boolean;
-  forwarded?: boolean;
-  deleted?: boolean;
-  replyTo?: { id: string; name: string; text: string };
-};
-
-type Item =
-  | { kind: "date"; id: string; label: string }
-  | { kind: "system"; id: string; text: string }
-  | Msg;
-
-type SheetType =
-  | "attach"
-  | "menu"
-  | "actions"
-  | "forward"
-  | "schedule"
-  | "scheduled"
-  | "disappearing"
-  | "report"
-  | "pinned"
-  | "ai"
-  | "emoji";
-
-type Scheduled = { id: string; text: string; when: string };
-type Disappearing = "off" | "24h" | "7d" | "90d";
-
-const DISAPPEARING: { key: Disappearing; label: string; sub: string }[] = [
-  { key: "off", label: "Off", sub: "Messages stay until deleted" },
-  { key: "24h", label: "24 hours", sub: "Messages vanish after a day" },
-  { key: "7d", label: "7 days", sub: "Messages vanish after a week" },
-  { key: "90d", label: "90 days", sub: "Messages vanish after 3 months" },
-];
-
-const REPORT_REASONS = [
-  "Spam",
-  "Harassment or bullying",
-  "Inappropriate content",
-  "Fake account",
-  "Other",
-];
-
-const nowTime = () =>
-  new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-
-const fmtWhen = (d: Date) =>
-  d.toLocaleString([], {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-
-const schedulePresets = () => {
-  const n = new Date();
-  const inHour = new Date(n.getTime() + 60 * 60 * 1000);
-  const tonight = new Date(n);
-  tonight.setHours(21, 0, 0, 0);
-  if (tonight <= n) tonight.setDate(tonight.getDate() + 1);
-  const tomorrow = new Date(n);
-  tomorrow.setDate(n.getDate() + 1);
-  tomorrow.setHours(9, 0, 0, 0);
-  const monday = new Date(n);
-  monday.setDate(n.getDate() + ((8 - n.getDay()) % 7 || 7));
-  monday.setHours(9, 0, 0, 0);
-  return [
-    { label: "In 1 hour", when: inHour },
-    { label: "Tonight", when: tonight },
-    { label: "Tomorrow morning", when: tomorrow },
-    { label: "Monday morning", when: monday },
-  ];
-};
-
-const preview = (m: Msg) =>
-  m.deleted
-    ? "Deleted message"
-    : m.text
-      ? m.text
-      : m.voice
-        ? `🎤 Voice message (${fmtDur(m.voice.duration)})`
-        : m.video
-          ? `🎥 Video (${fmtDur(m.video.duration)})`
-          : m.image
-            ? "📷 Photo"
-            : "";
-
-const seedFor = (c: Contact): Item[] =>
-  c.type === "group"
-    ? [
-        { kind: "date", id: "d1", label: "Today" },
-        {
-          kind: "msg",
-          id: "m0",
-          mine: false,
-          sender: "Ankit",
-          text: "Next class on Monday at 10 AM",
-          time: "9:10 AM",
-          pinned: true,
-        },
-        {
-          kind: "msg",
-          id: "m1",
-          mine: false,
-          sender: "Ankit",
-          text: "Important notes attached.",
-          time: "9:13 AM",
-        },
-        {
-          kind: "msg",
-          id: "m2",
-          mine: false,
-          sender: "Sneha",
-          text: "That's helpful! 👍",
-          time: "9:15 AM",
-        },
-        {
-          kind: "msg",
-          id: "m3",
-          mine: true,
-          text: "Thanks everyone! 🙌",
-          time: "9:16 AM",
-          status: "read",
-        },
-      ]
-    : [
-        { kind: "date", id: "d1", label: "Today" },
-        {
-          kind: "msg",
-          id: "m1",
-          mine: true,
-          text: "Hey! How are you? 😊",
-          time: "10:24 AM",
-          status: "read",
-          pinned: true,
-        },
-        {
-          kind: "msg",
-          id: "m2",
-          mine: false,
-          text: "I'm good! Just finished my work. Let's catch up later.",
-          time: "10:26 AM",
-        },
-        {
-          kind: "msg",
-          id: "m3",
-          mine: false,
-          image: SAMPLE_IMAGE,
-          text: "Check this out!",
-          time: "10:26 AM",
-          reactions: ["❤️", "😍"],
-        },
-        {
-          kind: "msg",
-          id: "m4",
-          mine: true,
-          text: "Wow! That's amazing 😍",
-          time: "10:28 AM",
-          status: "read",
-          edited: true,
-          replyTo: { id: "m3", name: "Rohit Sharma", text: "Check this out!" },
-        },
-        {
-          kind: "msg",
-          id: "m5",
-          mine: false,
-          text: "Meeting moved to 4 PM, please confirm.",
-          time: "10:30 AM",
-          forwarded: true,
-        },
-        {
-          kind: "msg",
-          id: "m6",
-          mine: false,
-          voice: {
-            duration: 14,
-            bars: [
-              0.3, 0.5, 0.8, 0.4, 0.6, 0.9, 0.5, 0.3, 0.7, 0.6, 0.4, 0.8, 0.5,
-              0.3, 0.6, 0.9, 0.7, 0.4, 0.5, 0.8, 0.6, 0.3, 0.5, 0.7, 0.4, 0.3,
-              0.5, 0.2,
-            ],
-          },
-          time: "10:31 AM",
-        },
-      ];
-
-const REPLIES = [
-  "Haha, sahi hai 😄",
-  "Okay, done!",
-  "Let me check and tell you.",
-  "Sounds good 👍",
-  "Call you in 5 minutes.",
-];
-
-function DateChip({ label }: { label: string }) {
-  return (
-    <View style={st.dateWrap}>
-      <Text style={st.dateText}>{label}</Text>
-    </View>
-  );
-}
-
-function SystemChip({ text }: { text: string }) {
-  return (
-    <View style={st.sysWrap}>
-      <Ionicons name="timer-outline" size={13} color={colors.primary} />
-      <Text style={st.sysText}>{text}</Text>
-    </View>
-  );
-}
-
-function Highlight({
-  text,
-  q,
-  style,
-}: {
-  text: string;
-  q: string;
-  style: any;
-}) {
-  if (!q) return <Text style={style}>{text}</Text>;
-  const esc = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const parts = text.split(new RegExp(`(${esc})`, "gi"));
-  return (
-    <Text style={style}>
-      {parts.map((p, i) =>
-        p.toLowerCase() === q.toLowerCase() ? (
-          <Text key={i} style={st.hl}>
-            {p}
-          </Text>
-        ) : (
-          p
-        ),
-      )}
-    </Text>
-  );
-}
-
-function Ticks({ status }: { status?: Status }) {
-  if (!status) return null;
-  return (
-    <Ionicons
-      name={status === "sent" ? "checkmark" : "checkmark-done"}
-      size={14}
-      color={status === "read" ? "#7DD3FC" : "rgba(255,255,255,0.65)"}
-    />
-  );
-}
-
-function Bubble({
-  item,
-  showSender,
-  query,
-  isCurrentMatch,
-  onLongPress,
-  onQuotePress,
-  onVideoPress,
-}: {
-  item: Msg;
-  showSender: boolean;
-  query: string;
-  isCurrentMatch: boolean;
-  onLongPress: () => void;
-  onQuotePress: (id: string) => void;
-  onVideoPress: (m: Msg) => void;
-}) {
-  const { mine } = item;
-  const hasMedia = !!item.image || !!item.video;
-
-  const reactionList = useMemo(
-    () => [
-      ...(item.reactions ?? []),
-      ...(item.myReaction ? [item.myReaction] : []),
-    ],
-    [item.reactions, item.myReaction],
-  );
-  const grouped = useMemo(() => {
-    const map: Record<string, number> = {};
-    reactionList.forEach((r) => (map[r] = (map[r] ?? 0) + 1));
-    return Object.entries(map);
-  }, [reactionList]);
-  const hasReactions = !item.deleted && grouped.length > 0;
-
-  if (item.deleted) {
-    return (
-      <View style={[st.msgRow, mine ? st.msgRowMine : st.msgRowTheirs]}>
-        <View style={st.deletedBubble}>
-          <Ionicons name="ban-outline" size={14} color={MUTED} />
-          <Text style={st.deletedText}>
-            {mine ? "You deleted this message" : "This message was deleted"}
-          </Text>
-        </View>
-      </View>
-    );
-  }
-
-  return (
-    <View style={[st.msgRow, mine ? st.msgRowMine : st.msgRowTheirs]}>
-      <Pressable
-        onLongPress={onLongPress}
-        delayLongPress={250}
-        accessibilityHint="Long press for message options"
-        style={[
-          st.bubble,
-          mine ? st.bubbleMine : st.bubbleTheirs,
-          hasMedia && st.bubbleMedia,
-          isCurrentMatch && st.bubbleMatch,
-          hasReactions && { marginBottom: 12 },
-        ]}
-      >
-        {item.forwarded && (
-          <View style={st.fwdRow}>
-            <Ionicons
-              name="arrow-redo"
-              size={11}
-              color={mine ? "rgba(255,255,255,0.75)" : MUTED}
-            />
-            <Text
-              style={[st.fwdText, mine && { color: "rgba(255,255,255,0.75)" }]}
-            >
-              Forwarded
-            </Text>
-          </View>
-        )}
-
-        {showSender && !!item.sender && !mine && (
-          <Text style={st.sender}>{item.sender}</Text>
-        )}
-
-        {!!item.replyTo && (
-          <Pressable
-            onPress={() => onQuotePress(item.replyTo!.id)}
-            style={[st.quote, mine ? st.quoteMine : st.quoteTheirs]}
-          >
-            <Text
-              style={[st.quoteName, mine && { color: "#fff" }]}
-              numberOfLines={1}
-            >
-              {item.replyTo.name}
-            </Text>
-            <Text
-              style={[
-                st.quoteText,
-                mine && { color: "rgba(255,255,255,0.85)" },
-              ]}
-              numberOfLines={2}
-            >
-              {item.replyTo.text}
-            </Text>
-          </Pressable>
-        )}
-
-        {!!item.image && (
-          <Image source={{ uri: item.image }} style={st.image} />
-        )}
-
-        {!!item.video && (
-          <Pressable
-            onPress={() => onVideoPress(item)}
-            onLongPress={onLongPress}
-            delayLongPress={250}
-            accessibilityRole="button"
-            accessibilityLabel={`Play video, ${fmtDur(item.video.duration)}`}
-          >
-            <Image source={{ uri: item.video.thumb }} style={st.image} />
-            <View style={st.videoOverlay}>
-              <View style={st.playCircle}>
-                <Ionicons
-                  name="play"
-                  size={22}
-                  color="#fff"
-                  style={{ marginLeft: 2 }}
-                />
-              </View>
-            </View>
-            <View style={st.durChip}>
-              <Ionicons name="videocam" size={11} color="#fff" />
-              <Text style={st.durChipText}>{fmtDur(item.video.duration)}</Text>
-            </View>
-          </Pressable>
-        )}
-
-        {!!item.voice && (
-          <VoicePlayer
-            duration={item.voice.duration}
-            bars={item.voice.bars}
-            mine={mine}
-          />
-        )}
-
-        {!!item.text && (
-          <Highlight
-            text={item.text}
-            q={query}
-            style={[
-              st.msgText,
-              mine && st.msgTextMine,
-              hasMedia && { paddingHorizontal: 6, paddingTop: 6 },
-            ]}
-          />
-        )}
-
-        <View
-          style={[
-            st.metaRow,
-            hasMedia && { paddingHorizontal: 6, paddingBottom: 2 },
-          ]}
-        >
-          {item.pinned && (
-            <Ionicons
-              name="pin"
-              size={11}
-              color={mine ? "rgba(255,255,255,0.75)" : MUTED}
-            />
-          )}
-          {item.edited && (
-            <Text style={[st.time, mine && st.timeMine]}>edited</Text>
-          )}
-          <Text style={[st.time, mine && st.timeMine]}>{item.time}</Text>
-          {mine && <Ticks status={item.status} />}
-        </View>
-
-        {hasReactions && (
-          <View style={[st.reactions, mine ? { right: 10 } : { left: 10 }]}>
-            {grouped.map(([emoji, n]) => (
-              <Text key={emoji} style={st.reaction}>
-                {emoji}
-                {n > 1 ? ` ${n}` : ""}
-              </Text>
-            ))}
-          </View>
-        )}
-      </Pressable>
-    </View>
-  );
-}
-
-function TypingBubble() {
-  const dots = useRef([0, 1, 2].map(() => new Animated.Value(0))).current;
-
-  useEffect(() => {
-    const loops = dots.map((d, i) =>
-      Animated.loop(
-        Animated.sequence([
-          Animated.delay(i * 140),
-          Animated.timing(d, {
-            toValue: 1,
-            duration: 300,
-            easing: Easing.out(Easing.quad),
-            useNativeDriver: true,
-          }),
-          Animated.timing(d, {
-            toValue: 0,
-            duration: 300,
-            easing: Easing.in(Easing.quad),
-            useNativeDriver: true,
-          }),
-          Animated.delay(300 - i * 140 > 0 ? 300 - i * 140 : 0),
-        ]),
-      ),
-    );
-    loops.forEach((l) => l.start());
-    return () => loops.forEach((l) => l.stop());
-  }, [dots]);
-
-  return (
-    <View style={[st.msgRow, st.msgRowTheirs]}>
-      <View style={[st.bubble, st.bubbleTheirs, st.typing]}>
-        {dots.map((d, i) => (
-          <Animated.View
-            key={i}
-            style={[
-              st.dot,
-              {
-                opacity: d.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0.35, 1],
-                }),
-                transform: [
-                  {
-                    translateY: d.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [0, -3],
-                    }),
-                  },
-                ],
-              },
-            ]}
-          />
-        ))}
-      </View>
-    </View>
-  );
-}
-
-function SheetRow({
-  icon,
-  label,
-  sub,
-  danger,
-  right,
-  onPress,
-}: {
-  icon: IconName;
-  label: string;
-  sub?: string;
-  danger?: boolean;
-  right?: React.ReactNode;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => [st.row, pressed && { backgroundColor: SURFACE }]}
-    >
-      <View style={[st.rowIcon, danger && { backgroundColor: "#FEE2E2" }]}>
-        <Ionicons
-          name={icon}
-          size={19}
-          color={danger ? DANGER : colors.primary}
-        />
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={[st.rowLabel, danger && { color: DANGER }]}>{label}</Text>
-        {!!sub && <Text style={st.rowSub}>{sub}</Text>}
-      </View>
-      {right}
-    </Pressable>
-  );
-}
-
-function Radio({ on }: { on: boolean }) {
-  return (
-    <View style={[st.radio, on && { borderColor: colors.primary }]}>
-      {on && <View style={st.radioDot} />}
-    </View>
-  );
-}
-
-function Toast({
-  msg,
-  actionLabel,
-  onAction,
-  bottom,
-}: {
-  msg: string;
-  actionLabel?: string;
-  onAction?: () => void;
-  bottom: number;
-}) {
-  const a = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.timing(a, {
-      toValue: 1,
-      duration: 180,
-      useNativeDriver: true,
-    }).start();
-  }, [a]);
-  return (
-    <Animated.View
-      pointerEvents="box-none"
-      style={[
-        st.toastWrap,
-        {
-          bottom,
-          opacity: a,
-          transform: [
-            {
-              translateY: a.interpolate({
-                inputRange: [0, 1],
-                outputRange: [10, 0],
-              }),
-            },
-          ],
-        },
-      ]}
-    >
-      <View style={st.toast}>
-        <Text style={st.toastText}>{msg}</Text>
-        {!!actionLabel && (
-          <Pressable onPress={onAction} hitSlop={8}>
-            <Text style={st.toastAction}>{actionLabel}</Text>
-          </Pressable>
-        )}
-      </View>
-    </Animated.View>
-  );
-}
-
-const ATTACH: { icon: IconName; label: string; tint: Tint }[] = [
-  { icon: "image", label: "Photos", tint: ["#FFE8D6", "#C2410C"] },
-  { icon: "camera", label: "Camera", tint: ["#DBEAFE", "#1D4ED8"] },
-  { icon: "videocam", label: "Video", tint: ["#FEE2E2", "#B91C1C"] },
-  { icon: "document-text", label: "Document", tint: ["#EDE9FE", "#6D28D9"] },
-  { icon: "location", label: "Location", tint: ["#D1FAE5", "#047857"] },
-  { icon: "time", label: "Schedule", tint: ["#FCE7F3", "#BE185D"] },
-];
-
-export default function ChatScreen() {
+export default function ConversationScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const userId = decodeURIComponent(String(id || ""));
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const chatId = Array.isArray(id) ? id[0] : (id ?? "");
-  const contact = CONTACTS[chatId] ?? FALLBACK;
-  const isGroup = contact.type === "group";
+  const tokens = useChatTokens();
+  const toast = useToast();
 
-  const goBack = () => {
-    if (router.canGoBack()) router.back();
-    else router.replace("/" as never);
-  };
+  const {
+    currentUserId,
+    messages,
+    invertedMessages,
+    pinnedMessages,
+    disappearAfter,
+    isPeerTyping,
+    loading,
+    loadingMore,
+    hasMore,
+    locked,
+    offline,
+    error,
+    refresh,
+    loadMore,
+    setScreenFocused,
+    sendMessage,
+    retryMessage,
+    editMessage,
+    deleteForMe,
+    deleteForEveryone,
+    toggleReaction,
+    togglePin,
+    createPoll,
+    votePoll,
+    closePoll,
+    openViewOnce,
+    emitTyping,
+  } = useConversation(userId);
 
-  const [items, setItems] = useState<Item[]>(() => seedFor(contact));
-  const [text, setText] = useState("");
-  const [typing, setTyping] = useState(false);
-  const [kbOpen, setKbOpen] = useState(false);
+  const { chats: sidebarChats } = useChatSidebar({ autoFetch: true });
+  const contactsStoreState = useContactsStore();
+  const { scheduled, schedule } = useScheduledMessages(userId);
+  const {
+    query: searchQuery,
+    setQuery: setSearchQuery,
+    results: searchResults,
+    loading: searchLoading,
+    isSearchActive,
+  } = useChatSearch(userId);
 
-  const [sheet, setSheet] = useState<SheetType>("attach");
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [actionMsg, setActionMsg] = useState<Msg | null>(null);
+  const listRef = useRef<FlatList<ChatMessage>>(null);
+  const scrollOffsetRef = useRef(0);
+  const prevTotalRef = useRef(messages.length);
 
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [replyTo, setReplyTo] = useState<Msg | null>(null);
-
-  const [recording, setRecording] = useState(false);
-  const [videoOpen, setVideoOpen] = useState(false);
-  const [recentEmojis, setRecentEmojis] = useState<string[]>([]);
-
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [matchPos, setMatchPos] = useState(0);
-
-  const [disappearing, setDisappearing] = useState<Disappearing>("off");
-  const [archived, setArchived] = useState(false);
-  const [scheduled, setScheduled] = useState<Scheduled[]>([
-    { id: "s1", text: "Happy birthday! 🎂", when: "Tomorrow, 9:00 AM" },
+  const [showScrollFab, setShowScrollFab] = useState(false);
+  const [newWhileScrolled, setNewWhileScrolled] = useState(0);
+  const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
+  const [editingMessage, setEditingMessage] = useState<ChatMessage | null>(
+    null,
+  );
+  const [actionTarget, setActionTarget] = useState<ChatMessage | null>(null);
+  const [emojiTarget, setEmojiTarget] = useState<ChatMessage | null>(null);
+  const [recentEmojis, setRecentEmojis] = useState<string[]>([
+    "👍",
+    "❤️",
+    "😂",
+    "🔥",
+    "👏",
   ]);
-  const [fwdSel, setFwdSel] = useState<string[]>([]);
-  const [reportReason, setReportReason] = useState<string | null>(null);
-  const [reportDetails, setReportDetails] = useState("");
-  const [pinnedCursor, setPinnedCursor] = useState(0);
+  const [reactionDetailsId, setReactionDetailsId] = useState<string | null>(
+    null,
+  );
+  const [pollVotersId, setPollVotersId] = useState<string | null>(null);
+  const [viewOnceMsg, setViewOnceMsg] = useState<ChatMessage | null>(null);
+  const [previewImageUri, setPreviewImageUri] = useState<string | null>(null);
+  const [attachmentSheetOpen, setAttachmentSheetOpen] = useState(false);
+  const [pollSheetOpen, setPollSheetOpen] = useState(false);
+  const [scheduleSheetOpen, setScheduleSheetOpen] = useState(false);
+  const [scheduleInitialText, setScheduleInitialText] = useState("");
+  const [pinnedSheetOpen, setPinnedSheetOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const [translateTarget, setTranslateTarget] = useState<ChatMessage | null>(
+    null,
+  );
+  const [translateLang, setTranslateLang] = useState("en");
+  const [translating, setTranslating] = useState(false);
+  const [translatedText, setTranslatedText] = useState<string | null>(null);
+  const [translateError, setTranslateError] = useState<string | null>(null);
 
-  const [aiSeed, setAiSeed] = useState<{
-    text: string;
-    mode: AiMode;
-    key: number;
-  }>({ text: "", mode: "correct", key: 0 });
+  const runTranslate = useCallback(async (msg: ChatMessage, lang: string) => {
+    const text = String(msg?.text ?? "").trim();
+    if (!text) return;
+    setTranslateTarget(msg);
+    setTranslateLang(lang);
+    setTranslating(true);
+    setTranslateError(null);
+    setTranslatedText(null);
+    try {
+      const res = await messagesApi.translateMessage({
+        text,
+        targetLanguage: lang,
+      });
+      setTranslatedText(res.translated || res.original || text);
+    } catch (err: any) {
+      setTranslateError(err?.message || "Could not translate message");
+    } finally {
+      setTranslating(false);
+    }
+  }, []);
 
-  const [toast, setToast] = useState<{
-    msg: string;
-    actionLabel?: string;
-    onAction?: () => void;
-  } | null>(null);
-  const [showDown, setShowDown] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      setScreenFocused(true);
+      return () => {
+        setScreenFocused(false);
+      };
+    }, [setScreenFocused]),
+  );
 
-  const listRef = useRef<FlatList<Item>>(null);
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (
+      messages.length > prevTotalRef.current &&
+      scrollOffsetRef.current > 240
+    ) {
+      setNewWhileScrolled((c) => c + (messages.length - prevTotalRef.current));
+    }
+    prevTotalRef.current = messages.length;
+  }, [messages.length]);
 
-  const later = (fn: () => void, ms: number) => {
-    timers.current.push(setTimeout(fn, ms));
-  };
+  const peerSummary = useMemo(() => {
+    const sb = sidebarChats.find((u) => String(u.id) === userId);
+    const contact = contactsStoreState.contacts.find((c) => c.id === userId);
+    const name = contact
+      ? getContactDisplayName(contact, contact.nickname)
+      : sb?.fullName || "Chat";
+    const avatar =
+      (!contact?.isPhotoRestricted && contact?.avatar?.url) ||
+      (!sb?.isPhotoRestricted && sb?.avatar) ||
+      null;
+    const isOnline =
+      Boolean(contactsStoreState.onlineUserIds[userId]) ||
+      Boolean(contact?.isOnline);
+    const lastSeen = contact?.lastSeen ?? sb?.lastSeen ?? null;
+    const isLastSeenRestricted = Boolean(
+      contact?.isLastSeenRestricted || sb?.isLastSeenRestricted,
+    );
+    return {
+      name,
+      avatar,
+      isOnline,
+      lastSeen,
+      isLastSeenRestricted,
+      isBlocked: Boolean(sb?.isBlocked),
+    };
+  }, [
+    sidebarChats,
+    contactsStoreState.contacts,
+    contactsStoreState.onlineUserIds,
+    userId,
+  ]);
 
-  const showToast = useCallback(
-    (msg: string, actionLabel?: string, onAction?: () => void) => {
-      if (toastTimer.current) clearTimeout(toastTimer.current);
-      setToast({ msg, actionLabel, onAction });
-      toastTimer.current = setTimeout(() => setToast(null), 3000);
+  const handleScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const y = e.nativeEvent.contentOffset.y;
+      scrollOffsetRef.current = y;
+      const far = y > 280;
+      setShowScrollFab(far);
+      if (!far) setNewWhileScrolled(0);
     },
     [],
   );
 
-  useEffect(() => {
-    const show = Keyboard.addListener(
-      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
-      () => setKbOpen(true),
-    );
-    const hide = Keyboard.addListener(
-      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
-      () => setKbOpen(false),
-    );
-    return () => {
-      show.remove();
-      hide.remove();
-      timers.current.forEach(clearTimeout);
-      if (toastTimer.current) clearTimeout(toastTimer.current);
-    };
+  const scrollToBottom = useCallback(() => {
+    setNewWhileScrolled(0);
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
   }, []);
 
-  const data = useMemo(() => [...items].reverse(), [items]);
-
-  const openSheet = (s: SheetType) => {
-    Keyboard.dismiss();
-    setSheet(s);
-    setSheetOpen(true);
-  };
-  const closeSheet = () => setSheetOpen(false);
-
-  const openAi = (seedText: string, mode: AiMode = "correct") => {
-    setAiSeed({ text: seedText, mode, key: Date.now() });
-    openSheet("ai");
-  };
-
-  const push = useCallback((m: Omit<Msg, "kind" | "id">) => {
-    const mid = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setItems((prev) => [...prev, { kind: "msg", id: mid, ...m }]);
-    return mid;
-  }, []);
-
-  const patch = useCallback(
-    (msgId: string, fn: (m: Msg) => Msg) =>
-      setItems((prev) =>
-        prev.map((m) => (m.kind === "msg" && m.id === msgId ? fn(m) : m)),
-      ),
-    [],
-  );
-
-  const q = searchOpen ? query.trim() : "";
-  const matches = useMemo(() => {
-    if (!q) return [] as number[];
-    const lower = q.toLowerCase();
-    const out: number[] = [];
-    data.forEach((it, i) => {
-      if (
-        it.kind === "msg" &&
-        !it.deleted &&
-        it.text?.toLowerCase().includes(lower)
-      )
-        out.push(i);
-    });
-    return out;
-  }, [data, q]);
-  const safePos = matches.length ? Math.min(matchPos, matches.length - 1) : 0;
-  const currentMatchId = matches.length
-    ? data[matches[safePos]]?.id
-    : undefined;
-
-  const scrollToIndex = (index: number) =>
-    listRef.current?.scrollToIndex({
-      index,
-      viewPosition: 0.5,
-      animated: true,
-    });
-
-  useEffect(() => {
-    setMatchPos(0);
-  }, [q]);
-
-  useEffect(() => {
-    if (matches.length) scrollToIndex(matches[safePos]);
-  }, [safePos, matches.length, q]);
-
-  const scrollToMessage = (msgId: string) => {
-    const idx = data.findIndex((d) => d.id === msgId);
-    if (idx >= 0) scrollToIndex(idx);
-  };
-
-  const closeSearch = () => {
-    setSearchOpen(false);
-    setQuery("");
-  };
-
-  const pinnedMsgs = useMemo(
-    () =>
-      items.filter(
-        (m): m is Msg => m.kind === "msg" && !!m.pinned && !m.deleted,
-      ),
-    [items],
-  );
-  const pinnedShown = pinnedMsgs.length
-    ? pinnedMsgs[pinnedMsgs.length - 1 - (pinnedCursor % pinnedMsgs.length)]
-    : null;
-
-  const buildReply = () =>
-    replyTo
-      ? {
-          id: replyTo.id,
-          name: replyTo.mine ? "You" : (replyTo.sender ?? contact.name),
-          text: preview(replyTo),
-        }
-      : undefined;
-
-  const afterSend = (mid: string) => {
-    later(() => patch(mid, (m) => ({ ...m, status: "delivered" })), 700);
-
-    if (!isGroup) {
-      later(() => setTyping(true), 900);
-      later(() => {
-        setTyping(false);
-        setItems((prev) =>
-          prev.map((m) =>
-            m.kind === "msg" && m.mine ? { ...m, status: "read" } : m,
-          ),
-        );
-        push({
-          mine: false,
-          text: REPLIES[Math.floor(Math.random() * REPLIES.length)],
-          time: nowTime(),
-        });
-      }, 2500);
-    }
-  };
-
-  const send = () => {
-    const t = text.trim();
-    if (!t) return;
-
-    if (editingId) {
-      patch(editingId, (m) => ({ ...m, text: t, edited: true }));
-      setEditingId(null);
-      setText("");
-      showToast("Message edited");
-      return;
-    }
-
-    const mid = push({
-      mine: true,
-      text: t,
-      time: nowTime(),
-      status: "sent",
-      replyTo: buildReply(),
-    });
-    setText("");
-    setReplyTo(null);
-    afterSend(mid);
-  };
-
-  const startRecording = () => {
-    Keyboard.dismiss();
-    if (editingId) {
-      setEditingId(null);
-      setText("");
-    }
-    setRecording(true);
-  };
-
-  const sendVoice = (seconds: number, bars: number[]) => {
-    setRecording(false);
-    if (seconds < 1) {
-      showToast("Recording bahut chhoti thi");
-      return;
-    }
-    const mid = push({
-      mine: true,
-      voice: { duration: seconds, bars },
-      time: nowTime(),
-      status: "sent",
-      replyTo: buildReply(),
-    });
-    setReplyTo(null);
-    afterSend(mid);
-  };
-
-  const openVideoRecorder = () => {
-    closeSheet();
-    later(() => setVideoOpen(true), 350);
-  };
-
-  const sendVideo = (seconds: number) => {
-    setVideoOpen(false);
-    const mid = push({
-      mine: true,
-      video: { duration: seconds, thumb: SAMPLE_IMAGE },
-      time: nowTime(),
-      status: "sent",
-      replyTo: buildReply(),
-    });
-    setReplyTo(null);
-    afterSend(mid);
-  };
-
-  const pickEmoji = (e: string) => {
-    setText((t) => t + e);
-    setRecentEmojis((prev) => [e, ...prev.filter((x) => x !== e)].slice(0, 16));
-  };
-
-  const emojiBackspace = () =>
-    setText((t) => Array.from(t).slice(0, -1).join(""));
-
-  const scheduleSend = (label: string, when: Date) => {
-    const t = text.trim();
-    if (!t) {
-      closeSheet();
-      showToast("Type a message first, then schedule it");
-      return;
-    }
-    setScheduled((prev) => [
-      ...prev,
-      { id: `s-${Date.now()}`, text: t, when: `${label}, ${fmtWhen(when)}` },
-    ]);
-    setText("");
-    closeSheet();
-    showToast(`Scheduled for ${fmtWhen(when)}`);
-  };
-
-  const cancelScheduled = (sid: string) => {
-    setScheduled((prev) => prev.filter((s) => s.id !== sid));
-    showToast("Scheduled message cancelled");
-  };
-
-  const openActions = (m: Msg) => {
-    if (m.deleted) return;
-    setActionMsg(m);
-    openSheet("actions");
-  };
-
-  const react = (emoji: string) => {
-    if (!actionMsg) return;
-    patch(actionMsg.id, (m) => ({
-      ...m,
-      myReaction: m.myReaction === emoji ? undefined : emoji,
-    }));
-    closeSheet();
-  };
-
-  const startReply = () => {
-    if (!actionMsg) return;
-    setReplyTo(actionMsg);
-    setEditingId(null);
-    closeSheet();
-  };
-
-  const startEdit = () => {
-    if (!actionMsg) return;
-    setEditingId(actionMsg.id);
-    setReplyTo(null);
-    setText(actionMsg.text ?? "");
-    closeSheet();
-  };
-
-  const copyMsg = () => {
-    closeSheet();
-    showToast("Copied to clipboard");
-  };
-
-  const togglePin = (m: Msg) => {
-    patch(m.id, (x) => ({ ...x, pinned: !x.pinned }));
-    closeSheet();
-    showToast(m.pinned ? "Message unpinned" : "Message pinned");
-  };
-
-  const deleteForMe = (m: Msg) => {
-    setItems((prev) => prev.filter((x) => x.id !== m.id));
-    closeSheet();
-    showToast("Deleted for you");
-  };
-
-  const deleteForEveryone = (m: Msg) => {
-    closeSheet();
-    Alert.alert(
-      "Delete for everyone?",
-      "This message will be removed for everyone in this chat.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: () => {
-            patch(m.id, (x) => ({
-              ...x,
-              deleted: true,
-              text: undefined,
-              image: undefined,
-              voice: undefined,
-              video: undefined,
-              reactions: [],
-              myReaction: undefined,
-              pinned: false,
-              replyTo: undefined,
-            }));
-            showToast("Message deleted");
-          },
-        },
-      ],
-    );
-  };
-
-  const startForward = () => {
-    setFwdSel([]);
-    setSheet("forward");
-  };
-
-  const doForward = () => {
-    const n = fwdSel.length;
-    closeSheet();
-    showToast(`Forwarded to ${n} ${n === 1 ? "chat" : "chats"}`);
-  };
-
-  const applyDisappearing = (v: Disappearing) => {
-    setDisappearing(v);
-    const label = DISAPPEARING.find((d) => d.key === v)?.label ?? "";
-    setItems((prev) => [
-      ...prev,
-      {
-        kind: "system",
-        id: `sys-${Date.now()}`,
-        text:
-          v === "off"
-            ? "You turned off disappearing messages."
-            : `You turned on disappearing messages. New messages will disappear after ${label}.`,
-      },
-    ]);
-    closeSheet();
-  };
-
-  const toggleArchive = () => {
-    const next = !archived;
-    setArchived(next);
-    closeSheet();
-    showToast(next ? "Chat archived" : "Chat unarchived", "Undo", () =>
-      setArchived(!next),
-    );
-  };
-
-  const submitReport = () => {
-    if (!reportReason) return;
-    closeSheet();
-    setReportReason(null);
-    setReportDetails("");
-    showToast("Thanks, we'll review your report");
-  };
-
-  const subtitle = typing
-    ? "typing…"
-    : isGroup
-      ? `${contact.members} members`
-      : contact.online
-        ? "Online"
-        : "Offline";
-
-  const composerBottom = kbOpen ? 8 : Math.max(insets.bottom, 10);
-  const canSchedule = !!text.trim() && !editingId;
-
-  const renderSheet = () => {
-    switch (sheet) {
-      case "attach":
-        return (
-          <>
-            <Text style={st.sheetTitle}>Share</Text>
-            <View style={st.attachRow}>
-              {ATTACH.map((a) => (
-                <Pressable
-                  key={a.label}
-                  accessibilityRole="button"
-                  accessibilityLabel={a.label}
-                  style={st.attachItem}
-                  onPress={() => {
-                    if (a.label === "Schedule") {
-                      setSheet("schedule");
-                      return;
-                    }
-                    if (a.label === "Video") {
-                      openVideoRecorder();
-                      return;
-                    }
-                    closeSheet();
-                    if (a.label === "Photos") {
-                      push({
-                        mine: true,
-                        image: SAMPLE_IMAGE,
-                        time: nowTime(),
-                        status: "sent",
-                      });
-                    }
-                  }}
-                >
-                  <View style={[st.attachIcon, { backgroundColor: a.tint[0] }]}>
-                    <Ionicons name={a.icon} size={24} color={a.tint[1]} />
-                  </View>
-                  <Text style={st.attachLabel}>{a.label}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </>
-        );
-
-      case "menu":
-        return (
-          <>
-            <Text style={st.sheetTitle}>{contact.name}</Text>
-            <SheetRow
-              icon="search"
-              label="Search in chat"
-              onPress={() => {
-                closeSheet();
-                setSearchOpen(true);
-              }}
-            />
-            <SheetRow
-              icon="sparkles"
-              label="AI Assist"
-              sub="Fix grammar, rewrite, Hinglish → English"
-              onPress={() => openAi(text, "correct")}
-            />
-            <SheetRow
-              icon="pin"
-              label="Pinned messages"
-              sub={
-                pinnedMsgs.length
-                  ? `${pinnedMsgs.length} pinned`
-                  : "Nothing pinned yet"
-              }
-              onPress={() => setSheet("pinned")}
-            />
-            <SheetRow
-              icon="timer-outline"
-              label="Disappearing messages"
-              sub={
-                DISAPPEARING.find((d) => d.key === disappearing)?.label ?? "Off"
-              }
-              onPress={() => setSheet("disappearing")}
-            />
-            <SheetRow
-              icon="time-outline"
-              label="Scheduled messages"
-              sub={
-                scheduled.length
-                  ? `${scheduled.length} waiting to send`
-                  : "None scheduled"
-              }
-              onPress={() => setSheet("scheduled")}
-            />
-            <SheetRow
-              icon={archived ? "arrow-undo-outline" : "archive-outline"}
-              label={archived ? "Unarchive chat" : "Archive chat"}
-              onPress={toggleArchive}
-            />
-            {!isGroup && (
-              <SheetRow
-                icon="flag-outline"
-                label={`Report ${contact.name.split(" ")[0]}`}
-                danger
-                onPress={() => setSheet("report")}
-              />
-            )}
-          </>
-        );
-
-      case "actions": {
-        const m = actionMsg;
-        if (!m) return null;
-        const canEdit = m.mine && !!m.text && !m.deleted;
-        return (
-          <>
-            <View style={st.emojiRow}>
-              {EMOJIS.map((e) => (
-                <Pressable
-                  key={e}
-                  onPress={() => react(e)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`React ${e}`}
-                  style={[st.emojiBtn, m.myReaction === e && st.emojiBtnOn]}
-                >
-                  <Text style={st.emoji}>{e}</Text>
-                </Pressable>
-              ))}
-            </View>
-            <SheetRow icon="arrow-undo" label="Reply" onPress={startReply} />
-            {!m.mine && !!m.text && (
-              <SheetRow
-                icon="language"
-                label="Translate to English"
-                sub="Hinglish → English"
-                onPress={() => openAi(m.text ?? "", "hinglish")}
-              />
-            )}
-            {!!m.text && (
-              <SheetRow icon="copy-outline" label="Copy" onPress={copyMsg} />
-            )}
-            <SheetRow
-              icon="arrow-redo"
-              label="Forward"
-              onPress={startForward}
-            />
-            <SheetRow
-              icon={m.pinned ? "pin-outline" : "pin"}
-              label={m.pinned ? "Unpin" : "Pin"}
-              onPress={() => togglePin(m)}
-            />
-            {canEdit && (
-              <SheetRow
-                icon="create-outline"
-                label="Edit"
-                onPress={startEdit}
-              />
-            )}
-            <SheetRow
-              icon="trash-outline"
-              label="Delete for me"
-              danger
-              onPress={() => deleteForMe(m)}
-            />
-            {m.mine && (
-              <SheetRow
-                icon="trash"
-                label="Delete for everyone"
-                danger
-                onPress={() => deleteForEveryone(m)}
-              />
-            )}
-          </>
-        );
+  const jumpToMessageId = useCallback(
+    (targetId: string) => {
+      const idx = invertedMessages.findIndex(
+        (m) => String(m.id) === String(targetId),
+      );
+      if (idx === -1) {
+        toast.info("Message is in an older page or not loaded yet.");
+        return;
       }
+      setHighlightedId(String(targetId));
+      listRef.current?.scrollToIndex({
+        index: idx,
+        animated: true,
+        viewPosition: 0.5,
+      });
+      setTimeout(() => setHighlightedId(null), 1800);
+    },
+    [invertedMessages, toast],
+  );
 
-      case "forward":
-        return (
-          <>
-            <Text style={st.sheetTitle}>Forward to…</Text>
-            <ScrollView style={{ maxHeight: 280 }}>
-              {Object.entries(CONTACTS)
-                .filter(([k]) => k !== chatId)
-                .map(([k, c]) => {
-                  const on = fwdSel.includes(k);
-                  return (
-                    <Pressable
-                      key={k}
-                      onPress={() =>
-                        setFwdSel((prev) =>
-                          on ? prev.filter((x) => x !== k) : [...prev, k],
-                        )
-                      }
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: on }}
-                      style={st.row}
-                    >
-                      <Avatar
-                        name={c.name}
-                        icon={c.icon}
-                        tint={c.tint}
-                        size={38}
-                      />
-                      <View style={{ flex: 1 }}>
-                        <Text style={st.rowLabel}>{c.name}</Text>
-                        <Text style={st.rowSub}>
-                          {c.type === "group"
-                            ? `${c.members} members`
-                            : "Direct message"}
-                        </Text>
-                      </View>
-                      <View style={[st.check, on && st.checkOn]}>
-                        {on && (
-                          <Ionicons name="checkmark" size={14} color="#fff" />
-                        )}
-                      </View>
-                    </Pressable>
-                  );
-                })}
-            </ScrollView>
-            <Pressable
-              onPress={fwdSel.length ? doForward : undefined}
-              accessibilityRole="button"
-              style={[st.primaryBtn, !fwdSel.length && { opacity: 0.4 }]}
-            >
-              <Ionicons name="send" size={16} color="#fff" />
-              <Text style={st.primaryBtnText}>
-                {fwdSel.length ? `Send to ${fwdSel.length}` : "Select chats"}
-              </Text>
-            </Pressable>
-          </>
-        );
+  const handleSendText = useCallback(
+    async (text: string) => {
+      const replyId = replyingTo?.id;
+      setReplyingTo(null);
+      try {
+        await sendMessage({
+          text,
+          replyTo:
+            replyId && !String(replyId).startsWith("temp-") ? replyId : null,
+        });
+        scrollToBottom();
+      } catch (err: any) {
+        toast.error(err?.message || "Failed to send message");
+      }
+    },
+    [replyingTo, sendMessage, scrollToBottom, toast],
+  );
 
-      case "schedule":
-        return (
-          <>
-            <Text style={st.sheetTitle}>Schedule message</Text>
-            <View style={st.schedPreview}>
-              <Ionicons name="chatbubble-outline" size={15} color={MUTED} />
-              <Text
-                style={[st.schedPreviewText, !text.trim() && { color: MUTED }]}
-                numberOfLines={2}
-              >
-                {text.trim() || "Type a message first"}
-              </Text>
-            </View>
-            {schedulePresets().map((p) => (
-              <SheetRow
-                key={p.label}
-                icon="time-outline"
-                label={p.label}
-                sub={fmtWhen(p.when)}
-                onPress={() => scheduleSend(p.label, p.when)}
-              />
-            ))}
-            <SheetRow
-              icon="calendar-outline"
-              label="Pick date & time"
-              sub="Custom"
-              onPress={() => {
-                showToast("Hook up a date-time picker here");
-              }}
+  const handleSaveEdit = useCallback(
+    async (messageId: string, text: string) => {
+      setEditingMessage(null);
+      try {
+        await editMessage(messageId, text);
+        toast.success("Message updated");
+      } catch (err: any) {
+        toast.error(err?.message || "Failed to edit message");
+      }
+    },
+    [editMessage, toast],
+  );
+
+  const pickMedia = useCallback(
+    async (source: "library" | "camera", isViewOnce = false) => {
+      try {
+        const perm =
+          source === "camera"
+            ? await ImagePicker.requestCameraPermissionsAsync()
+            : await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          toast.error("Permission is required to access media.");
+          return;
+        }
+        const res =
+          source === "camera"
+            ? await ImagePicker.launchCameraAsync({ quality: 0.85 })
+            : await ImagePicker.launchImageLibraryAsync({
+                mediaTypes: isViewOnce ? ["images"] : ["images", "videos"],
+                quality: 0.85,
+              });
+        if (res.canceled || !res.assets?.length) return;
+        const asset = res.assets[0];
+        const isVideo = asset.type === "video";
+        const fileName =
+          asset.fileName ||
+          `${isVideo ? "video" : "photo"}-${Date.now()}.${isVideo ? "mp4" : "jpg"}`;
+        const mimeType =
+          asset.mimeType || (isVideo ? "video/mp4" : "image/jpeg");
+
+        await sendMessage({
+          attachment: { uri: asset.uri, name: fileName, type: mimeType },
+          isVideo,
+          isViewOnce,
+          duration: asset.duration
+            ? Math.round(asset.duration / 1000)
+            : undefined,
+        });
+        scrollToBottom();
+      } catch (err: any) {
+        toast.error(err?.message || "Failed to upload media");
+      }
+    },
+    [sendMessage, scrollToBottom, toast],
+  );
+
+  const handleToggleReaction = useCallback(
+    async (messageId: string, emoji: string) => {
+      setRecentEmojis((prev) =>
+        [emoji, ...prev.filter((e) => e !== emoji)].slice(0, 12),
+      );
+      try {
+        await toggleReaction(messageId, emoji);
+      } catch (err: any) {
+        toast.error(err?.message || "Failed to update reaction");
+      }
+    },
+    [toggleReaction, toast],
+  );
+
+  const handleTogglePin = useCallback(
+    async (messageId: string) => {
+      try {
+        const res = await togglePin(messageId);
+        toast.success(res.isPinned ? "Message pinned" : "Message unpinned");
+      } catch (err: any) {
+        toast.error(err?.message || "Failed to update pin");
+      }
+    },
+    [togglePin, toast],
+  );
+
+  const confirmDeleteForEveryone = useCallback(
+    (msg: ChatMessage) => {
+      Alert.alert(
+        "Delete for everyone?",
+        "This message will be permanently removed for all participants.",
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Delete",
+            style: "destructive",
+            onPress: () => {
+              void deleteForEveryone(msg.id)
+                .then(() => toast.success("Message deleted for everyone"))
+                .catch((err: any) =>
+                  toast.error(err?.message || "Failed to delete message"),
+                );
+            },
+          },
+        ],
+      );
+    },
+    [deleteForEveryone, toast],
+  );
+
+  const handleDeleteForMe = useCallback(
+    async (msg: ChatMessage) => {
+      try {
+        await deleteForMe(msg.id);
+        toast.success("Message deleted for you");
+      } catch (err: any) {
+        toast.error(err?.message || "Failed to delete message");
+      }
+    },
+    [deleteForMe, toast],
+  );
+
+  const renderMessageRow = useCallback(
+    ({ item, index }: { item: ChatMessage; index: number }) => {
+      const prevChrono = invertedMessages[index + 1];
+      const nextChrono = invertedMessages[index - 1];
+      const groupedTop = isSameGroupCluster(item, prevChrono);
+      const groupedBottom = isSameGroupCluster(item, nextChrono);
+      const showDateAbove =
+        dateDayKey(item.createdAt) !== dateDayKey(prevChrono?.createdAt);
+      const isMine = Boolean(
+        currentUserId && String(item.senderId) === String(currentUserId),
+      );
+
+      return (
+        <View>
+          {showDateAbove && (
+            <DateSeparator
+              label={formatDateLabel(item.createdAt)}
+              tokens={tokens}
             />
-          </>
-        );
-
-      case "scheduled":
-        return (
-          <>
-            <Text style={st.sheetTitle}>Scheduled messages</Text>
-            {scheduled.length === 0 ? (
-              <View style={st.empty}>
-                <Ionicons name="time-outline" size={30} color={MUTED} />
-                <Text style={st.emptyText}>No scheduled messages</Text>
-              </View>
-            ) : (
-              <ScrollView style={{ maxHeight: 300 }}>
-                {scheduled.map((s) => (
-                  <View key={s.id} style={st.row}>
-                    <View style={st.rowIcon}>
-                      <Ionicons name="time" size={19} color={colors.primary} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={st.rowLabel} numberOfLines={2}>
-                        {s.text}
-                      </Text>
-                      <Text style={st.rowSub}>{s.when}</Text>
-                    </View>
-                    <Pressable
-                      onPress={() => cancelScheduled(s.id)}
-                      hitSlop={8}
-                      accessibilityRole="button"
-                      accessibilityLabel="Cancel scheduled message"
-                      style={st.cancelBtn}
-                    >
-                      <Text style={st.cancelText}>Cancel</Text>
-                    </Pressable>
-                  </View>
-                ))}
-              </ScrollView>
-            )}
-          </>
-        );
-
-      case "disappearing":
-        return (
-          <>
-            <Text style={st.sheetTitle}>Disappearing messages</Text>
-            {DISAPPEARING.map((d) => (
-              <Pressable
-                key={d.key}
-                onPress={() => applyDisappearing(d.key)}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: disappearing === d.key }}
-                style={st.row}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text style={st.rowLabel}>{d.label}</Text>
-                  <Text style={st.rowSub}>{d.sub}</Text>
-                </View>
-                <Radio on={disappearing === d.key} />
-              </Pressable>
-            ))}
-          </>
-        );
-
-      case "report":
-        return (
-          <>
-            <Text style={st.sheetTitle}>
-              Report {contact.name.split(" ")[0]}
-            </Text>
-            {REPORT_REASONS.map((r) => (
-              <Pressable
-                key={r}
-                onPress={() => setReportReason(r)}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: reportReason === r }}
-                style={st.row}
-              >
-                <Text style={[st.rowLabel, { flex: 1 }]}>{r}</Text>
-                <Radio on={reportReason === r} />
-              </Pressable>
-            ))}
-            <View style={st.reportInput}>
-              <TextInput
-                value={reportDetails}
-                onChangeText={setReportDetails}
-                placeholder="Add details (optional)"
-                placeholderTextColor={MUTED}
-                multiline
-                style={st.input}
-                accessibilityLabel="Report details"
-              />
-            </View>
-            <Pressable
-              onPress={submitReport}
-              accessibilityRole="button"
-              style={[
-                st.primaryBtn,
-                { backgroundColor: DANGER },
-                !reportReason && { opacity: 0.4 },
-              ]}
-            >
-              <Ionicons name="flag" size={16} color="#fff" />
-              <Text style={st.primaryBtnText}>Submit report</Text>
-            </Pressable>
-          </>
-        );
-
-      case "pinned":
-        return (
-          <>
-            <Text style={st.sheetTitle}>Pinned messages</Text>
-            {pinnedMsgs.length === 0 ? (
-              <View style={st.empty}>
-                <Ionicons name="pin-outline" size={30} color={MUTED} />
-                <Text style={st.emptyText}>Long-press a message to pin it</Text>
-              </View>
-            ) : (
-              <ScrollView style={{ maxHeight: 300 }}>
-                {[...pinnedMsgs].reverse().map((p) => (
-                  <Pressable
-                    key={p.id}
-                    style={st.row}
-                    onPress={() => {
-                      closeSheet();
-                      scrollToMessage(p.id);
-                    }}
-                  >
-                    <View style={st.rowIcon}>
-                      <Ionicons name="pin" size={17} color={colors.primary} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={st.rowLabel} numberOfLines={2}>
-                        {preview(p)}
-                      </Text>
-                      <Text style={st.rowSub}>
-                        {p.mine ? "You" : (p.sender ?? contact.name)} · {p.time}
-                      </Text>
-                    </View>
-                    <Pressable
-                      onPress={() =>
-                        patch(p.id, (x) => ({ ...x, pinned: false }))
-                      }
-                      hitSlop={8}
-                      accessibilityRole="button"
-                      accessibilityLabel="Unpin"
-                      style={st.cancelBtn}
-                    >
-                      <Text style={st.cancelText}>Unpin</Text>
-                    </Pressable>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            )}
-          </>
-        );
-
-      case "ai":
-        return (
-          <AiAssistSheet
-            key={aiSeed.key}
-            initialText={aiSeed.text}
-            initialMode={aiSeed.mode}
-            onApply={(t) => {
-              setText(t);
-              closeSheet();
-              showToast("Text composer me add ho gaya");
-            }}
-            onCopy={() => {
-              showToast("Copied to clipboard");
-            }}
+          )}
+          <MessageBubble
+            message={item}
+            isMine={isMine}
+            currentUserId={currentUserId}
+            groupedTop={groupedTop}
+            groupedBottom={groupedBottom}
+            isHighlighted={highlightedId === String(item.id)}
+            searchQuery={searchOpen ? searchQuery : undefined}
+            tokens={tokens}
+            onReplySwipe={setReplyingTo}
+            onLongPress={setActionTarget}
+            onPressReplyQuote={jumpToMessageId}
+            onOpenThread={(msg) =>
+              router.push(
+                `/chat-thread/${encodeURIComponent(msg.id)}?chatId=${encodeURIComponent(userId)}` as never,
+              )
+            }
+            onToggleReaction={(mid, emoji) =>
+              void handleToggleReaction(mid, emoji)
+            }
+            onOpenReactionDetails={(msg) => setReactionDetailsId(msg.id)}
+            onVotePoll={(mid, optionIds) =>
+              void votePoll(mid, optionIds).catch((err: any) =>
+                toast.error(err?.message || "Failed to submit vote"),
+              )
+            }
+            onClosePoll={(mid) =>
+              void closePoll(mid)
+                .then(() => toast.success("Poll closed"))
+                .catch((err: any) =>
+                  toast.error(err?.message || "Failed to close poll"),
+                )
+            }
+            onOpenPollVoters={(msg) => setPollVotersId(msg.id)}
+            onOpenViewOnce={(msg) => setViewOnceMsg(msg)}
+            onOpenImagePreview={setPreviewImageUri}
+            onRetrySend={(cid) =>
+              void retryMessage(cid).catch((err: any) =>
+                toast.error(err?.message || "Retry failed"),
+              )
+            }
+            onRetryDecrypt={(mid) =>
+              void messagesStore.retryDecrypt(userId, mid)
+            }
+            onLinkOrRestoreKeys={() =>
+              router.push("/settings/security" as never)
+            }
           />
-        );
+        </View>
+      );
+    },
+    [
+      invertedMessages,
+      currentUserId,
+      tokens,
+      highlightedId,
+      searchOpen,
+      searchQuery,
+      jumpToMessageId,
+      router,
+      userId,
+      handleToggleReaction,
+      votePoll,
+      closePoll,
+      retryMessage,
+      toast,
+    ],
+  );
 
-      case "emoji":
-        return (
-          <EmojiPicker
-            recent={recentEmojis}
-            preview={text}
-            onPick={pickEmoji}
-            onBackspace={emojiBackspace}
-          />
-        );
-    }
-  };
+  const latestPinned = pinnedMessages[0] ?? null;
 
   return (
     <Screen>
-      {searchOpen ? (
-        <View style={st.header}>
-          <HeaderButton
-            icon="chevron-back"
-            label="Close search"
-            onPress={closeSearch}
-          />
-          <View style={st.searchWrap}>
-            <Ionicons name="search" size={17} color={MUTED} />
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Search in chat"
-              placeholderTextColor={MUTED}
-              style={[st.input, { paddingVertical: 8 }]}
-              autoFocus
-              returnKeyType="search"
-              accessibilityLabel="Search messages"
+      <ChatHeader
+        mode="conversation"
+        peerName={peerSummary.name}
+        peerAvatar={peerSummary.avatar}
+        peerTint={getAvatarTint(userId)}
+        isOnline={peerSummary.isOnline}
+        subtitle={
+          isPeerTyping
+            ? "typing..."
+            : formatLastSeenLabel(
+                peerSummary.lastSeen,
+                peerSummary.isOnline,
+                peerSummary.isLastSeenRestricted,
+              )
+        }
+        subtitleAccent={isPeerTyping}
+        disappearAfter={disappearAfter}
+        onBack={() => router.back()}
+        backLabel="Back to chats"
+        onPressPeer={() =>
+          router.push(`/chat-info/${encodeURIComponent(userId)}` as never)
+        }
+        rightActions={
+          <>
+            <HeaderButton
+              icon={searchOpen ? "close" : "search-outline"}
+              label={searchOpen ? "Close search" : "Search messages"}
+              onPress={() => {
+                setSearchOpen((v) => !v);
+                if (searchOpen) setSearchQuery("");
+              }}
             />
-            {!!query && (
-              <Pressable onPress={() => setQuery("")} hitSlop={8}>
-                <Ionicons name="close-circle" size={17} color={MUTED} />
-              </Pressable>
-            )}
-          </View>
-          <Text style={st.matchCount}>
-            {q
-              ? matches.length
-                ? `${safePos + 1}/${matches.length}`
-                : "0"
-              : ""}
-          </Text>
-          <Pressable
-            onPress={() =>
-              matches.length &&
-              setMatchPos(Math.min(safePos + 1, matches.length - 1))
-            }
-            hitSlop={6}
-            accessibilityLabel="Previous match"
+            <HeaderButton
+              icon="information-circle-outline"
+              label="Chat details and settings"
+              onPress={() =>
+                router.push(`/chat-info/${encodeURIComponent(userId)}` as never)
+              }
+            />
+          </>
+        }
+      />
+
+      {/* In-chat Search Bar */}
+      {searchOpen && (
+        <View
+          style={[
+            s.searchBarWrap,
+            {
+              backgroundColor: tokens.headerBg,
+              borderBottomColor: tokens.headerBorder,
+            },
+          ]}
+        >
+          <SearchBar
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search in conversation (min 2 chars)..."
+            label="Search conversation messages"
+          />
+          {isSearchActive && (
+            <View style={s.searchMetaRow}>
+              {searchLoading ? (
+                <ActivityIndicator size="small" color={tokens.primary} />
+              ) : searchResults.length === 0 ? (
+                <Text style={[s.searchMetaText, { color: tokens.muted }]}>
+                  No matching messages
+                </Text>
+              ) : (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={s.searchChips}
+                >
+                  {searchResults.slice(0, 8).map((r) => (
+                    <Pressable
+                      key={r.id}
+                      onPress={() => jumpToMessageId(r.id)}
+                      style={({ pressed }) => [
+                        s.searchChip,
+                        {
+                          backgroundColor: tokens.elevatedBg,
+                          borderColor: tokens.divider,
+                        },
+                        pressed && { opacity: 0.78 },
+                      ]}
+                    >
+                      <Text
+                        style={[s.searchChipText, { color: tokens.text }]}
+                        numberOfLines={1}
+                      >
+                        {r.text}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              )}
+            </View>
+          )}
+        </View>
+      )}
+
+      {/* Pinned Banner */}
+      {latestPinned && !locked && (
+        <Pressable
+          onPress={() =>
+            pinnedMessages.length > 1
+              ? setPinnedSheetOpen(true)
+              : jumpToMessageId(latestPinned.id)
+          }
+          accessibilityRole="button"
+          accessibilityLabel="View pinned messages"
+          style={({ pressed }) => [
+            s.pinnedBar,
+            {
+              backgroundColor: tokens.headerBg,
+              borderBottomColor: tokens.headerBorder,
+              borderLeftColor: tokens.primary,
+            },
+            pressed && { opacity: 0.84 },
+          ]}
+        >
+          <View
             style={[
-              st.navBtn,
-              safePos >= matches.length - 1 && { opacity: 0.35 },
+              s.pinnedIconTile,
+              { backgroundColor: alpha(tokens.primary, 0.14) },
             ]}
           >
-            <Ionicons name="chevron-up" size={18} color={TEXT} />
-          </Pressable>
-          <Pressable
-            onPress={() =>
-              matches.length && setMatchPos(Math.max(safePos - 1, 0))
-            }
-            hitSlop={6}
-            accessibilityLabel="Next match"
-            style={[st.navBtn, safePos <= 0 && { opacity: 0.35 }]}
-          >
-            <Ionicons name="chevron-down" size={18} color={TEXT} />
-          </Pressable>
-        </View>
-      ) : (
-        <View style={st.header}>
-          <HeaderButton icon="chevron-back" label="Go back" onPress={goBack} />
-
-          <Pressable
-            style={st.who}
-            onPress={() => router.push(`/chat-info/${chatId}` as never)}
-            accessibilityRole="button"
-            accessibilityLabel={`${contact.name}, open info`}
-          >
-            <Avatar
-              name={contact.name}
-              icon={contact.icon}
-              tint={contact.tint}
-              size={42}
-              online={contact.online && !isGroup}
-            />
-            <View style={st.whoText}>
-              <View style={st.nameRow}>
-                <Text style={[st.whoName, { flexShrink: 1 }]} numberOfLines={1}>
-                  {contact.name}
-                </Text>
-                {disappearing !== "off" && (
-                  <Ionicons
-                    name="timer-outline"
-                    size={13}
-                    color={colors.primary}
-                  />
-                )}
-              </View>
-              <Text
-                style={[
-                  st.whoSub,
-                  (typing || (contact.online && !isGroup)) && {
-                    color: typing ? colors.primary : ONLINE,
-                  },
-                ]}
-                numberOfLines={1}
-              >
-                {subtitle}
-              </Text>
-            </View>
-          </Pressable>
-
-          <View style={st.headerActions}>
-            <HeaderButton
-              icon="call-outline"
-              label="Voice call"
-              onPress={() => router.push(`/call/${chatId}` as never)}
-            />
-            <HeaderButton
-              icon="videocam-outline"
-              label="Video call"
-              onPress={() => router.push(`/video-call/${chatId}` as never)}
-            />
-            <HeaderButton
-              icon="ellipsis-vertical"
-              label="More options"
-              onPress={() => openSheet("menu")}
-            />
+            <Ionicons name="pin" size={14} color={tokens.primary} />
           </View>
-        </View>
-      )}
-
-      {archived && !searchOpen && (
-        <Pressable style={st.archivedBar} onPress={toggleArchive}>
-          <Ionicons name="archive" size={14} color={colors.primary} />
-          <Text style={st.archivedText}>This chat is archived</Text>
-          <Text style={st.archivedAction}>Unarchive</Text>
+          <View style={s.pinnedBody}>
+            <Text style={[s.pinnedTitle, { color: tokens.primary }]}>
+              Pinned Message
+              {pinnedMessages.length > 1 ? ` · ${pinnedMessages.length}` : ""}
+            </Text>
+            <Text
+              style={[s.pinnedSub, { color: tokens.text }]}
+              numberOfLines={1}
+            >
+              {latestPinned.text || "Attachment"}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={tokens.muted} />
         </Pressable>
       )}
 
-      {!!pinnedShown && !searchOpen && (
-        <Pressable
-          style={st.pinned}
-          accessibilityRole="button"
-          accessibilityLabel="Pinned message"
-          onPress={() => {
-            scrollToMessage(pinnedShown.id);
-            setPinnedCursor((c) => c + 1);
-          }}
+      {/* Offline Banner */}
+      {offline && (
+        <View
+          style={[
+            s.offlineBar,
+            {
+              backgroundColor: tokens.warningBg,
+              borderBottomColor: alpha(tokens.warning, 0.28),
+            },
+          ]}
         >
-          <View style={st.pinIcon}>
-            <Ionicons name="pin" size={13} color={colors.primary} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={st.pinTitle}>
-              Pinned message
-              {pinnedMsgs.length > 1
-                ? ` · ${pinnedMsgs.length - 1 - (pinnedCursor % pinnedMsgs.length) + 1}/${pinnedMsgs.length}`
-                : ""}
-            </Text>
-            <Text style={st.pinText} numberOfLines={1}>
-              {preview(pinnedShown)}
-            </Text>
-          </View>
+          <Ionicons
+            name="cloud-offline-outline"
+            size={15}
+            color={tokens.warning}
+          />
+          <Text style={[s.offlineText, { color: tokens.text }]}>
+            Offline — showing cached messages
+          </Text>
           <Pressable
-            hitSlop={10}
-            onPress={() => openSheet("pinned")}
-            accessibilityRole="button"
-            accessibilityLabel="All pinned messages"
+            onPress={() => void refresh()}
+            hitSlop={8}
+            style={[
+              s.retryPill,
+              { backgroundColor: alpha(tokens.primary, 0.16) },
+            ]}
           >
-            <Ionicons name="list" size={18} color={MUTED} />
+            <Text style={[s.retryText, { color: tokens.primary }]}>Retry</Text>
           </Pressable>
-        </Pressable>
+        </View>
       )}
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
+        keyboardVerticalOffset={0}
       >
-        <View style={{ flex: 1 }}>
-          <FlatList
-            ref={listRef}
-            data={data}
-            inverted
-            keyExtractor={(i) => i.id}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={st.listContent}
-            ListHeaderComponent={typing ? <TypingBubble /> : undefined}
-            onScroll={(e) => setShowDown(e.nativeEvent.contentOffset.y > 400)}
-            scrollEventThrottle={64}
-            onScrollToIndexFailed={(info) => {
-              listRef.current?.scrollToOffset({
-                offset: info.averageItemLength * info.index,
-                animated: true,
-              });
-              setTimeout(() => scrollToIndex(info.index), 250);
-            }}
-            renderItem={({ item, index }) => {
-              if (item.kind === "date") return <DateChip label={item.label} />;
-              if (item.kind === "system")
-                return <SystemChip text={item.text} />;
-              const prev = data[index + 1];
-              const showSender =
-                isGroup &&
-                !item.mine &&
-                !(prev && prev.kind === "msg" && prev.sender === item.sender);
-              return (
-                <Bubble
-                  item={item}
-                  showSender={showSender}
-                  query={q}
-                  isCurrentMatch={item.id === currentMatchId}
-                  onLongPress={() => openActions(item)}
-                  onQuotePress={scrollToMessage}
-                  onVideoPress={() => showToast("Video playback coming soon")}
+        {locked ? (
+          <View style={s.centerFill}>
+            <EmptyState
+              icon="lock-closed"
+              title="Conversation Locked"
+              subtitle="Unlock with your PIN to view and send messages."
+              action={
+                <PrimaryButton
+                  label="Unlock Conversation"
+                  icon="lock-open-outline"
+                  onPress={() => chatLockManager.openUnlockModal(userId)}
                 />
-              );
-            }}
-          />
-
-          {showDown && (
-            <Pressable
-              onPress={() =>
-                listRef.current?.scrollToOffset({ offset: 0, animated: true })
               }
-              accessibilityRole="button"
-              accessibilityLabel="Scroll to latest"
-              style={st.fab}
-            >
-              <Ionicons name="chevron-down" size={20} color={colors.primary} />
-            </Pressable>
-          )}
-        </View>
-
-        <View style={[st.composerWrap, { paddingBottom: composerBottom }]}>
-          {(editingId || replyTo) && (
-            <View style={st.ctxBar}>
-              <View style={st.ctxAccent} />
-              <Ionicons
-                name={editingId ? "create-outline" : "arrow-undo"}
-                size={16}
-                color={colors.primary}
-              />
-              <View style={{ flex: 1 }}>
-                <Text style={st.ctxTitle}>
-                  {editingId
-                    ? "Editing message"
-                    : `Replying to ${
-                        replyTo?.mine
-                          ? "yourself"
-                          : (replyTo?.sender ?? contact.name)
-                      }`}
-                </Text>
-                <Text style={st.ctxText} numberOfLines={1}>
-                  {editingId
-                    ? "Make your changes and tap ✓"
-                    : replyTo
-                      ? preview(replyTo)
-                      : ""}
-                </Text>
-              </View>
-              <Pressable
-                onPress={() => {
-                  if (editingId) setText("");
-                  setEditingId(null);
-                  setReplyTo(null);
-                }}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel="Cancel"
-              >
-                <Ionicons name="close" size={20} color={MUTED} />
-              </Pressable>
-            </View>
-          )}
-
-          {recording ? (
-            <VoiceRecorderBar
-              onCancel={() => {
-                setRecording(false);
-                showToast("Recording discard ho gayi");
-              }}
-              onSend={sendVoice}
             />
-          ) : (
-            <View style={st.composer}>
-              <Pressable
-                onPress={() => openSheet("attach")}
-                accessibilityRole="button"
-                accessibilityLabel="Attach"
-                style={st.attachBtn}
-              >
-                <Ionicons name="add" size={24} color={colors.primary} />
-              </Pressable>
-
-              <View style={st.inputWrap}>
-                <TextInput
-                  value={text}
-                  onChangeText={setText}
-                  placeholder="Type a message…"
-                  placeholderTextColor={MUTED}
-                  style={st.input}
-                  multiline
-                  accessibilityLabel="Message"
+          </View>
+        ) : loading && messages.length === 0 ? (
+          <ChatConversationSkeleton />
+        ) : error && messages.length === 0 ? (
+          <View style={s.centerFill}>
+            <EmptyState
+              icon="alert-circle-outline"
+              title="Couldn't load messages"
+              subtitle={error}
+              action={
+                <PrimaryButton
+                  label="Retry"
+                  icon="refresh"
+                  onPress={() => void refresh()}
                 />
-                <Pressable
-                  onPress={() => openAi(text, "correct")}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel="AI assist"
-                >
-                  <Ionicons name="sparkles" size={20} color={colors.primary} />
-                </Pressable>
-                <Pressable
-                  onPress={() => openSheet("emoji")}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Emoji"
-                >
-                  <Ionicons name="happy-outline" size={21} color={MUTED} />
-                </Pressable>
-              </View>
+              }
+            />
+          </View>
+        ) : (
+          <View style={{ flex: 1 }}>
+            <FlatList
+              ref={listRef}
+              data={invertedMessages}
+              inverted
+              keyExtractor={(item) => String(item.clientId || item.id)}
+              renderItem={renderMessageRow}
+              onScroll={handleScroll}
+              scrollEventThrottle={16}
+              onEndReached={() => {
+                if (hasMore) void loadMore();
+              }}
+              onEndReachedThreshold={0.4}
+              ListFooterComponent={
+                hasMore ? (
+                  <Pressable
+                    onPress={() => void loadMore()}
+                    disabled={loadingMore}
+                    accessibilityRole="button"
+                    accessibilityLabel="Load older messages"
+                    style={[
+                      s.loadMoreBtn,
+                      {
+                        backgroundColor: tokens.card,
+                        borderColor: tokens.border,
+                      },
+                    ]}
+                  >
+                    {loadingMore ? (
+                      <ActivityIndicator size="small" color={tokens.primary} />
+                    ) : (
+                      <Text style={[s.loadMoreText, { color: tokens.primary }]}>
+                        Load older messages
+                      </Text>
+                    )}
+                  </Pressable>
+                ) : undefined
+              }
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={s.listContent}
+              removeClippedSubviews
+              initialNumToRender={20}
+              maxToRenderPerBatch={12}
+              windowSize={9}
+              ListEmptyComponent={
+                <View style={{ transform: [{ scaleY: -1 }] }}>
+                  <EmptyState
+                    icon="chatbubble-ellipses-outline"
+                    title="No messages yet"
+                    subtitle={`Say hello to ${peerSummary.name}!`}
+                  />
+                </View>
+              }
+            />
 
+            {showScrollFab && (
               <Pressable
-                onPress={text.trim() ? send : startRecording}
-                onLongPress={
-                  canSchedule ? () => openSheet("schedule") : undefined
-                }
-                delayLongPress={350}
+                onPress={scrollToBottom}
                 accessibilityRole="button"
-                accessibilityHint={
-                  canSchedule ? "Long press to schedule" : undefined
-                }
-                accessibilityLabel={
-                  editingId
-                    ? "Save edit"
-                    : text.trim()
-                      ? "Send message"
-                      : "Record voice message"
-                }
-                style={({ pressed }) => [
-                  st.sendBtn,
-                  pressed && { transform: [{ scale: 0.94 }] },
+                accessibilityLabel="Scroll to latest message"
+                style={[
+                  s.scrollFab,
+                  tokens.elevationSm,
+                  {
+                    backgroundColor: tokens.card,
+                    borderColor: tokens.border,
+                  },
                 ]}
               >
-                <Ionicons
-                  name={editingId ? "checkmark" : text.trim() ? "send" : "mic"}
-                  size={editingId ? 22 : text.trim() ? 18 : 21}
-                  color="#fff"
-                  style={
-                    text.trim() && !editingId ? { marginLeft: 2 } : undefined
-                  }
-                />
+                <Ionicons name="chevron-down" size={20} color={tokens.text} />
+                {newWhileScrolled > 0 && (
+                  <View
+                    style={[s.fabBadge, { backgroundColor: tokens.primary }]}
+                  >
+                    <Text style={s.fabBadgeText}>{newWhileScrolled}</Text>
+                  </View>
+                )}
               </Pressable>
-            </View>
-          )}
-        </View>
+            )}
+          </View>
+        )}
+
+        <Composer
+          replyingTo={replyingTo}
+          editingMessage={editingMessage}
+          scheduledCount={scheduled.length}
+          disabled={locked || peerSummary.isBlocked}
+          disabledReason={
+            locked
+              ? "Unlock conversation to send messages"
+              : peerSummary.isBlocked
+                ? "Unblock user to send messages"
+                : undefined
+          }
+          bottomInset={insets.bottom}
+          onClearReply={() => setReplyingTo(null)}
+          onCancelEdit={() => setEditingMessage(null)}
+          onOpenAttachments={() => setAttachmentSheetOpen(true)}
+          onOpenScheduledList={() =>
+            router.push(
+              `/scheduled?userId=${encodeURIComponent(userId)}` as never,
+            )
+          }
+          onTypingChange={emitTyping}
+          onSendText={(t) => void handleSendText(t)}
+          onLongPressSchedule={(t) => {
+            setScheduleInitialText(t);
+            setScheduleSheetOpen(true);
+          }}
+          onSaveEdit={(mid, t) => void handleSaveEdit(mid, t)}
+        />
       </KeyboardAvoidingView>
 
-      <BottomSheet visible={sheetOpen} onClose={closeSheet}>
-        {renderSheet()}
-      </BottomSheet>
-
-      <VideoRecorderModal
-        visible={videoOpen}
-        onClose={() => setVideoOpen(false)}
-        onSend={sendVideo}
-        previewUri={SAMPLE_IMAGE}
+      {/* Contextual Action Sheet */}
+      <MessageActionsSheet
+        visible={Boolean(actionTarget)}
+        message={actionTarget}
+        currentUserId={currentUserId}
+        onClose={() => setActionTarget(null)}
+        onReact={(emoji) => {
+          if (actionTarget) void handleToggleReaction(actionTarget.id, emoji);
+        }}
+        onMoreReactions={() => setEmojiTarget(actionTarget)}
+        onReply={() => setReplyingTo(actionTarget)}
+        onOpenThread={() => {
+          if (actionTarget) {
+            router.push(
+              `/chat-thread/${encodeURIComponent(actionTarget.id)}?chatId=${encodeURIComponent(userId)}` as never,
+            );
+          }
+        }}
+        onTranslate={() => {
+          if (actionTarget?.text) {
+            void runTranslate(actionTarget, translateLang);
+          }
+        }}
+        onCopy={() => {
+          if (actionTarget?.text) {
+            void Share.share({ message: actionTarget.text }).catch(() => {});
+          }
+        }}
+        onEdit={() => setEditingMessage(actionTarget)}
+        onForward={() => {
+          if (actionTarget) {
+            router.push(
+              `/forward/${encodeURIComponent(actionTarget.id)}` as never,
+            );
+          }
+        }}
+        onTogglePin={() => {
+          if (actionTarget) void handleTogglePin(actionTarget.id);
+        }}
+        onDeleteForMe={() => {
+          if (actionTarget) void handleDeleteForMe(actionTarget);
+        }}
+        onDeleteForEveryone={() => {
+          if (actionTarget) confirmDeleteForEveryone(actionTarget);
+        }}
+        onInfo={() => {
+          if (!actionTarget) return;
+          const lines = [
+            `Status: ${actionTarget.status}`,
+            actionTarget.createdAt
+              ? `Sent: ${new Date(actionTarget.createdAt).toLocaleString()}`
+              : null,
+            actionTarget.deliveredAt
+              ? `Delivered: ${new Date(actionTarget.deliveredAt).toLocaleString()}`
+              : null,
+            actionTarget.seenAt
+              ? `Seen: ${new Date(actionTarget.seenAt).toLocaleString()}`
+              : null,
+            actionTarget.editedAt
+              ? `Edited: ${new Date(actionTarget.editedAt).toLocaleString()}`
+              : null,
+          ]
+            .filter(Boolean)
+            .join("\n");
+          Alert.alert("Message Info", lines || "Details unavailable");
+        }}
       />
 
-      {toast && (
-        <Toast
-          key={toast.msg}
-          msg={toast.msg}
-          actionLabel={toast.actionLabel}
-          onAction={() => {
-            toast.onAction?.();
-            setToast(null);
+      {/* Full Emoji Reaction Sheet */}
+      <BottomSheet
+        visible={Boolean(emojiTarget)}
+        onClose={() => setEmojiTarget(null)}
+      >
+        <EmojiPicker
+          recent={recentEmojis}
+          preview="Pick an emoji reaction"
+          onPick={(emoji) => {
+            if (emojiTarget) {
+              void handleToggleReaction(emojiTarget.id, emoji);
+            }
+            setEmojiTarget(null);
           }}
-          bottom={composerBottom + 70}
+          onBackspace={() => setEmojiTarget(null)}
         />
-      )}
+      </BottomSheet>
+
+      {/* Message Translation Sheet */}
+      <BottomSheet
+        visible={Boolean(translateTarget)}
+        onClose={() => {
+          setTranslateTarget(null);
+          setTranslatedText(null);
+          setTranslateError(null);
+        }}
+      >
+        <Text style={[s.sheetTitle, { color: tokens.text }]}>
+          Translate message
+        </Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={s.translateLangRow}
+        >
+          {[
+            { code: "en", label: "English" },
+            { code: "hi", label: "Hindi" },
+            { code: "es", label: "Spanish" },
+            { code: "fr", label: "French" },
+            { code: "de", label: "German" },
+            { code: "ar", label: "Arabic" },
+            { code: "ja", label: "Japanese" },
+          ].map((lang) => {
+            const active = translateLang === lang.code;
+            return (
+              <Pressable
+                key={lang.code}
+                onPress={() => {
+                  if (translateTarget)
+                    void runTranslate(translateTarget, lang.code);
+                }}
+                style={[
+                  s.langPill,
+                  {
+                    backgroundColor: active ? tokens.primary : tokens.inputBg,
+                    borderColor: active ? tokens.primary : tokens.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    s.langPillText,
+                    { color: active ? "#FFFFFF" : tokens.text },
+                  ]}
+                >
+                  {lang.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        <View
+          style={[
+            s.translateBox,
+            { backgroundColor: tokens.inputBg, borderColor: tokens.border },
+          ]}
+        >
+          {translating ? (
+            <ActivityIndicator size="small" color={tokens.primary} />
+          ) : translateError ? (
+            <Text style={[s.translateErrorText, { color: tokens.danger }]}>
+              {translateError}
+            </Text>
+          ) : (
+            <Text style={[s.translateResultText, { color: tokens.text }]}>
+              {translatedText || translateTarget?.text || ""}
+            </Text>
+          )}
+        </View>
+
+        {!!translatedText && (
+          <View style={s.translateActions}>
+            <PrimaryButton
+              label="Share / Copy translation"
+              icon="share-outline"
+              onPress={() =>
+                void Share.share({ message: translatedText }).catch(() => {})
+              }
+            />
+          </View>
+        )}
+      </BottomSheet>
+
+      <AttachmentSheet
+        visible={attachmentSheetOpen}
+        onClose={() => setAttachmentSheetOpen(false)}
+        onPickGallery={(vo) => void pickMedia("library", vo)}
+        onOpenCamera={(vo) => void pickMedia("camera", vo)}
+        onCreatePoll={() => setPollSheetOpen(true)}
+        onScheduleMessage={() => {
+          setScheduleInitialText("");
+          setScheduleSheetOpen(true);
+        }}
+      />
+
+      <CreatePollSheet
+        visible={pollSheetOpen}
+        onClose={() => setPollSheetOpen(false)}
+        onSubmit={async (payload) => {
+          await createPoll(payload);
+          toast.success("Poll created");
+          scrollToBottom();
+        }}
+      />
+
+      <SchedulePickerSheet
+        visible={scheduleSheetOpen}
+        initialText={scheduleInitialText}
+        onClose={() => setScheduleSheetOpen(false)}
+        onConfirm={async ({ text, scheduledFor }) => {
+          await schedule(userId, { text, scheduledFor });
+          toast.success("Message scheduled");
+        }}
+      />
+
+      <ReactionDetailsSheet
+        visible={Boolean(reactionDetailsId)}
+        messageId={reactionDetailsId}
+        onClose={() => setReactionDetailsId(null)}
+      />
+
+      <PollVotersSheet
+        visible={Boolean(pollVotersId)}
+        messageId={pollVotersId}
+        onClose={() => setPollVotersId(null)}
+      />
+
+      <ViewOnceViewerModal
+        visible={Boolean(viewOnceMsg)}
+        message={viewOnceMsg}
+        onOpenedOnce={(mid) => void openViewOnce(mid)}
+        onClose={() => setViewOnceMsg(null)}
+      />
+
+      {/* Pinned Messages Sheet */}
+      <BottomSheet
+        visible={pinnedSheetOpen}
+        onClose={() => setPinnedSheetOpen(false)}
+      >
+        <Text style={[s.sheetTitle, { color: tokens.text }]}>
+          Pinned Messages ({pinnedMessages.length}/3)
+        </Text>
+        <ScrollView style={{ maxHeight: 300 }}>
+          {pinnedMessages.map((pm) => (
+            <Pressable
+              key={pm.id}
+              onPress={() => {
+                setPinnedSheetOpen(false);
+                jumpToMessageId(pm.id);
+              }}
+              style={[s.pinnedRow, { borderBottomColor: tokens.border }]}
+            >
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={[s.pinnedRowText, { color: tokens.text }]}
+                  numberOfLines={2}
+                >
+                  {pm.text || "Attachment"}
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => void handleTogglePin(pm.id)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Unpin message"
+              >
+                <Text
+                  style={{
+                    color: tokens.danger,
+                    fontFamily: fonts.semiBold,
+                    fontSize: 12.5,
+                  }}
+                >
+                  Unpin
+                </Text>
+              </Pressable>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </BottomSheet>
+
+      {/* Fullscreen Image Lightbox */}
+      <Modal
+        visible={Boolean(previewImageUri)}
+        transparent={false}
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setPreviewImageUri(null)}
+      >
+        <View style={[s.lightbox, { paddingTop: insets.top + 8 }]}>
+          <Pressable
+            onPress={() => setPreviewImageUri(null)}
+            accessibilityRole="button"
+            accessibilityLabel="Close image preview"
+            style={s.lightboxClose}
+          >
+            <Ionicons name="close" size={24} color="#FFFFFF" />
+          </Pressable>
+          {previewImageUri && (
+            <Image
+              source={{ uri: previewImageUri }}
+              style={s.lightboxImg}
+              contentFit="contain"
+              cachePolicy="memory-disk"
+            />
+          )}
+        </View>
+      </Modal>
     </Screen>
   );
 }
 
-const st = StyleSheet.create({
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: space.screen,
+const s = StyleSheet.create({
+  searchBarWrap: {
+    paddingHorizontal: 12,
     paddingVertical: 10,
-    gap: 10,
-    backgroundColor: BG,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: LINE,
-  },
-  who: { flex: 1, flexDirection: "row", alignItems: "center", minWidth: 0 },
-  whoText: { flex: 1, marginLeft: 10 },
-  nameRow: { flexDirection: "row", alignItems: "center", gap: 5 },
-  whoName: {
-    fontFamily: fonts.semiBold,
-    fontSize: 14.5,
-    lineHeight: 20,
-    color: TEXT,
-    includeFontPadding: false,
-  },
-  whoSub: {
-    fontFamily: fonts.regular,
-    fontSize: 11,
-    lineHeight: 15,
-    color: MUTED,
-    includeFontPadding: false,
-  },
-  headerActions: { flexDirection: "row", gap: 8 },
-
-  searchWrap: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
     gap: 8,
-    height: 40,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    backgroundColor: SURFACE,
   },
-  matchCount: {
-    fontFamily: fonts.medium,
-    fontSize: 11.5,
-    lineHeight: 16,
-    color: MUTED,
-    minWidth: 28,
-    textAlign: "center",
-    includeFontPadding: false,
-  },
-  navBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: SURFACE,
-    alignItems: "center",
+  searchMetaRow: {
+    minHeight: 30,
     justifyContent: "center",
+    paddingHorizontal: 4,
   },
-  hl: { backgroundColor: "#FDE68A", color: "#111827", borderRadius: 3 },
-
-  archivedBar: {
-    flexDirection: "row",
-    alignItems: "center",
+  searchMetaText: {
+    fontFamily: secondaryFonts.regular,
+    fontSize: 12,
+  },
+  searchChips: {
     gap: 8,
-    paddingHorizontal: space.screen,
-    paddingVertical: 8,
-    backgroundColor: "#F5F3FF",
   },
-  archivedText: {
-    flex: 1,
+  searchChip: {
+    maxWidth: 190,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  searchChipText: {
     fontFamily: fonts.medium,
-    fontSize: 11.5,
-    lineHeight: 16,
-    color: TEXT_2,
-    includeFontPadding: false,
+    fontSize: 12,
   },
-  archivedAction: {
-    fontFamily: fonts.semiBold,
-    fontSize: 11.5,
-    lineHeight: 16,
-    color: colors.primary,
-    includeFontPadding: false,
-  },
-
-  pinned: {
+  pinnedBar: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    marginHorizontal: space.screen,
-    marginTop: 10,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     paddingVertical: 9,
-    borderRadius: 14,
-    backgroundColor: "#EEF0FF",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderLeftWidth: 3,
   },
-  pinIcon: {
-    width: 26,
-    height: 26,
-    borderRadius: 8,
-    backgroundColor: "#fff",
+  pinnedIconTile: {
+    width: 28,
+    height: 28,
+    borderRadius: 9,
     alignItems: "center",
     justifyContent: "center",
   },
-  pinTitle: {
+  pinnedBody: {
+    flex: 1,
+    minWidth: 0,
+  },
+  pinnedTitle: {
     fontFamily: fonts.semiBold,
-    fontSize: 10.5,
-    lineHeight: 14,
-    color: colors.primary,
+    fontSize: 11,
     includeFontPadding: false,
   },
-  pinText: {
-    fontFamily: fonts.regular,
-    fontSize: 11.5,
-    lineHeight: 16,
-    color: TEXT_2,
+  pinnedSub: {
+    fontFamily: secondaryFonts.regular,
+    fontSize: 12.5,
+    marginTop: 1,
     includeFontPadding: false,
   },
-
+  offlineBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  offlineText: {
+    flex: 1,
+    fontFamily: secondaryFonts.medium,
+    fontSize: 12,
+  },
+  retryPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  retryText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 12,
+    includeFontPadding: false,
+  },
+  centerFill: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 20,
+  },
   listContent: {
-    paddingHorizontal: space.screen,
-    paddingVertical: 12,
+    paddingTop: 12,
+    paddingBottom: 14,
     flexGrow: 1,
   },
-
-  fab: {
+  scrollFab: {
     position: "absolute",
-    right: 16,
-    bottom: 12,
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: BG,
-    borderWidth: 1,
-    borderColor: LINE,
+    right: 14,
+    bottom: 14,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#000",
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 3,
   },
-
-  dateWrap: { alignItems: "center", marginVertical: 12 },
-  dateText: {
-    fontFamily: fonts.medium,
-    fontSize: 10.5,
-    lineHeight: 15,
-    color: MUTED,
-    backgroundColor: SURFACE,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 10,
-    overflow: "hidden",
-    includeFontPadding: false,
-  },
-  sysWrap: {
-    alignSelf: "center",
-    flexDirection: "row",
+  fabBadge: {
+    position: "absolute",
+    top: -6,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
     alignItems: "center",
-    gap: 6,
-    maxWidth: "88%",
-    marginVertical: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 12,
-    backgroundColor: "#EEF0FF",
+    justifyContent: "center",
   },
-  sysText: {
-    flexShrink: 1,
-    fontFamily: fonts.medium,
-    fontSize: 10.5,
-    lineHeight: 15,
-    color: TEXT_2,
-    textAlign: "center",
-    includeFontPadding: false,
-  },
-
-  msgRow: { marginVertical: 3, flexDirection: "row" },
-  msgRowMine: { justifyContent: "flex-end" },
-  msgRowTheirs: { justifyContent: "flex-start" },
-  bubble: {
-    maxWidth: "80%",
-    paddingHorizontal: 13,
-    paddingTop: 9,
-    paddingBottom: 6,
-    borderRadius: 20,
-  },
-  bubbleMine: {
-    backgroundColor: colors.primary,
-    borderBottomRightRadius: 6,
-    shadowColor: colors.primary,
-    shadowOpacity: 0.22,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
-  },
-  bubbleTheirs: { backgroundColor: SURFACE, borderBottomLeftRadius: 6 },
-  bubbleMedia: { padding: 4, paddingBottom: 6 },
-  bubbleMatch: { borderWidth: 2, borderColor: "#F59E0B" },
-  deletedBubble: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: LINE,
-    borderStyle: "dashed",
-  },
-  deletedText: {
-    fontFamily: fonts.regular,
-    fontSize: 12,
-    lineHeight: 17,
-    color: MUTED,
-    fontStyle: "italic",
-    includeFontPadding: false,
-  },
-  fwdRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    marginBottom: 3,
-  },
-  fwdText: {
-    fontFamily: fonts.medium,
+  fabBadgeText: {
+    color: "#FFFFFF",
+    fontFamily: fonts.bold,
     fontSize: 10,
-    lineHeight: 14,
-    color: MUTED,
-    fontStyle: "italic",
-    includeFontPadding: false,
   },
-  sender: {
-    fontFamily: fonts.semiBold,
-    fontSize: 10.5,
-    lineHeight: 15,
-    color: colors.primary,
-    marginBottom: 2,
-    includeFontPadding: false,
+  sheetTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 16,
+    marginBottom: 10,
   },
-  quote: {
-    borderLeftWidth: 3,
-    borderRadius: 10,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    marginBottom: 5,
-  },
-  quoteMine: {
-    backgroundColor: "rgba(255,255,255,0.18)",
-    borderLeftColor: "rgba(255,255,255,0.8)",
-  },
-  quoteTheirs: { backgroundColor: "#E5E7EB", borderLeftColor: colors.primary },
-  quoteName: {
-    fontFamily: fonts.semiBold,
-    fontSize: 10.5,
-    lineHeight: 14,
-    color: colors.primary,
-    includeFontPadding: false,
-  },
-  quoteText: {
-    fontFamily: fonts.regular,
-    fontSize: 11.5,
-    lineHeight: 16,
-    color: TEXT_2,
-    includeFontPadding: false,
-  },
-  image: { width: 230, height: 160, borderRadius: 16, backgroundColor: LINE },
-  videoOverlay: {
-    ...StyleSheet.absoluteFill,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  playCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  durChip: {
-    position: "absolute",
-    left: 8,
-    bottom: 8,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-    backgroundColor: "rgba(0,0,0,0.55)",
-  },
-  durChipText: {
-    fontFamily: fonts.medium,
-    fontSize: 10.5,
-    lineHeight: 14,
-    color: "#fff",
-    includeFontPadding: false,
-  },
-  msgText: {
-    fontFamily: fonts.regular,
-    fontSize: 13.5,
-    lineHeight: 20,
-    color: TEXT,
-    includeFontPadding: false,
-  },
-  msgTextMine: { color: "#fff" },
-  metaRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    alignSelf: "flex-end",
-    gap: 4,
-    marginTop: 2,
-  },
-  time: {
-    fontFamily: fonts.regular,
-    fontSize: 9.5,
-    lineHeight: 13,
-    color: MUTED,
-    includeFontPadding: false,
-  },
-  timeMine: { color: "rgba(255,255,255,0.75)" },
-  reactions: {
-    position: "absolute",
-    bottom: -12,
-    flexDirection: "row",
-    gap: 4,
-    backgroundColor: BG,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: LINE,
-  },
-  reaction: { fontSize: 12, lineHeight: 17 },
-
-  typing: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-  },
-  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: MUTED },
-
-  composerWrap: {
-    backgroundColor: BG,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: LINE,
-    paddingTop: 8,
-    paddingHorizontal: 12,
-  },
-  ctxBar: {
+  pinnedRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    marginBottom: 8,
-    paddingVertical: 8,
-    paddingRight: 12,
-    paddingLeft: 10,
-    borderRadius: 14,
-    backgroundColor: "#EEF0FF",
-    overflow: "hidden",
-  },
-  ctxAccent: {
-    position: "absolute",
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: 3,
-    backgroundColor: colors.primary,
-  },
-  ctxTitle: {
-    fontFamily: fonts.semiBold,
-    fontSize: 11,
-    lineHeight: 15,
-    color: colors.primary,
-    includeFontPadding: false,
-  },
-  ctxText: {
-    fontFamily: fonts.regular,
-    fontSize: 11.5,
-    lineHeight: 16,
-    color: TEXT_2,
-    includeFontPadding: false,
-  },
-  composer: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
-  attachBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "#EEF0FF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  inputWrap: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    minHeight: 44,
-    maxHeight: 120,
-    paddingHorizontal: 14,
-    borderRadius: 22,
-    backgroundColor: SURFACE,
-    gap: 8,
-  },
-  input: {
-    flex: 1,
-    fontFamily: fonts.regular,
-    fontSize: 13.5,
-    lineHeight: 19,
-    color: TEXT,
     paddingVertical: 10,
-    includeFontPadding: false,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  sendBtn: {
+  pinnedRowText: {
+    fontFamily: fonts.regular,
+    fontSize: 13.5,
+  },
+  lightbox: {
+    flex: 1,
+    backgroundColor: "#000000",
+    justifyContent: "center",
+  },
+  lightboxClose: {
+    position: "absolute",
+    top: 48,
+    right: 16,
+    zIndex: 10,
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: colors.primary,
+    backgroundColor: "rgba(255,255,255,0.2)",
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: colors.primary,
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 5 },
-    elevation: 5,
   },
-
-  sheetTitle: {
+  lightboxImg: {
+    width: "100%",
+    height: "100%",
+  },
+  loadMoreBtn: {
+    alignSelf: "center",
+    marginVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  loadMoreText: {
     fontFamily: fonts.semiBold,
-    fontSize: 14,
-    lineHeight: 20,
-    color: TEXT,
-    paddingHorizontal: 12,
-    marginBottom: 10,
-    includeFontPadding: false,
+    fontSize: 12.5,
   },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    borderRadius: 14,
-  },
-  rowIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: "#EEF0FF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  rowLabel: {
-    fontFamily: fonts.medium,
-    fontSize: 13.5,
-    lineHeight: 19,
-    color: TEXT,
-    includeFontPadding: false,
-  },
-  rowSub: {
-    fontFamily: fonts.regular,
-    fontSize: 11,
-    lineHeight: 15,
-    color: MUTED,
-    includeFontPadding: false,
-  },
-  radio: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: LINE,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  radioDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: colors.primary,
-  },
-  check: {
-    width: 22,
-    height: 22,
-    borderRadius: 7,
-    borderWidth: 2,
-    borderColor: LINE,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  checkOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  primaryBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
+  translateLangRow: {
     gap: 8,
-    height: 48,
-    marginTop: 12,
-    marginHorizontal: 12,
-    borderRadius: 16,
-    backgroundColor: colors.primary,
+    paddingBottom: 12,
   },
-  primaryBtnText: {
-    fontFamily: fonts.semiBold,
-    fontSize: 14,
-    lineHeight: 20,
-    color: "#fff",
-    includeFontPadding: false,
-  },
-  cancelBtn: {
+  langPill: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 10,
-    backgroundColor: "#EEF0FF",
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
   },
-  cancelText: {
-    fontFamily: fonts.semiBold,
-    fontSize: 11.5,
-    lineHeight: 16,
-    color: colors.primary,
-    includeFontPadding: false,
-  },
-  empty: { alignItems: "center", gap: 8, paddingVertical: 26 },
-  emptyText: {
-    fontFamily: fonts.regular,
+  langPillText: {
+    fontFamily: fonts.medium,
     fontSize: 12.5,
-    lineHeight: 18,
-    color: MUTED,
-    includeFontPadding: false,
   },
-  schedPreview: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginHorizontal: 12,
-    marginBottom: 6,
+  translateBox: {
+    minHeight: 72,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
     padding: 12,
-    borderRadius: 14,
-    backgroundColor: SURFACE,
+    justifyContent: "center",
   },
-  schedPreviewText: {
-    flex: 1,
+  translateResultText: {
     fontFamily: fonts.regular,
-    fontSize: 12.5,
-    lineHeight: 18,
-    color: TEXT,
-    includeFontPadding: false,
+    fontSize: 14.5,
+    lineHeight: 20,
   },
-  reportInput: {
-    marginHorizontal: 12,
-    marginTop: 6,
-    minHeight: 64,
-    paddingHorizontal: 14,
-    borderRadius: 16,
-    backgroundColor: SURFACE,
-  },
-
-  emojiRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginHorizontal: 6,
-    marginBottom: 10,
-    padding: 6,
-    borderRadius: 28,
-    backgroundColor: SURFACE,
-  },
-  emojiBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  emojiBtnOn: { backgroundColor: "#E0E7FF" },
-  emoji: { fontSize: 24, lineHeight: 30 },
-
-  attachRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-around",
-    rowGap: 14,
-    paddingBottom: 8,
-  },
-  attachItem: { alignItems: "center", width: 66 },
-  attachIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  attachLabel: {
+  translateErrorText: {
     fontFamily: fonts.medium,
-    fontSize: 11,
-    lineHeight: 16,
-    color: TEXT_2,
-    marginTop: 6,
-    includeFontPadding: false,
+    fontSize: 13,
   },
-
-  toastWrap: { position: "absolute", left: 0, right: 0, alignItems: "center" },
-  toast: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    maxWidth: "88%",
-    paddingHorizontal: 16,
-    paddingVertical: 11,
-    borderRadius: 16,
-    backgroundColor: "#111827",
-  },
-  toastText: {
-    flexShrink: 1,
-    fontFamily: fonts.medium,
-    fontSize: 12.5,
-    lineHeight: 18,
-    color: "#fff",
-    includeFontPadding: false,
-  },
-  toastAction: {
-    fontFamily: fonts.semiBold,
-    fontSize: 12.5,
-    lineHeight: 18,
-    color: "#A5B4FC",
-    includeFontPadding: false,
+  translateActions: {
+    marginTop: 12,
   },
 });

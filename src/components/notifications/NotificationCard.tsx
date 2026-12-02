@@ -2,6 +2,7 @@ import React, { memo } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { alpha } from "../../theme/theme";
+import { secondaryFonts } from "../../theme/typography";
 import { Text, UiPalette, fonts, radius, usePalette } from "../ui";
 import { DANGER, INFO, SUCCESS, WARN } from "../settings/settings";
 import type { NotificationItem } from "../../lib/api/notifications.api";
@@ -202,7 +203,7 @@ const makeStyles = (p: UiPalette) =>
       marginRight: -4,
     },
     desc: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 12.5,
       lineHeight: 18,
       color: p.text2,
@@ -222,14 +223,14 @@ const makeStyles = (p: UiPalette) =>
       backgroundColor: p.surface,
     },
     catText: {
-      fontFamily: fonts.medium,
+      fontFamily: secondaryFonts.medium,
       fontSize: 10.5,
       lineHeight: 14,
       color: p.muted,
       includeFontPadding: false,
     },
     senderText: {
-      fontFamily: fonts.medium,
+      fontFamily: secondaryFonts.medium,
       fontSize: 11,
       lineHeight: 15,
       color: p.muted,
@@ -237,7 +238,7 @@ const makeStyles = (p: UiPalette) =>
       includeFontPadding: false,
     },
     time: {
-      fontFamily: fonts.medium,
+      fontFamily: secondaryFonts.medium,
       fontSize: 11,
       lineHeight: 15,
       color: p.muted,

@@ -1,4 +1,27 @@
+import { Platform } from "react-native";
 import { api } from "./client";
+import { appLockStorage } from "../storage/appLockStorage";
+
+async function getDeviceContext(): Promise<{
+  deviceId: string | undefined;
+  platform: string;
+  headers: Record<string, string>;
+}> {
+  const platform = Platform?.OS === "web" ? "web" : "mobile";
+  let deviceId: string | undefined;
+  try {
+    deviceId = await appLockStorage.getOrCreateDeviceId();
+  } catch {
+    deviceId = undefined;
+  }
+  const headers: Record<string, string> = {
+    "X-Client-Platform": platform,
+  };
+  if (deviceId) {
+    headers["X-Device-Id"] = deviceId;
+  }
+  return { deviceId, platform, headers };
+}
 
 export type VisibilityLevel =
   | "everyone"
@@ -202,7 +225,11 @@ export const privacyApi = {
 
     inFlightPrivacyPromise = (async () => {
       try {
-        const res = await api.get("/users/privacy");
+        const { deviceId, headers } = await getDeviceContext();
+        const res = await api.get("/users/privacy", {
+          ...(deviceId ? { params: { deviceId } } : {}),
+          headers,
+        });
         const raw = res.data?.data ?? res.data?.privacy ?? res.data ?? {};
         return normalizePrivacySettings(raw);
       } finally {
@@ -221,12 +248,17 @@ export const privacyApi = {
         cleanPatch[key] = val;
       }
     }
-    const headers: Record<string, string> = {};
+    const { deviceId, platform, headers: deviceHeaders } = await getDeviceContext();
+    const headers: Record<string, string> = { ...deviceHeaders };
     if (typeof cleanPatch.unlockToken === "string" && cleanPatch.unlockToken) {
       headers["X-Chat-Unlock-Token"] = cleanPatch.unlockToken;
     }
+    if (deviceId && cleanPatch.deviceId === undefined) {
+      cleanPatch.deviceId = deviceId;
+      cleanPatch.platform = platform;
+    }
     const res = await api.patch("/users/privacy", cleanPatch, {
-      ...(Object.keys(headers).length ? { headers } : {}),
+      headers,
     });
     const raw = res.data?.data ?? res.data?.privacy ?? res.data ?? cleanPatch;
     return normalizePrivacySettings(raw);
@@ -351,7 +383,17 @@ export const privacyApi = {
     pin: string;
     timeout?: AppLockTimeout;
   }): Promise<LockSetupResult> {
-    const res = await api.post("/users/lock/setup", payload);
+    const { deviceId, platform, headers } = await getDeviceContext();
+    const pinStr = typeof payload.pin === "string" ? payload.pin : String(payload.pin ?? "");
+    const res = await api.post(
+      "/users/lock/setup",
+      {
+        ...payload,
+        pin: pinStr,
+        ...(deviceId ? { deviceId, platform } : {}),
+      },
+      { headers },
+    );
     const d = res.data?.data ?? res.data ?? {};
     return {
       unlockToken: String(d.unlockToken ?? ""),
@@ -370,7 +412,17 @@ export const privacyApi = {
     chatId?: string;
     scope?: string;
   }): Promise<LockVerifyResult> {
-    const res = await api.post("/users/lock/verify", payload);
+    const { deviceId, platform, headers } = await getDeviceContext();
+    const pinStr = typeof payload.pin === "string" ? payload.pin : String(payload.pin ?? "");
+    const res = await api.post(
+      "/users/lock/verify",
+      {
+        ...payload,
+        pin: pinStr,
+        ...(deviceId ? { deviceId, platform } : {}),
+      },
+      { headers },
+    );
     const d = res.data?.data ?? res.data ?? {};
     return {
       unlockToken: String(d.unlockToken ?? ""),
@@ -385,12 +437,20 @@ export const privacyApi = {
     password?: string;
     unlockToken?: string;
   }): Promise<LockDisableResult> {
-    const headers: Record<string, string> = {};
+    const { deviceId, platform, headers: deviceHeaders } = await getDeviceContext();
+    const headers: Record<string, string> = { ...deviceHeaders };
     if (payload.unlockToken) {
       headers["X-Chat-Unlock-Token"] = payload.unlockToken;
     }
-    const res = await api.post("/users/lock/disable", payload, {
-      ...(Object.keys(headers).length ? { headers } : {}),
+    const body: Record<string, unknown> = {
+      ...payload,
+      ...(deviceId ? { deviceId, platform } : {}),
+    };
+    if (payload.pin !== undefined) {
+      body.pin = typeof payload.pin === "string" ? payload.pin : String(payload.pin ?? "");
+    }
+    const res = await api.post("/users/lock/disable", body, {
+      headers,
     });
     const d = res.data?.data ?? res.data ?? {};
     return {

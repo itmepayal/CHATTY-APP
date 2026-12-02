@@ -144,7 +144,8 @@ export const resolveNotificationVisual = (
 
 export type NotificationDestination =
   | { pathname: "/chat/[id]"; params: { id: string } }
-  | { pathname: "/groups" | "/calls" | "/chats" | "/settings/security" | "/settings/sessions" };
+  | { pathname: "/contact/[userId]"; params: { userId: string } }
+  | { pathname: "/groups" | "/calls" | "/chats" | "/contact-requests" | "/settings/security" | "/settings/sessions" };
 
 /**
  * Resolves a notification to an existing screen inside Chatty only when
@@ -189,11 +190,18 @@ export const resolveNotificationDestination = (
   }
 
   if (item.category === "contact") {
-    const peer = str("senderId") ?? str("userId") ?? (item.sender?.id || null);
-    if (peer) {
-      return { pathname: "/chat/[id]", params: { id: peer } };
+    if (
+      item.type === "contact_request_received" ||
+      item.type === "contact_request_rejected" ||
+      item.type === "contact_request_cancelled"
+    ) {
+      return { pathname: "/contact-requests" };
     }
-    return { pathname: "/chats" };
+    const peer = str("contactId") ?? str("senderId") ?? str("userId") ?? (item.sender?.id || null);
+    if (peer) {
+      return { pathname: "/contact/[userId]", params: { userId: peer } };
+    }
+    return { pathname: "/contact-requests" };
   }
 
   return null;

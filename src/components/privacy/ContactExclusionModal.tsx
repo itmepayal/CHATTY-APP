@@ -1,9 +1,11 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
   Image,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   TextInput,
@@ -45,17 +47,25 @@ export function ContactExclusionModal({
     usePrivacyStore();
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
 
+  const wasVisibleRef = useRef(false);
+
   useEffect(() => {
-    if (!visible) return;
-    setSelected(new Set((initialSelectedIds || []).map(String)));
-    setSearchQuery("");
-    if (!contactsLoaded) {
+    if (visible && !wasVisibleRef.current) {
+      setSelected(new Set((initialSelectedIds || []).map(String)));
+      setSearchQuery("");
+    }
+    wasVisibleRef.current = visible;
+  }, [visible, initialSelectedIds]);
+
+  useEffect(() => {
+    if (visible && !contactsLoaded) {
       void privacyStore.fetchContacts();
     }
-  }, [visible, initialSelectedIds, contactsLoaded]);
+  }, [visible, contactsLoaded]);
 
   const filteredContacts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -114,6 +124,19 @@ export function ContactExclusionModal({
         style={[st.safe, { backgroundColor: p.bg }]}
       >
         <View style={[st.header, { borderBottomColor: p.line }]}>
+          <View
+            style={[
+              st.headerIcon,
+              {
+                backgroundColor: alpha(
+                  accentColor,
+                  p.isDarkBg ? 0.2 : 0.12,
+                ),
+              },
+            ]}
+          >
+            <Ionicons name="people-outline" size={19} color={accentColor} />
+          </View>
           <View style={st.headerText}>
             <Text style={[st.title, { color: p.text }]} numberOfLines={1}>
               {title}
@@ -125,220 +148,284 @@ export function ContactExclusionModal({
           <Pressable
             onPress={onClose}
             disabled={saving}
-            hitSlop={8}
+            hitSlop={6}
             accessibilityRole="button"
             accessibilityLabel="Close contact exclusion picker"
-            style={st.closeBtn}
+            style={({ pressed }) => [
+              st.closeBtn,
+              { backgroundColor: p.surface },
+              pressed && { opacity: 0.65 },
+            ]}
           >
-            <Ionicons name="close-circle" size={24} color={p.muted} />
+            <Ionicons name="close" size={18} color={p.text2} />
           </Pressable>
         </View>
 
-        <View style={[st.controls, { borderBottomColor: p.line }]}>
-          <View
-            style={[
-              st.searchBox,
-              { backgroundColor: p.surface, borderColor: p.line },
-            ]}
-          >
-            <Ionicons name="search-outline" size={16} color={p.muted} />
-            <TextInput
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              placeholder="Search contacts..."
-              placeholderTextColor={p.muted}
-              style={[st.searchInput, { color: p.text }]}
-              autoCorrect={false}
-              autoCapitalize="none"
-              accessibilityLabel="Search contacts"
-            />
-            {searchQuery.length > 0 ? (
-              <Pressable onPress={() => setSearchQuery("")} hitSlop={8}>
-                <Ionicons name="close-circle" size={16} color={p.muted} />
-              </Pressable>
-            ) : null}
-          </View>
-
-          <View style={st.actionMetaRow}>
-            <Text style={[st.countText, { color: p.text2 }]}>
-              {selected.size} {isExclude ? "excluded" : "included"} of{" "}
-              {contacts.length}
-            </Text>
-            <View style={st.metaBtns}>
-              <Pressable
-                onPress={clearAll}
-                disabled={selected.size === 0 || saving}
-                accessibilityRole="button"
-                accessibilityLabel="Clear all selected contacts"
-              >
-                <Text
-                  style={[
-                    st.metaAction,
-                    { color: p.muted, opacity: selected.size === 0 ? 0.4 : 1 },
-                  ]}
-                >
-                  Clear all
-                </Text>
-              </Pressable>
-              <Text style={{ color: p.line }}>•</Text>
-              <Pressable
-                onPress={selectAll}
-                disabled={contacts.length === 0 || saving}
-                accessibilityRole="button"
-                accessibilityLabel="Select all contacts"
-              >
-                <Text
-                  style={[
-                    st.metaAction,
-                    { color: p.primary, opacity: contacts.length === 0 ? 0.4 : 1 },
-                  ]}
-                >
-                  Select all
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-
-        <View style={st.body}>
-          {contactsError ? (
-            <View style={st.centerBox}>
-              <Banner tone="danger" text={contactsError} />
-              <ActionButton
-                label="Retry"
-                icon="refresh-outline"
-                variant="ghost"
-                onPress={() => {
-                  void privacyStore.fetchContacts(true);
-                }}
+        <KeyboardAvoidingView
+          style={st.flex}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <View style={[st.controls, { borderBottomColor: p.line }]}>
+            <View
+              style={[
+                st.searchBox,
+                {
+                  backgroundColor: searchFocused ? p.card : p.surface,
+                  borderColor: searchFocused ? p.primary : p.line,
+                },
+              ]}
+            >
+              <Ionicons
+                name="search-outline"
+                size={16}
+                color={searchFocused ? p.primary : p.muted}
               />
+              <TextInput
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setSearchFocused(false)}
+                placeholder="Search contacts…"
+                placeholderTextColor={p.muted}
+                style={[st.searchInput, { color: p.text }]}
+                autoCorrect={false}
+                autoCapitalize="none"
+                accessibilityLabel="Search contacts"
+              />
+              {searchQuery.length > 0 ? (
+                <Pressable
+                  onPress={() => setSearchQuery("")}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear search"
+                >
+                  <Ionicons name="close-circle" size={17} color={p.muted} />
+                </Pressable>
+              ) : null}
             </View>
-          ) : loadingContacts && !contactsLoaded ? (
-            <View style={st.centerBox}>
-              <ActivityIndicator size="small" color={p.primary} />
-              <Text style={[st.sub, { color: p.muted }]}>
-                Loading contacts…
-              </Text>
-            </View>
-          ) : filteredContacts.length === 0 ? (
-            <View style={st.centerBox}>
-              <Ionicons name="people-outline" size={32} color={p.muted} />
-              <Text style={[st.emptyTitle, { color: p.text }]}>
-                No contacts found
-              </Text>
-              <Text style={[st.sub, { color: p.muted, textAlign: "center" }]}>
-                {searchQuery
-                  ? "Try a different search term"
-                  : "Add contacts to customize privacy"}
-              </Text>
-            </View>
-          ) : (
-            <FlatList
-              data={filteredContacts}
-              keyExtractor={(c) => c.id}
-              contentContainerStyle={st.listContent}
-              renderItem={({ item }) => {
-                const isSelected = selected.has(item.id);
-                return (
-                  <Pressable
-                    onPress={() => toggleUser(item.id)}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: isSelected }}
-                    accessibilityLabel={item.fullName}
-                    style={[
-                      st.contactRow,
-                      {
-                        backgroundColor: isSelected
-                          ? alpha(accentColor, 0.09)
-                          : p.card,
-                        borderColor: isSelected
-                          ? alpha(accentColor, 0.35)
-                          : p.line,
-                      },
-                    ]}
-                  >
-                    {item.avatar ? (
-                      <Image
-                        source={{ uri: item.avatar }}
-                        style={st.avatarImg}
-                      />
-                    ) : (
-                      <View
-                        style={[
-                          st.avatarPlaceholder,
-                          { backgroundColor: alpha(p.primary, 0.14) },
-                        ]}
-                      >
-                        <Text style={[st.avatarInitial, { color: p.primary }]}>
-                          {item.fullName.charAt(0).toUpperCase()}
-                        </Text>
-                      </View>
-                    )}
 
-                    <View style={st.rowInfo}>
-                      <Text
-                        style={[st.rowName, { color: p.text }]}
-                        numberOfLines={1}
-                      >
-                        {item.fullName}
-                      </Text>
-                      {item.username ? (
-                        <Text
-                          style={[st.rowHandle, { color: p.muted }]}
-                          numberOfLines={1}
-                        >
-                          @{item.username}
-                        </Text>
-                      ) : null}
-                    </View>
+            <View style={st.actionMetaRow}>
+              <View
+                style={[
+                  st.countPill,
+                  {
+                    backgroundColor: alpha(
+                      selected.size > 0 ? accentColor : p.muted,
+                      selected.size > 0 ? 0.12 : 0.08,
+                    ),
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    st.countText,
+                    { color: selected.size > 0 ? accentColor : p.text2 },
+                  ]}
+                >
+                  {selected.size} {isExclude ? "excluded" : "included"} of{" "}
+                  {contacts.length}
+                </Text>
+              </View>
 
-                    <View
-                      style={[
-                        st.checkCircle,
+              <View style={st.metaBtns}>
+                <Pressable
+                  onPress={clearAll}
+                  disabled={selected.size === 0 || saving}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear all selected contacts"
+                  style={({ pressed }) => [
+                    st.metaPill,
+                    {
+                      backgroundColor: p.surface,
+                      borderColor: p.line,
+                      opacity: selected.size === 0 || saving ? 0.45 : 1,
+                    },
+                    pressed && { opacity: 0.7 },
+                  ]}
+                >
+                  <Text style={[st.metaAction, { color: p.text2 }]}>
+                    Clear all
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={selectAll}
+                  disabled={contacts.length === 0 || saving}
+                  accessibilityRole="button"
+                  accessibilityLabel="Select all contacts"
+                  style={({ pressed }) => [
+                    st.metaPill,
+                    {
+                      backgroundColor: alpha(p.primary, 0.1),
+                      borderColor: alpha(p.primary, 0.25),
+                      opacity: contacts.length === 0 || saving ? 0.45 : 1,
+                    },
+                    pressed && { opacity: 0.7 },
+                  ]}
+                >
+                  <Text style={[st.metaAction, { color: p.primary }]}>
+                    Select all
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+
+          <View style={st.body}>
+            {contactsError ? (
+              <View style={st.centerBox}>
+                <Banner tone="danger" text={contactsError} />
+                <ActionButton
+                  label="Retry"
+                  icon="refresh-outline"
+                  variant="ghost"
+                  onPress={() => {
+                    void privacyStore.fetchContacts(true);
+                  }}
+                />
+              </View>
+            ) : loadingContacts && !contactsLoaded ? (
+              <View style={st.centerBox}>
+                <ActivityIndicator size="small" color={p.primary} />
+                <Text style={[st.sub, { color: p.muted }]}>
+                  Loading contacts…
+                </Text>
+              </View>
+            ) : filteredContacts.length === 0 ? (
+              <View style={st.centerBox}>
+                <View style={[st.emptyIcon, { backgroundColor: p.surface }]}>
+                  <Ionicons name="people-outline" size={26} color={p.muted} />
+                </View>
+                <Text style={[st.emptyTitle, { color: p.text }]}>
+                  No contacts found
+                </Text>
+                <Text style={[st.sub, { color: p.muted, textAlign: "center" }]}>
+                  {searchQuery
+                    ? "Try a different search term"
+                    : "Add contacts to customize privacy"}
+                </Text>
+              </View>
+            ) : (
+              <FlatList
+                data={filteredContacts}
+                keyExtractor={(c) => c.id}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={st.listContent}
+                renderItem={({ item }) => {
+                  const isSelected = selected.has(item.id);
+                  return (
+                    <Pressable
+                      onPress={() => toggleUser(item.id)}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: isSelected }}
+                      accessibilityLabel={item.fullName}
+                      style={({ pressed }) => [
+                        st.contactRow,
                         {
-                          backgroundColor: isSelected ? accentColor : p.surface,
-                          borderColor: isSelected ? accentColor : p.line,
+                          backgroundColor: isSelected
+                            ? alpha(accentColor, p.isDarkBg ? 0.16 : 0.08)
+                            : p.card,
+                          borderColor: isSelected
+                            ? alpha(accentColor, 0.36)
+                            : p.line,
                         },
+                        pressed && { opacity: 0.8 },
                       ]}
                     >
-                      {isSelected ? (
-                        <Ionicons
-                          name={isExclude ? "ban-outline" : "checkmark"}
-                          size={14}
-                          color="#FFFFFF"
+                      {item.avatar ? (
+                        <Image
+                          source={{ uri: item.avatar }}
+                          style={st.avatarImg}
                         />
-                      ) : null}
-                    </View>
-                  </Pressable>
-                );
+                      ) : (
+                        <View
+                          style={[
+                            st.avatarPlaceholder,
+                            {
+                              backgroundColor: alpha(
+                                isSelected ? accentColor : p.primary,
+                                0.14,
+                              ),
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              st.avatarInitial,
+                              { color: isSelected ? accentColor : p.primary },
+                            ]}
+                          >
+                            {item.fullName.charAt(0).toUpperCase()}
+                          </Text>
+                        </View>
+                      )}
+
+                      <View style={st.rowInfo}>
+                        <Text
+                          style={[st.rowName, { color: p.text }]}
+                          numberOfLines={1}
+                        >
+                          {item.fullName}
+                        </Text>
+                        {item.username ? (
+                          <Text
+                            style={[st.rowHandle, { color: p.muted }]}
+                            numberOfLines={1}
+                          >
+                            @{item.username}
+                          </Text>
+                        ) : null}
+                      </View>
+
+                      <View
+                        style={[
+                          st.checkCircle,
+                          {
+                            backgroundColor: isSelected
+                              ? accentColor
+                              : p.surface,
+                            borderColor: isSelected ? accentColor : p.line,
+                          },
+                        ]}
+                      >
+                        {isSelected ? (
+                          <Ionicons
+                            name={isExclude ? "ban-outline" : "checkmark"}
+                            size={14}
+                            color="#FFFFFF"
+                          />
+                        ) : null}
+                      </View>
+                    </Pressable>
+                  );
+                }}
+              />
+            )}
+          </View>
+
+          <View
+            style={[
+              st.footer,
+              { borderTopColor: p.line, backgroundColor: p.card },
+            ]}
+          >
+            <ActionButton
+              label="Cancel"
+              variant="ghost"
+              flex={1}
+              disabled={saving}
+              onPress={onClose}
+            />
+            <ActionButton
+              label="Save Changes"
+              variant="primary"
+              flex={1.4}
+              loading={saving}
+              onPress={() => {
+                void handleSave();
               }}
             />
-          )}
-        </View>
-
-        <View
-          style={[
-            st.footer,
-            { borderTopColor: p.line, backgroundColor: p.card },
-          ]}
-        >
-          <ActionButton
-            label="Cancel"
-            variant="ghost"
-            flex={1}
-            disabled={saving}
-            onPress={onClose}
-          />
-          <ActionButton
-            label="Save Changes"
-            variant="primary"
-            flex={1.4}
-            loading={saving}
-            onPress={() => {
-              void handleSave();
-            }}
-          />
-        </View>
+          </View>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </Modal>
   );
@@ -346,19 +433,26 @@ export function ContactExclusionModal({
 
 const st = StyleSheet.create({
   safe: { flex: 1 },
+  flex: { flex: 1 },
   header: {
     flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
+    alignItems: "center",
     paddingHorizontal: 16,
     paddingVertical: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
     gap: 12,
   },
-  headerText: { flex: 1, minWidth: 0, gap: 3 },
+  headerIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerText: { flex: 1, minWidth: 0, gap: 2 },
   title: {
-    fontFamily: fonts.semiBold,
-    fontSize: 16,
+    fontFamily: fonts.bold,
+    fontSize: 16.5,
     includeFontPadding: false,
   },
   sub: {
@@ -366,7 +460,13 @@ const st = StyleSheet.create({
     fontSize: 12,
     lineHeight: 17,
   },
-  closeBtn: { paddingTop: 2 },
+  closeBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   controls: {
     paddingHorizontal: 16,
     paddingVertical: 12,
@@ -377,10 +477,10 @@ const st = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    height: 42,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
+    height: 44,
+    paddingHorizontal: 13,
+    borderRadius: 13,
+    borderWidth: 1,
   },
   searchInput: {
     flex: 1,
@@ -393,19 +493,35 @@ const st = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 8,
+  },
+  countPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
   },
   countText: {
-    fontFamily: fonts.medium,
-    fontSize: 12,
+    fontFamily: fonts.semiBold,
+    fontSize: 11.5,
+    includeFontPadding: false,
   },
   metaBtns: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
+  },
+  metaPill: {
+    minHeight: 34,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
   metaAction: {
     fontFamily: fonts.semiBold,
     fontSize: 12,
+    includeFontPadding: false,
   },
   body: { flex: 1 },
   centerBox: {
@@ -415,9 +531,17 @@ const st = StyleSheet.create({
     padding: 24,
     gap: 10,
   },
+  emptyIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
   emptyTitle: {
     fontFamily: fonts.semiBold,
-    fontSize: 14,
+    fontSize: 15,
   },
   listContent: {
     padding: 14,
@@ -427,29 +551,31 @@ const st = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    padding: 11,
-    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    minHeight: 62,
+    borderRadius: 15,
     borderWidth: 1,
   },
   avatarImg: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
   },
   avatarPlaceholder: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     alignItems: "center",
     justifyContent: "center",
   },
   avatarInitial: {
     fontFamily: fonts.bold,
-    fontSize: 15,
+    fontSize: 15.5,
   },
   rowInfo: { flex: 1, minWidth: 0, gap: 2 },
   rowName: {
-    fontFamily: fonts.medium,
+    fontFamily: fonts.semiBold,
     fontSize: 14,
     includeFontPadding: false,
   },

@@ -207,7 +207,6 @@ export const userApi = {
       }
     }
 
-    dbg("FINAL PROFILE:", merged);
     return merged as UserProfile | null;
   },
 

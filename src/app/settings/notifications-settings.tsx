@@ -67,6 +67,7 @@ import {
   notificationSettingsStore,
   useNotificationSettingsStore,
 } from "../../lib/notifications/notificationSettingsStore";
+import { useToast } from "../../hooks/useToast";
 
 /* ───────────────────────────── Constants ───────────────────────────── */
 
@@ -473,6 +474,7 @@ function QuietTimeline({
 export default function NotificationsSettings() {
   const router = useRouter();
   const p = usePalette();
+  const toast = useToast();
 
   const {
     settings,
@@ -498,10 +500,6 @@ export default function NotificationsSettings() {
   const [permissionState, setPermissionState] =
     useState<NotificationPermissionState>("prompt");
   const [showSavedFeedback, setShowSavedFeedback] = useState(false);
-  const [statusNotice, setStatusNotice] = useState<{
-    tone: Tone;
-    text: string;
-  } | null>(null);
   const [isTesting, setIsTesting] = useState(false);
   const [testPreviewBanner, setTestPreviewBanner] = useState<{
     title: string;
@@ -516,19 +514,16 @@ export default function NotificationsSettings() {
   >(null);
 
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const testTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ringtoneTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showNotice = useCallback(
     (tone: Tone, text: string, durationMs = 3500) => {
-      setStatusNotice({ tone, text });
-      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
-      noticeTimerRef.current = setTimeout(() => {
-        setStatusNotice((cur) => (cur?.text === text ? null : cur));
-      }, durationMs);
+      const mapped =
+        tone === "danger" ? "error" : tone === "warn" ? "warning" : tone;
+      toast.show({ type: mapped, message: text, duration: durationMs });
     },
-    [],
+    [toast],
   );
 
   // "Saved" indicator only after an actual save completes
@@ -585,7 +580,6 @@ export default function NotificationsSettings() {
         appSub?.remove?.();
         backSub?.remove?.();
         if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
-        if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
         if (testTimerRef.current) clearTimeout(testTimerRef.current);
         if (ringtoneTimerRef.current) clearTimeout(ringtoneTimerRef.current);
       };
@@ -959,13 +953,6 @@ export default function NotificationsSettings() {
       {saveError ? (
         <>
           <Banner tone="danger" text={saveError} />
-          <Gap />
-        </>
-      ) : null}
-
-      {statusNotice ? (
-        <>
-          <Banner tone={statusNotice.tone} text={statusNotice.text} />
           <Gap />
         </>
       ) : null}

@@ -26,6 +26,10 @@ export type CreateScheduledPayload = {
   encrypted?: boolean;
   e2ee?: boolean;
   iv?: string | null;
+  senderDeviceId?: string;
+  keyVersion?: number;
+  algorithm?: string;
+  encryptionVersion?: number;
   keyEnvelopes?: MessageKeyEnvelope[];
   groupKeyVersion?: number | null;
   clientRequestId?: string;

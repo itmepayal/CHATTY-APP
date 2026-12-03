@@ -11,7 +11,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { alpha } from "../../theme/theme";
-import { Text, fonts, usePalette } from "../ui";
+import { Text, fonts, usePalette, secondaryFonts} from "../ui";
 import { ActionButton, DANGER, SUCCESS } from "../settings/settings";
 import type {
   PrivacySettings,
@@ -572,7 +572,7 @@ const st = StyleSheet.create({
     justifyContent: "center",
   },
   sub: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 12,
     lineHeight: 17,
   },

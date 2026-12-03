@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Text, fonts, usePalette } from "../../components/ui";
+import { Text, fonts, usePalette, secondaryFonts} from "../../components/ui";
 import {
   ActionButton,
   Banner,
@@ -971,7 +971,7 @@ const localStyles = StyleSheet.create({
     gap: 6,
   },
   detailsLine: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 12,
     lineHeight: 17,
     includeFontPadding: false,

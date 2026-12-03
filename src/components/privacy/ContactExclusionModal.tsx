@@ -14,7 +14,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { alpha } from "../../theme/theme";
-import { Text, fonts, usePalette } from "../ui";
+import { Text, fonts, usePalette, secondaryFonts} from "../ui";
 import { ActionButton, Banner, DANGER } from "../settings/settings";
 import {
   privacyStore,
@@ -456,7 +456,7 @@ const st = StyleSheet.create({
     includeFontPadding: false,
   },
   sub: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 12,
     lineHeight: 17,
   },
@@ -484,7 +484,7 @@ const st = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 13.5,
     paddingVertical: 0,
     includeFontPadding: false,
@@ -580,7 +580,7 @@ const st = StyleSheet.create({
     includeFontPadding: false,
   },
   rowHandle: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 12,
   },
   checkCircle: {

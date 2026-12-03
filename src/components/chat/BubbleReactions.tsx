@@ -1,5 +1,5 @@
 import React, { memo, useMemo } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { I18nManager, Pressable, StyleSheet, Text, View } from "react-native";
 import type { MessageReaction } from "../../lib/api/messages.api";
 import { alpha } from "../../theme/theme";
 import { fonts } from "../../theme/themes";
@@ -52,7 +52,7 @@ export const BubbleReactions = memo(function BubbleReactions({
     <View
       style={[
         s.row,
-        alignRight ? s.rowRight : s.rowLeft,
+        (alignRight !== I18nManager.isRTL) ? s.rowRight : s.rowLeft,
       ]}
     >
       {groups.map((g) => (

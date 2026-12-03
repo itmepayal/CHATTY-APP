@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Keyboard, StyleSheet, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Text, UiPalette, fonts, usePalette } from "../../components/ui";
+import { Text, UiPalette, fonts, usePalette, secondaryFonts} from "../../components/ui";
 import AppAlert from "../../components/common/AppAlert";
 import {
   ActionButton,
@@ -243,7 +243,7 @@ const makeStyles = (p: UiPalette) =>
       width: "100%",
     },
     hint: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 11.5,
       lineHeight: 16,
       color: p.muted,

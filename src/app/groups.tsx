@@ -1,20 +1,27 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, Pressable, SectionList, StyleSheet, View } from "react-native";
+import React, { useCallback, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  SectionList,
+  StyleSheet,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import {
   ActionSheet,
   Avatar,
-  BottomSheet,
   Badge,
+  BottomSheet,
   Caption,
   CaptionLine,
   EmptyState,
   Fab,
-  Field,
-  FieldLabel,
   HeaderButton,
-  IconName,
+  LINE,
   ListRow,
   MUTED,
   ONLINE,
@@ -31,242 +38,31 @@ import {
   StripSection,
   TabPills,
   Text,
-  Tint,
   colors,
   fonts,
   listContentStyle,
-  radius,
-  rowIconStyle,
+  secondaryFonts,
   useReduceMotion,
   useScrolled,
-  TEXT,
-  SURFACE,
 } from "../components/ui";
+import {
+  formatMessageTime,
+  formatSidebarMessagePreview,
+} from "../components/chat/chatTokens";
+import { useGroupsList, useGroupsStore } from "../hooks/useGroups";
+import { useToast } from "../hooks/useToast";
+import type { GroupSummary } from "../lib/api/groups.api";
+import { getAvatarTint } from "../lib/contacts/contactHelpers";
+import { groupsStore } from "../lib/groups/groupsStore";
 import { useNotificationUnreadCount } from "../lib/notifications/notificationStore";
+import { alpha } from "../theme/theme";
 
-type GroupCategory = "Work" | "Friends" | "Study";
-
-type Group = {
-  id: string;
-  name: string;
-  description: string;
-  message: string;
-  time: string;
-  members: number;
-  online: number;
-  unread: number;
-  category: GroupCategory;
-  tint: Tint;
-  icon: IconName;
-  pinned?: boolean;
-  muted?: boolean;
-  typing?: boolean;
-  mine?: boolean;
-  read?: boolean;
-};
-
-const INITIAL_GROUPS: Group[] = [
-  {
-    id: "2",
-    name: "Study Group",
-    description: "DSA and interview preparation",
-    message: "Priya: Let's solve today's problems! 🔥",
-    time: "2m",
-    members: 12,
-    online: 5,
-    unread: 4,
-    category: "Study",
-    tint: ["#EDE9FE", "#6D28D9"],
-    icon: "school",
-    pinned: true,
-  },
-  {
-    id: "3",
-    name: "Family Group",
-    description: "Our family conversations ❤️",
-    message: "Mom: Dinner is ready!",
-    time: "10m",
-    members: 9,
-    online: 3,
-    unread: 1,
-    category: "Friends",
-    tint: ["#FCE7F3", "#BE185D"],
-    icon: "home",
-  },
-  {
-    id: "4",
-    name: "Work Team",
-    description: "Project collaboration",
-    message: "Rahul: Meeting at 5 PM",
-    time: "24m",
-    members: 8,
-    online: 4,
-    unread: 2,
-    category: "Work",
-    tint: ["#DBEAFE", "#1D4ED8"],
-    icon: "briefcase",
-    pinned: true,
-  },
-  {
-    id: "5",
-    name: "Frontend Developers",
-    description: "React, React Native and UI",
-    message: "Amit: Check out this new design 🚀",
-    time: "35m",
-    members: 46,
-    online: 11,
-    unread: 7,
-    category: "Work",
-    tint: ["#FEF3C7", "#B45309"],
-    icon: "code-slash",
-  },
-  {
-    id: "6",
-    name: "Weekend Friends",
-    description: "Plans, photos and memories",
-    message: "Sneha: Where are we going?",
-    time: "1h",
-    members: 7,
-    online: 2,
-    unread: 0,
-    category: "Friends",
-    tint: ["#D1FAE5", "#047857"],
-    icon: "people",
-  },
-  {
-    id: "7",
-    name: "Backend Engineers",
-    description: "APIs, databases and architecture",
-    message: "You: Shared the API documentation",
-    time: "2h",
-    members: 32,
-    online: 8,
-    unread: 0,
-    category: "Work",
-    tint: ["#CFFAFE", "#0E7490"],
-    icon: "server",
-    muted: true,
-    mine: true,
-    read: true,
-  },
-  {
-    id: "8",
-    name: "Project Alpha",
-    description: "Building something great",
-    message: "Karan: PR has been merged",
-    time: "3h",
-    members: 6,
-    online: 2,
-    unread: 0,
-    category: "Work",
-    tint: ["#F3E8FF", "#9333EA"],
-    icon: "rocket",
-  },
-  {
-    id: "9",
-    name: "Placement Preparation",
-    description: "Interview questions and resources",
-    message: "Neha: Uploaded aptitude notes",
-    time: "5h",
-    members: 24,
-    online: 6,
-    unread: 0,
-    category: "Study",
-    tint: ["#FFE4E6", "#BE123C"],
-    icon: "book",
-  },
-];
-
-const TABS = ["All", "Unread", "Work", "Friends", "Study"] as const;
+const TABS = ["All", "Unread", "Archived"] as const;
 type GroupTab = (typeof TABS)[number];
-
-function CreateGroupSheet({
-  visible,
-  onClose,
-  onCreate,
-}: {
-  visible: boolean;
-  onClose: () => void;
-  onCreate: (name: string, description: string) => void;
-}) {
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-
-  useEffect(() => {
-    if (!visible) {
-      setName("");
-      setDescription("");
-    }
-  }, [visible]);
-
-  const submit = () => {
-    if (!name.trim()) {
-      Alert.alert("Group name required", "Please enter a name for your group.");
-      return;
-    }
-    onCreate(name.trim(), description.trim());
-  };
-
-  return (
-    <BottomSheet visible={visible} onClose={onClose}>
-      <View style={local.form}>
-        <View style={local.formHeader}>
-          <View style={local.formIcon}>
-            <Ionicons name="people" size={22} color={colors.primary} />
-          </View>
-          <View style={local.formHeaderText}>
-            <Text style={local.formTitle}>Create new group</Text>
-            <Text style={local.formSub}>Bring your people together.</Text>
-          </View>
-          <Pressable
-            onPress={onClose}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel="Close create group"
-          >
-            <Ionicons name="close" size={22} color={MUTED} />
-          </Pressable>
-        </View>
-
-        <FieldLabel>Group name</FieldLabel>
-        <Field
-          value={name}
-          onChangeText={setName}
-          placeholder="e.g. Project Team"
-          maxLength={60}
-          autoFocus
-          returnKeyType="next"
-        />
-
-        <FieldLabel style={{ marginTop: 16 }}>
-          Description (optional)
-        </FieldLabel>
-        <Field
-          value={description}
-          onChangeText={setDescription}
-          placeholder="What is this group about?"
-          maxLength={160}
-          multiline
-          textAlignVertical="top"
-          style={local.textarea}
-        />
-
-        <PrimaryButton
-          label="Create group"
-          icon="add"
-          onPress={submit}
-          style={{ marginTop: 20 }}
-        />
-        <Text style={local.note}>
-          New groups are saved locally until connected to your API.
-        </Text>
-      </View>
-    </BottomSheet>
-  );
-}
 
 export default function Groups() {
   const router = useRouter();
+  const toast = useToast();
   const go = useCallback(
     (path: string) => router.push(path as never),
     [router],
@@ -275,114 +71,136 @@ export default function Groups() {
   const reduceMotion = useReduceMotion();
   const { scrolled, onScroll } = useScrolled();
   const unreadNotifications = useNotificationUnreadCount();
+  const groupsState = useGroupsStore();
+  const {
+    activeGroups,
+    archivedGroups,
+    totalUnread,
+    invites,
+    loadingInvites,
+    invitesError,
+    typingByGroup,
+    loading,
+    refreshing,
+    error,
+    refresh,
+    acceptInvite,
+    declineInvite,
+    setArchive,
+  } = useGroupsList();
 
-  const [groups, setGroups] = useState<Group[]>(INITIAL_GROUPS);
   const [tab, setTab] = useState<GroupTab>("All");
   const [query, setQuery] = useState("");
   const [sheetId, setSheetId] = useState<string | null>(null);
-  const [createVisible, setCreateVisible] = useState(false);
+  const [invitesOpen, setInvitesOpen] = useState(false);
+  const [busyInviteId, setBusyInviteId] = useState<string | null>(null);
 
-  const update = useCallback((id: string, patch: Partial<Group>) => {
-    setGroups((prev) =>
-      prev.map((g) => (g.id === id ? { ...g, ...patch } : g)),
-    );
-  }, []);
-
-  const totalUnread = groups.reduce((n, g) => n + g.unread, 0);
-  const unreadCount = groups.filter((g) => g.unread > 0).length;
-  const sheetGroup = groups.find((g) => g.id === sheetId) ?? null;
   const q = query.trim().toLowerCase();
   const close = () => setSheetId(null);
 
+  const allKnownGroups = useMemo(
+    () => [...activeGroups, ...archivedGroups],
+    [activeGroups, archivedGroups],
+  );
+  const sheetGroup =
+    allKnownGroups.find((g) => String(g.id) === String(sheetId)) ?? null;
+
+  const unreadCount = useMemo(
+    () => activeGroups.filter((g) => (g.unreadCount || 0) > 0).length,
+    [activeGroups],
+  );
+
   const sections = useMemo(() => {
-    const filtered = groups.filter((g) => {
+    const source = tab === "Archived" ? archivedGroups : activeGroups;
+    const filtered = source.filter((g) => {
       const matchesTab =
-        tab === "All" ||
-        (tab === "Unread" && g.unread > 0) ||
-        g.category === tab;
+        tab !== "Unread" || (g.unreadCount || 0) > 0;
+      const preview = formatSidebarMessagePreview(g.lastMessage, {
+        isLocked: g.isLocked,
+      }).toLowerCase();
       const matchesQuery =
         !q ||
         g.name.toLowerCase().includes(q) ||
-        g.message.toLowerCase().includes(q) ||
-        g.description.toLowerCase().includes(q);
+        preview.includes(q) ||
+        (g.description || "").toLowerCase().includes(q);
       return matchesTab && matchesQuery;
     });
-    const pinned = filtered.filter((g) => g.pinned);
-    const rest = filtered.filter((g) => !g.pinned);
-    const out: { title: string; data: Group[] }[] = [];
-    if (pinned.length) out.push({ title: "Pinned", data: pinned });
-    if (rest.length) out.push({ title: "All groups", data: rest });
-    return out;
-  }, [groups, tab, q]);
+    if (filtered.length === 0) return [];
+    const title =
+      tab === "Archived"
+        ? "Archived groups"
+        : tab === "Unread"
+          ? "Unread groups"
+          : "All groups";
+    return [{ title, data: filtered }];
+  }, [activeGroups, archivedGroups, tab, q]);
 
-  const activeGroups = useMemo(
+  const activeNowGroups = useMemo(
     () =>
-      groups
-        .filter((g) => g.online > 0)
-        .sort((a, b) => b.online - a.online)
+      activeGroups
+        .filter((g) => g.members.some((m) => m.isOnline))
         .slice(0, 8),
-    [groups],
+    [activeGroups],
   );
 
-  const openGroup = useCallback((g: Group) => go(`/chat/${g.id}`), [go]);
+  const openGroup = useCallback(
+    (g: GroupSummary) => go(`/group/${encodeURIComponent(g.id)}`),
+    [go],
+  );
 
-  const createGroup = useCallback(
-    (name: string, description: string) => {
-      const newGroup: Group = {
-        id: `local-${Date.now()}`,
-        name,
-        description: description || "New group",
-        message: "Group created. Start chatting!",
-        time: "Now",
-        members: 1,
-        online: 1,
-        unread: 0,
-        category: "Friends",
-        tint: ["#EDE9FE", "#6D28D9"],
-        icon: "people",
-      };
-      setGroups((prev) => [newGroup, ...prev]);
-      setTab("All");
-      setQuery("");
-      setCreateVisible(false);
+  const handleLeaveOrDelete = useCallback(
+    (g: GroupSummary) => {
+      close();
+      const isOwner = Boolean(
+        groupsState.activeUserId &&
+          String(g.owner) === String(groupsState.activeUserId),
+      );
       Alert.alert(
-        "Group created",
-        "The group has been added to this screen. Connect your group API to persist it and add actual members.",
+        isOwner ? "Delete group?" : "Leave group?",
+        isOwner
+          ? `Permanently delete "${g.name}" for all members?`
+          : `Leave "${g.name}"?`,
         [
-          { text: "OK" },
-          { text: "Open group", onPress: () => openGroup(newGroup) },
+          { text: "Cancel", style: "cancel" },
+          {
+            text: isOwner ? "Delete" : "Leave",
+            style: "destructive",
+            onPress: () => {
+              const op = isOwner
+                ? groupsStore.deleteGroup(g.id)
+                : groupsStore.leaveGroup(g.id);
+              void op
+                .then(() =>
+                  toast.success(isOwner ? "Group deleted" : "Left group"),
+                )
+                .catch((err: any) =>
+                  toast.error(err?.message || "Action failed"),
+                );
+            },
+          },
         ],
       );
     },
-    [openGroup],
+    [groupsState.activeUserId, toast],
   );
-
-  const confirmDelete = (g: Group) => {
-    close();
-    Alert.alert(
-      "Remove group?",
-      `Remove "${g.name}" from this screen? This demo action does not delete anything from your backend.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Remove",
-          style: "destructive",
-          onPress: () => setGroups((prev) => prev.filter((x) => x.id !== g.id)),
-        },
-      ],
-    );
-  };
 
   const emptyTitle = q
     ? `No results for “${query.trim()}”`
     : tab === "Unread"
       ? "All caught up!"
-      : "No groups yet";
+      : tab === "Archived"
+        ? "No archived groups"
+        : error
+          ? "Couldn't load groups"
+          : "No groups yet";
+
   const emptySub = q
     ? "Check the spelling or try a different name."
     : tab === "Unread"
       ? "You have no unread group messages."
-      : "Create a group and start a conversation with your people.";
+      : tab === "Archived"
+        ? "Groups you archive will appear here."
+        : error || "Create a group and start chatting with your people.";
 
   return (
     <Screen>
@@ -397,9 +215,18 @@ export default function Groups() {
         actions={
           <>
             <HeaderButton
+              icon="mail-outline"
+              label="Group invitations"
+              onPress={() => {
+                setInvitesOpen(true);
+                void groupsStore.fetchInvites().catch(() => {});
+              }}
+              badgeCount={invites.length}
+            />
+            <HeaderButton
               icon="people-outline"
               label="Create a group"
-              onPress={() => setCreateVisible(true)}
+              onPress={() => go("/new-group")}
             />
             <HeaderButton
               icon="notifications-outline"
@@ -420,106 +247,160 @@ export default function Groups() {
           tabs={TABS}
           active={tab}
           onChange={setTab}
-          badges={{ Unread: unreadCount }}
+          badges={{
+            Unread: unreadCount,
+            Archived: archivedGroups.length,
+          }}
         />
       </ScreenTop>
 
       <SectionList
         sections={sections}
-        keyExtractor={(g) => g.id}
+        keyExtractor={(g) => String(g.id)}
         stickySectionHeadersEnabled={false}
         onScroll={onScroll}
         scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={listContentStyle}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing || loading}
+            onRefresh={() => void refresh().catch(() => {})}
+          />
+        }
         ListHeaderComponent={
-          !q && tab === "All" && activeGroups.length > 0 ? (
-            <StripSection
-              title="Active groups"
-              right={
-                <View style={local.live}>
-                  <View style={local.liveDot} />
-                  <Text style={local.liveText}>LIVE</Text>
+          <>
+            {invites.length > 0 && !q && (
+              <Pressable
+                onPress={() => {
+                  setInvitesOpen(true);
+                  void groupsStore.fetchInvites().catch(() => {});
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="View pending group invitations"
+                style={local.inviteBanner}
+              >
+                <View style={local.inviteBannerIcon}>
+                  <Ionicons name="mail-unread" size={18} color={colors.primary} />
                 </View>
-              }
-            >
-              {activeGroups.map((g) => (
-                <StripItem
-                  key={g.id}
-                  label={g.name.split(" ")[0]}
-                  accessibilityLabel={`${g.name}, ${g.online} online`}
-                  onPress={() => openGroup(g)}
-                  avatar={
-                    <Avatar icon={g.icon} tint={g.tint} size={46} online />
-                  }
-                />
-              ))}
-            </StripSection>
-          ) : undefined
+                <View style={{ flex: 1 }}>
+                  <Text style={local.inviteBannerTitle}>
+                    {invites.length} pending group{" "}
+                    {invites.length === 1 ? "invitation" : "invitations"}
+                  </Text>
+                  <Text style={local.inviteBannerSub}>
+                    Tap to review and accept or decline
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={MUTED} />
+              </Pressable>
+            )}
+            {!q && tab === "All" && activeNowGroups.length > 0 ? (
+              <StripSection
+                title="Active groups"
+                right={
+                  <View style={local.live}>
+                    <View style={local.liveDot} />
+                    <Text style={local.liveText}>LIVE</Text>
+                  </View>
+                }
+              >
+                {activeNowGroups.map((g) => (
+                  <StripItem
+                    key={g.id}
+                    label={g.name.split(" ")[0]}
+                    accessibilityLabel={`${g.name}`}
+                    onPress={() => openGroup(g)}
+                    avatar={
+                      <Avatar
+                        name={g.name}
+                        uri={g.avatar ?? null}
+                        tint={getAvatarTint(g.id)}
+                        size={46}
+                        online
+                      />
+                    }
+                  />
+                ))}
+              </StripSection>
+            ) : null}
+          </>
         }
         renderSectionHeader={({ section }) => (
           <SectionHeader title={section.title} count={section.data.length} />
         )}
         renderItem={({ item, index }) => {
-          const unread = item.unread > 0;
+          const unreadCountItem = item.unreadCount || 0;
+          const unread = unreadCountItem > 0;
+          const memberCount = item.memberCount ?? item.members.length;
+          const onlineCount = item.members.filter((m) => m.isOnline).length;
+          const typingList = Object.values(typingByGroup[item.id] || {});
+          const isTyping = typingList.length > 0;
+          const previewText = isTyping
+            ? typingList.length === 1
+              ? `${typingList[0].fullName || "Someone"} is typing...`
+              : `${typingList.length} people typing...`
+            : formatSidebarMessagePreview(item.lastMessage, {
+                isLocked: item.isLocked,
+                isMine: Boolean(
+                  groupsState.activeUserId &&
+                    item.lastMessage?.senderId &&
+                    String(item.lastMessage.senderId) ===
+                      String(groupsState.activeUserId),
+                ),
+              });
+          const timeLabel = formatMessageTime(
+            item.lastMessageAt || item.updatedAt || item.createdAt,
+          );
+
           return (
             <ListRow
               index={index}
               reduceMotion={reduceMotion}
               avatar={
                 <Avatar
-                  icon={item.icon}
-                  tint={item.tint}
-                  online={item.online > 0}
+                  name={item.name}
+                  uri={item.avatar ?? null}
+                  tint={getAvatarTint(item.id)}
+                  online={onlineCount > 0}
                 />
               }
               title={item.name}
               titleStrong={unread}
-              time={item.time}
+              time={timeLabel}
               timeStrong={unread}
               onPress={() => openGroup(item)}
               onLongPress={() => setSheetId(item.id)}
               accessibilityHint="Long press for group options"
-              accessibilityLabel={`${item.name}, ${item.members} members, ${item.online} online`}
+              accessibilityLabel={`${item.name}, ${memberCount} members`}
               metaLine={
                 <CaptionLine>
                   <Ionicons name="people-outline" size={13} color={MUTED} />
-                  <Caption>{item.members} members</Caption>
-                  <View style={local.dotSep} />
-                  <View style={local.liveDot} />
-                  <Caption tone="online">{item.online} online</Caption>
+                  <Caption>{memberCount} members</Caption>
+                  {onlineCount > 0 && (
+                    <>
+                      <View style={local.dotSep} />
+                      <View style={local.liveDot} />
+                      <Caption tone="online">{onlineCount} online</Caption>
+                    </>
+                  )}
                 </CaptionLine>
               }
             >
-              {item.mine && (
+              {item.e2ee && (
                 <Ionicons
-                  name="checkmark-done"
-                  size={15}
-                  color={item.read ? colors.primary : MUTED}
-                  style={rowIconStyle}
-                />
-              )}
-              {item.pinned && (
-                <Ionicons
-                  name="pin"
+                  name="lock-closed"
                   size={12}
                   color={MUTED}
-                  style={rowIconStyle}
+                  style={{ marginRight: 4 }}
                 />
               )}
-              <PreviewText strong={unread} accent={item.typing}>
-                {item.message}
+              <PreviewText strong={unread} accent={isTyping}>
+                {previewText}
               </PreviewText>
               <RowMeta>
-                {item.muted && (
-                  <Ionicons
-                    name="notifications-off-outline"
-                    size={13}
-                    color={MUTED}
-                  />
-                )}
-                {unread && <Badge count={item.unread} muted={item.muted} />}
+                {unread && <Badge count={unreadCountItem} />}
               </RowMeta>
             </ListRow>
           );
@@ -531,11 +412,13 @@ export default function Groups() {
             title={emptyTitle}
             subtitle={emptySub}
             action={
-              !q && tab !== "Unread" ? (
+              !q && tab === "All" ? (
                 <PrimaryButton
-                  label="Create group"
-                  icon="add"
-                  onPress={() => setCreateVisible(true)}
+                  label={error ? "Retry" : "Create group"}
+                  icon={error ? "refresh" : "add"}
+                  onPress={() =>
+                    error ? void refresh().catch(() => {}) : go("/new-group")
+                  }
                   style={{ marginTop: 16, height: 42 }}
                 />
               ) : undefined
@@ -547,7 +430,7 @@ export default function Groups() {
       <Fab
         icon="add"
         label="Create new group"
-        onPress={() => setCreateVisible(true)}
+        onPress={() => go("/new-group")}
       />
 
       <ActionSheet
@@ -556,16 +439,16 @@ export default function Groups() {
         title={sheetGroup?.name}
         subtitle={
           sheetGroup
-            ? `${sheetGroup.members} members · ${sheetGroup.online} online`
+            ? `${sheetGroup.memberCount ?? sheetGroup.members.length} members`
             : undefined
         }
         avatar={
           sheetGroup && (
             <Avatar
-              icon={sheetGroup.icon}
-              tint={sheetGroup.tint}
+              name={sheetGroup.name}
+              uri={sheetGroup.avatar ?? null}
+              tint={getAvatarTint(sheetGroup.id)}
               size={42}
-              online={sheetGroup.online > 0}
             />
           )
         }
@@ -576,62 +459,143 @@ export default function Groups() {
               icon="information-circle-outline"
               label="Group information"
               onPress={() => {
+                const gid = sheetGroup.id;
                 close();
-                Alert.alert(
-                  sheetGroup.name,
-                  `${sheetGroup.description}\n\n${sheetGroup.members} members\n${sheetGroup.online} online`,
-                );
+                go(`/group-info/${encodeURIComponent(gid)}`);
               }}
             />
             <SheetAction
-              icon={sheetGroup.pinned ? "pin-outline" : "pin"}
-              label={sheetGroup.pinned ? "Unpin group" : "Pin group"}
+              icon="archive-outline"
+              label={sheetGroup.isArchived ? "Unarchive group" : "Archive group"}
               onPress={() => {
-                update(sheetGroup.id, { pinned: !sheetGroup.pinned });
+                const gid = sheetGroup.id;
+                const nextArchived = !sheetGroup.isArchived;
                 close();
+                void setArchive(gid, nextArchived)
+                  .then(() =>
+                    toast.success(
+                      nextArchived ? "Group archived" : "Group unarchived",
+                    ),
+                  )
+                  .catch((err: any) =>
+                    toast.error(err?.message || "Failed to update archive"),
+                  );
               }}
             />
             <SheetAction
-              icon={
-                sheetGroup.muted
-                  ? "notifications-outline"
-                  : "notifications-off-outline"
-              }
+              icon="exit-outline"
               label={
-                sheetGroup.muted ? "Unmute notifications" : "Mute notifications"
+                groupsState.activeUserId &&
+                String(sheetGroup.owner) === String(groupsState.activeUserId)
+                  ? "Delete group"
+                  : "Leave group"
               }
-              onPress={() => {
-                update(sheetGroup.id, { muted: !sheetGroup.muted });
-                close();
-              }}
-            />
-            <SheetAction
-              icon={
-                sheetGroup.unread > 0 ? "checkmark-done" : "mail-unread-outline"
-              }
-              label={sheetGroup.unread > 0 ? "Mark as read" : "Mark as unread"}
-              onPress={() => {
-                update(sheetGroup.id, {
-                  unread: sheetGroup.unread > 0 ? 0 : 1,
-                });
-                close();
-              }}
-            />
-            <SheetAction
-              icon="trash-outline"
-              label="Remove group"
-              onPress={() => confirmDelete(sheetGroup)}
+              onPress={() => handleLeaveOrDelete(sheetGroup)}
               danger
             />
           </>
         )}
       </ActionSheet>
 
-      <CreateGroupSheet
-        visible={createVisible}
-        onClose={() => setCreateVisible(false)}
-        onCreate={createGroup}
-      />
+      <BottomSheet
+        visible={invitesOpen}
+        onClose={() => setInvitesOpen(false)}
+      >
+        <Text style={local.sheetTitle}>
+          Group Invitations ({invites.length})
+        </Text>
+        {loadingInvites && invites.length === 0 ? (
+          <View style={local.sheetCenter}>
+            <ActivityIndicator color={colors.primary} />
+          </View>
+        ) : invitesError && invites.length === 0 ? (
+          <View style={local.sheetCenter}>
+            <Text style={local.inviteSub}>{invitesError}</Text>
+            <PrimaryButton
+              label="Retry"
+              icon="refresh"
+              onPress={() => void groupsStore.fetchInvites().catch(() => {})}
+              style={{ marginTop: 10, height: 40 }}
+            />
+          </View>
+        ) : invites.length === 0 ? (
+          <View style={local.sheetCenter}>
+            <Ionicons name="mail-open-outline" size={28} color={MUTED} />
+            <Text style={local.inviteEmpty}>
+              You have no pending group invitations.
+            </Text>
+          </View>
+        ) : (
+          <ScrollView style={{ maxHeight: 360 }}>
+            {invites.map((inv) => {
+              const busy = busyInviteId === inv.id;
+              return (
+                <View key={inv.id} style={local.inviteCard}>
+                  <View style={local.inviteTopRow}>
+                    <Avatar
+                      name={inv.groupName}
+                      uri={inv.groupAvatar ?? null}
+                      tint={getAvatarTint(inv.groupId || inv.id)}
+                      size={42}
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text style={local.inviteName} numberOfLines={1}>
+                        {inv.groupName}
+                      </Text>
+                      <Text style={local.inviteSub} numberOfLines={2}>
+                        Invited by {inv.inviter.fullName}
+                        {inv.memberCount > 0 ? ` · ${inv.memberCount} members` : ""}
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={local.inviteBtns}>
+                    <Pressable
+                      disabled={busy}
+                      onPress={() => {
+                        setBusyInviteId(inv.id);
+                        void declineInvite(inv.id)
+                          .then(() => toast.info("Invitation declined"))
+                          .catch((err: any) =>
+                            toast.error(err?.message || "Failed to decline"),
+                          )
+                          .finally(() => setBusyInviteId(null));
+                      }}
+                      style={[local.inviteBtn, local.declineBtn]}
+                    >
+                      <Text style={local.declineBtnText}>Decline</Text>
+                    </Pressable>
+                    <Pressable
+                      disabled={busy}
+                      onPress={() => {
+                        setBusyInviteId(inv.id);
+                        void acceptInvite(inv.id)
+                          .then((res) => {
+                            toast.success(`Joined "${res.groupName}"`);
+                            setInvitesOpen(false);
+                            if (res.groupId) {
+                              go(`/group/${encodeURIComponent(res.groupId)}`);
+                            }
+                          })
+                          .catch((err: any) =>
+                            toast.error(err?.message || "Failed to join group"),
+                          )
+                          .finally(() => setBusyInviteId(null));
+                      }}
+                      style={[local.inviteBtn, local.acceptBtn]}
+                    >
+                      {busy ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <Text style={local.acceptBtnText}>Accept</Text>
+                      )}
+                    </Pressable>
+                  </View>
+                </View>
+              );
+            })}
+          </ScrollView>
+        )}
+      </BottomSheet>
     </Screen>
   );
 }
@@ -659,45 +623,100 @@ const local = StyleSheet.create({
     backgroundColor: "#CBD5E1",
     marginHorizontal: 2,
   },
-
-  form: { paddingHorizontal: 12 },
-  formHeader: {
+  inviteBanner: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    marginBottom: 20,
+    gap: 10,
+    marginHorizontal: 16,
+    marginTop: 10,
+    marginBottom: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 14,
+    backgroundColor: alpha(colors.primary, 0.08),
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: alpha(colors.primary, 0.25),
   },
-  formIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.control,
-    backgroundColor: SURFACE,
+  inviteBannerIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: alpha(colors.primary, 0.14),
     alignItems: "center",
     justifyContent: "center",
   },
-  formHeaderText: { flex: 1 },
-  formTitle: {
+  inviteBannerTitle: {
     fontFamily: fonts.semiBold,
-    fontSize: 14,
-    lineHeight: 20,
-    color: TEXT,
+    fontSize: 13.5,
     includeFontPadding: false,
   },
-  formSub: {
-    fontFamily: fonts.regular,
-    fontSize: 11,
-    lineHeight: 16,
+  inviteBannerSub: {
+    fontFamily: secondaryFonts.regular,
+    fontSize: 11.5,
     color: MUTED,
     includeFontPadding: false,
   },
-  textarea: { minHeight: 80, paddingTop: 12, paddingBottom: 12 },
-  note: {
-    fontFamily: fonts.regular,
-    fontSize: 10.5,
-    lineHeight: 15,
+  sheetTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 16.5,
+    marginBottom: 10,
+  },
+  sheetCenter: {
+    alignItems: "center",
+    paddingVertical: 20,
+    gap: 8,
+  },
+  inviteEmpty: {
+    fontFamily: secondaryFonts.regular,
+    fontSize: 13.5,
     color: MUTED,
     textAlign: "center",
-    marginTop: 10,
-    includeFontPadding: false,
+  },
+  inviteCard: {
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: LINE,
+    gap: 10,
+  },
+  inviteTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  inviteName: {
+    fontFamily: fonts.semiBold,
+    fontSize: 14.5,
+  },
+  inviteSub: {
+    fontFamily: secondaryFonts.regular,
+    fontSize: 12,
+    color: MUTED,
+  },
+  inviteBtns: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  inviteBtn: {
+    flex: 1,
+    height: 36,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  declineBtn: {
+    backgroundColor: alpha(MUTED, 0.16),
+  },
+  declineBtnText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 13,
+    color: MUTED,
+  },
+  acceptBtn: {
+    backgroundColor: colors.primary,
+  },
+  acceptBtnText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 13,
+    color: "#FFFFFF",
   },
 });

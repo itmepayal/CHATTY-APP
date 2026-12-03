@@ -55,6 +55,7 @@ export type NotificationSocketHandlers = {
   onMessageLinkPreview?: (payload: { messageId: string; linkPreview: any }) => void;
   onThreadReply?: (payload: { parentMessageId: string; reply: any }) => void;
   onThreadUpdated?: (payload: {
+    groupId?: string;
     parentMessageId: string;
     threadReplyCount: number;
     threadLastReplyAt?: string;
@@ -73,11 +74,90 @@ export type NotificationSocketHandlers = {
     messageId: string;
     userId?: string;
     isGroup?: boolean;
+    groupId?: string | null;
   }) => void;
   onDisappearingUpdated?: (payload: {
     userId: string;
     seconds: number;
     by?: string;
+  }) => void;
+  onGroupCreated?: (payload: any) => void;
+  onGroupUpdated?: (payload: any) => void;
+  onGroupDeleted?: (payload: { groupId: string }) => void;
+  onGroupRemoved?: (payload: { groupId: string }) => void;
+  onGroupJoined?: (payload: { groupId: string; name?: string }) => void;
+  onGroupInviteReceived?: (payload: {
+    inviteId: string;
+    groupId: string;
+    groupName?: string;
+    groupAvatar?: string;
+    inviterId?: string;
+    expiresAt?: string;
+  }) => void;
+  onGroupKeysUpdated?: (payload: { groupId: string; latestVersion?: number }) => void;
+  onGroupKeysNeeded?: (payload: { groupId: string; userIds?: string[] }) => void;
+  onGroupKeyRotationRequired?: (payload: { groupId: string; reason?: string }) => void;
+  onGroupArchiveChanged?: (payload: { groupId: string; archived: boolean }) => void;
+  onGroupLocationUpdate?: (payload: {
+    groupId: string;
+    shareId: string;
+    sharerId: string;
+    lat: number;
+    lng: number;
+    accuracy?: number;
+    heading?: number;
+    speed?: number;
+    updatedAt?: string;
+  }) => void;
+  onGroupLocationEnded?: (payload: {
+    groupId: string;
+    shareId: string;
+    reason?: string;
+  }) => void;
+  onGroupNewMessage?: (payload: any) => void;
+  onGroupConversationUpdated?: (payload: {
+    groupId: string;
+    unreadCount?: number;
+    lastMessage?: any;
+    lastMessageAt?: string | null;
+    disappearAfter?: number;
+  }) => void;
+  onGroupMessagesSeen?: (payload: {
+    groupId: string;
+    seenBy: string;
+    messageIds: string[];
+  }) => void;
+  onGroupMessageEdited?: (payload: any) => void;
+  onGroupMessageDeleted?: (payload: { groupId: string; messageId: string }) => void;
+  onGroupMessageDeletedForMe?: (payload: { groupId: string; messageId: string }) => void;
+  onGroupMessagePinned?: (payload: any) => void;
+  onGroupMessageStarred?: (payload: {
+    groupId: string;
+    messageId: string;
+    isStarred: boolean;
+    userId?: string;
+  }) => void;
+  onGroupMessageReaction?: (payload: any) => void;
+  onGroupThreadReply?: (payload: {
+    groupId: string;
+    parentMessageId: string;
+    reply: any;
+  }) => void;
+  onGroupThreadReplyDeleted?: (payload: {
+    groupId: string;
+    parentMessageId: string;
+    replyId: string;
+  }) => void;
+  onGroupDisappearingUpdated?: (payload: {
+    groupId: string;
+    disappearAfter: number;
+    updatedBy?: string;
+  }) => void;
+  onGroupTyping?: (payload: {
+    groupId: string;
+    userId: string;
+    fullName?: string;
+    isTyping: boolean;
   }) => void;
   onChatArchived?: (payload: { userId: string; archived: boolean }) => void;
   onChatPinned?: (payload: { userId: string; pinned: boolean }) => void;
@@ -130,6 +210,27 @@ export type NotificationSocketHandlers = {
   onE2EEDeviceLinkCancelled?: (payload: { linkSessionId?: string }) => void;
   onE2EEBackupUpdated?: (payload: { backupVersion?: number; backupUpdatedAt?: string }) => void;
   onE2EEReset?: (payload: { resetAt?: string }) => void;
+  onStoryNew?: (payload: any) => void;
+  onStoryViewed?: (payload: {
+    storyId: string;
+    viewer?: any;
+    viewedAt?: string;
+    viewCount?: number;
+    uniqueViewers?: number;
+  }) => void;
+  onStoryReaction?: (payload: {
+    storyId: string;
+    viewer?: any;
+    emoji: string;
+    reactedAt?: string;
+    viewCount?: number;
+    uniqueViewers?: number;
+  }) => void;
+  onStoryDeleted?: (payload: {
+    storyId: string;
+    userId?: string;
+    removedByAdmin?: boolean;
+  }) => void;
 };
 
 const toSocketWsUrl = (): string => {
@@ -496,6 +597,292 @@ const handleSocketIoEvent = (eventName: string, payload: any) => {
       }
       break;
     }
+    case "group:created": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onGroupCreated?.(payload));
+      }
+      break;
+    }
+    case "group:updated": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onGroupUpdated?.(payload));
+      }
+      break;
+    }
+    case "group:deleted": {
+      const groupId = String(payload?.groupId ?? payload?.id ?? "").trim();
+      if (groupId) {
+        emitToSubscribers((h) => h.onGroupDeleted?.({ groupId }));
+      }
+      break;
+    }
+    case "group:removed": {
+      const groupId = String(payload?.groupId ?? payload?.id ?? "").trim();
+      if (groupId) {
+        emitToSubscribers((h) => h.onGroupRemoved?.({ groupId }));
+      }
+      break;
+    }
+    case "group:joined": {
+      const groupId = String(payload?.groupId ?? "").trim();
+      if (groupId) {
+        emitToSubscribers((h) =>
+          h.onGroupJoined?.({
+            groupId,
+            name: typeof payload?.name === "string" ? payload.name : undefined,
+          }),
+        );
+      }
+      break;
+    }
+    case "group:invite-received": {
+      const inviteId = String(payload?.inviteId ?? "").trim();
+      const groupId = String(payload?.groupId ?? "").trim();
+      if (inviteId && groupId) {
+        emitToSubscribers((h) =>
+          h.onGroupInviteReceived?.({
+            inviteId,
+            groupId,
+            groupName: typeof payload?.groupName === "string" ? payload.groupName : undefined,
+            groupAvatar: typeof payload?.groupAvatar === "string" ? payload.groupAvatar : undefined,
+            inviterId: payload?.inviterId ? String(payload.inviterId) : undefined,
+            expiresAt: typeof payload?.expiresAt === "string" ? payload.expiresAt : undefined,
+          }),
+        );
+      }
+      break;
+    }
+    case "group:keysUpdated": {
+      const groupId = String(payload?.groupId ?? "").trim();
+      if (groupId) {
+        emitToSubscribers((h) =>
+          h.onGroupKeysUpdated?.({
+            groupId,
+            latestVersion:
+              typeof payload?.latestVersion === "number"
+                ? payload.latestVersion
+                : undefined,
+          }),
+        );
+      }
+      break;
+    }
+    case "group:keysNeeded": {
+      const groupId = String(payload?.groupId ?? "").trim();
+      if (groupId) {
+        emitToSubscribers((h) =>
+          h.onGroupKeysNeeded?.({
+            groupId,
+            userIds: Array.isArray(payload?.userIds)
+              ? payload.userIds.map(String)
+              : undefined,
+          }),
+        );
+      }
+      break;
+    }
+    case "group:keyRotationRequired": {
+      const groupId = String(payload?.groupId ?? "").trim();
+      if (groupId) {
+        emitToSubscribers((h) =>
+          h.onGroupKeyRotationRequired?.({
+            groupId,
+            reason: payload?.reason,
+          }),
+        );
+      }
+      break;
+    }
+    case "group:archiveChanged": {
+      const groupId = String(payload?.groupId ?? "").trim();
+      if (groupId) {
+        emitToSubscribers((h) =>
+          h.onGroupArchiveChanged?.({
+            groupId,
+            archived: Boolean(payload?.archived),
+          }),
+        );
+      }
+      break;
+    }
+    case "group:location:update": {
+      const groupId = String(payload?.groupId ?? "").trim();
+      const shareId = String(payload?.shareId ?? "").trim();
+      if (groupId && shareId) {
+        emitToSubscribers((h) =>
+          h.onGroupLocationUpdate?.({
+            groupId,
+            shareId,
+            sharerId: String(payload?.sharerId ?? ""),
+            lat: Number(payload?.lat),
+            lng: Number(payload?.lng),
+            accuracy:
+              typeof payload?.accuracy === "number" ? payload.accuracy : undefined,
+            heading:
+              typeof payload?.heading === "number" ? payload.heading : undefined,
+            speed: typeof payload?.speed === "number" ? payload.speed : undefined,
+            updatedAt:
+              typeof payload?.updatedAt === "string"
+                ? payload.updatedAt
+                : undefined,
+          }),
+        );
+      }
+      break;
+    }
+    case "group:location:ended": {
+      const groupId = String(payload?.groupId ?? "").trim();
+      const shareId = String(payload?.shareId ?? "").trim();
+      if (groupId && shareId) {
+        emitToSubscribers((h) =>
+          h.onGroupLocationEnded?.({
+            groupId,
+            shareId,
+            reason:
+              typeof payload?.reason === "string" ? payload.reason : undefined,
+          }),
+        );
+      }
+      break;
+    }
+    case "group:newMessage": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onGroupNewMessage?.(payload));
+      }
+      break;
+    }
+    case "group:conversationUpdated": {
+      const groupId = String(payload?.groupId ?? "").trim();
+      if (groupId) {
+        emitToSubscribers((h) =>
+          h.onGroupConversationUpdated?.({
+            groupId,
+            unreadCount:
+              typeof payload?.unreadCount === "number"
+                ? payload.unreadCount
+                : undefined,
+            lastMessage: payload?.lastMessage,
+            lastMessageAt: payload?.lastMessageAt,
+            disappearAfter:
+              typeof payload?.disappearAfter === "number"
+                ? payload.disappearAfter
+                : undefined,
+          }),
+        );
+      }
+      break;
+    }
+    case "group:messagesSeen": {
+      const groupId = String(payload?.groupId ?? "").trim();
+      if (groupId) {
+        emitToSubscribers((h) =>
+          h.onGroupMessagesSeen?.({
+            groupId,
+            seenBy: String(payload?.seenBy ?? ""),
+            messageIds: Array.isArray(payload?.messageIds)
+              ? payload.messageIds.map(String)
+              : [],
+          }),
+        );
+      }
+      break;
+    }
+    case "group:messageEdited": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onGroupMessageEdited?.(payload));
+      }
+      break;
+    }
+    case "group:messageDeleted": {
+      const groupId = String(payload?.groupId ?? "").trim();
+      const messageId = String(payload?.messageId ?? "").trim();
+      if (groupId && messageId) {
+        emitToSubscribers((h) =>
+          h.onGroupMessageDeleted?.({ groupId, messageId }),
+        );
+      }
+      break;
+    }
+    case "group:messageDeletedForMe": {
+      const groupId = String(payload?.groupId ?? "").trim();
+      const messageId = String(payload?.messageId ?? "").trim();
+      if (groupId && messageId) {
+        emitToSubscribers((h) =>
+          h.onGroupMessageDeletedForMe?.({ groupId, messageId }),
+        );
+      }
+      break;
+    }
+    case "group:messagePinned": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onGroupMessagePinned?.(payload));
+      }
+      break;
+    }
+    case "group:messageStarred": {
+      const groupId = String(payload?.groupId ?? "").trim();
+      const messageId = String(payload?.messageId ?? "").trim();
+      if (groupId && messageId) {
+        emitToSubscribers((h) =>
+          h.onGroupMessageStarred?.({
+            groupId,
+            messageId,
+            isStarred: Boolean(payload?.isStarred),
+            userId: payload?.userId ? String(payload.userId) : undefined,
+          }),
+        );
+      }
+      break;
+    }
+    case "groupMessageReaction": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onGroupMessageReaction?.(payload));
+      }
+      break;
+    }
+    case "groupThreadReply": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onGroupThreadReply?.(payload));
+      }
+      break;
+    }
+    case "groupThreadReplyDeleted": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onGroupThreadReplyDeleted?.(payload));
+      }
+      break;
+    }
+    case "groupDisappearingUpdated": {
+      const groupId = String(payload?.groupId ?? "").trim();
+      if (groupId) {
+        emitToSubscribers((h) =>
+          h.onGroupDisappearingUpdated?.({
+            groupId,
+            disappearAfter: Number(payload?.disappearAfter) || 0,
+            updatedBy: payload?.updatedBy ? String(payload.updatedBy) : undefined,
+          }),
+        );
+      }
+      break;
+    }
+    case "group:typing": {
+      const groupId = String(payload?.groupId ?? "").trim();
+      const userId = String(payload?.userId ?? "").trim();
+      if (groupId && userId) {
+        emitToSubscribers((h) =>
+          h.onGroupTyping?.({
+            groupId,
+            userId,
+            fullName:
+              typeof payload?.fullName === "string"
+                ? payload.fullName
+                : undefined,
+            isTyping: Boolean(payload?.isTyping),
+          }),
+        );
+      }
+      break;
+    }
     case "chatArchived": {
       if (payload && typeof payload === "object") {
         emitToSubscribers((h) => h.onChatArchived?.(payload));
@@ -653,6 +1040,74 @@ const handleSocketIoEvent = (eventName: string, payload: any) => {
     }
     case "e2ee:reset": {
       emitToSubscribers((h) => h.onE2EEReset?.(payload));
+      break;
+    }
+    case "story:new": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onStoryNew?.(payload));
+      }
+      break;
+    }
+    case "story:viewed": {
+      const storyId = String(payload?.storyId ?? "").trim();
+      if (storyId) {
+        emitToSubscribers((h) =>
+          h.onStoryViewed?.({
+            storyId,
+            viewer: payload?.viewer,
+            viewedAt:
+              typeof payload?.viewedAt === "string"
+                ? payload.viewedAt
+                : undefined,
+            viewCount:
+              typeof payload?.viewCount === "number"
+                ? payload.viewCount
+                : undefined,
+            uniqueViewers:
+              typeof payload?.uniqueViewers === "number"
+                ? payload.uniqueViewers
+                : undefined,
+          }),
+        );
+      }
+      break;
+    }
+    case "story:reaction": {
+      const storyId = String(payload?.storyId ?? "").trim();
+      if (storyId) {
+        emitToSubscribers((h) =>
+          h.onStoryReaction?.({
+            storyId,
+            viewer: payload?.viewer,
+            emoji: String(payload?.emoji ?? ""),
+            reactedAt:
+              typeof payload?.reactedAt === "string"
+                ? payload.reactedAt
+                : undefined,
+            viewCount:
+              typeof payload?.viewCount === "number"
+                ? payload.viewCount
+                : undefined,
+            uniqueViewers:
+              typeof payload?.uniqueViewers === "number"
+                ? payload.uniqueViewers
+                : undefined,
+          }),
+        );
+      }
+      break;
+    }
+    case "story:deleted": {
+      const storyId = String(payload?.storyId ?? "").trim();
+      if (storyId) {
+        emitToSubscribers((h) =>
+          h.onStoryDeleted?.({
+            storyId,
+            userId: payload?.userId ? String(payload.userId) : undefined,
+            removedByAdmin: Boolean(payload?.removedByAdmin),
+          }),
+        );
+      }
       break;
     }
     default:
@@ -951,6 +1406,10 @@ export const notificationSocket = {
 
   emitTyping(to: string, isTyping: boolean): boolean {
     return this.emitEvent("typing", { to, isTyping });
+  },
+
+  emitGroupTyping(groupId: string, isTyping: boolean): boolean {
+    return this.emitEvent("group:typing", { groupId, isTyping });
   },
 
   emitLocationUpdate(payload: {

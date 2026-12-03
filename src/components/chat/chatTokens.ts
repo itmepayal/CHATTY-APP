@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Platform } from "react-native";
-import { usePalette } from "../ui";
+import { readableOn, usePalette } from "../ui";
 import { alpha, radius, spacing, useTheme } from "../../theme/theme";
 import { fonts, secondaryFonts } from "../../theme/themes";
 import type { ChatMessage } from "../../lib/messages/messagesStore";
@@ -33,23 +33,24 @@ export function useChatTokens() {
   const c = theme.colors;
   const isDark = p.isDarkBg;
 
-  return useMemo(
-    () => ({
+  return useMemo(() => {
+    const bubbleOutText = readableOn(c.messageSent || c.primary, c.ink, c.white);
+    return ({
       isDark,
       fonts,
       secondaryFonts,
       spacing,
       radius,
-      bg: p.bg,
-      surface: p.surface,
-      card: p.card,
-      elevatedBg: isDark ? alpha("#FFFFFF", 0.05) : c.surface,
-      headerBg: isDark ? alpha(p.card, 0.96) : p.card,
-      headerBorder: alpha(c.border, isDark ? 0.75 : 0.9),
-      divider: alpha(c.border, isDark ? 0.7 : 0.85),
+      bg: c.background,
+      surface: c.surface,
+      card: c.card,
+      elevatedBg: c.card,
+      headerBg: c.surface,
+      headerBorder: alpha(c.border, 0.9),
+      divider: alpha(c.border, 0.85),
       inputBg: c.input,
-      composerBg: isDark ? p.card : p.bg,
-      composerInputBg: isDark ? alpha("#000000", 0.22) : c.input,
+      composerBg: c.surface,
+      composerInputBg: c.input,
       composerBorderFocused: alpha(p.primary, 0.72),
       border: c.border,
       text: p.text,
@@ -63,24 +64,24 @@ export function useChatTokens() {
       warning: c.warning,
       warningBg: alpha(c.warning, 0.16),
       online: p.online,
-      bubbleOutBg: c.messageSent || p.primary,
-      bubbleOutText: p.onPrimary,
-      bubbleOutSubtext: alpha(p.onPrimary, 0.8),
-      bubbleOutSurface: alpha(p.onPrimary, 0.16),
-      bubbleOutBorder: alpha(p.onPrimary, 0.12),
-      bubbleInBg: isDark ? p.card : c.messageReceived || "#FFFFFF",
+      bubbleOutBg: c.messageSent || c.primary,
+      bubbleOutText,
+      bubbleOutSubtext: alpha(bubbleOutText, 0.8),
+      bubbleOutSurface: alpha(bubbleOutText, 0.16),
+      bubbleOutBorder: alpha(bubbleOutText, 0.12),
+      bubbleInBg: c.messageReceived || c.surface,
       bubbleInText: p.text,
       bubbleInSubtext: p.muted,
-      bubbleInSurface: isDark ? alpha("#FFFFFF", 0.06) : c.input,
-      bubbleInBorder: alpha(c.border, isDark ? 0.85 : 0.7),
-      tickSent: alpha(p.onPrimary, 0.74),
-      tickDelivered: alpha(p.onPrimary, 0.86),
-      tickSeen: isDark ? "#38BDF8" : "#DBEAFE",
+      bubbleInSurface: c.input,
+      bubbleInBorder: alpha(c.border, 0.7),
+      tickSent: alpha(bubbleOutText, 0.74),
+      tickDelivered: alpha(bubbleOutText, 0.86),
+      tickSeen: c.info,
       tickFailed: p.danger,
-      bannerBg: isDark ? alpha(p.card, 0.96) : alpha("#FFFFFF", 0.98),
-      highlightBg: isDark ? alpha("#FACC15", 0.28) : alpha("#FEF08A", 0.85),
-      skeletonBase: isDark ? alpha("#FFFFFF", 0.08) : alpha("#0F172A", 0.07),
-      skeletonHighlight: isDark ? alpha("#FFFFFF", 0.14) : alpha("#0F172A", 0.03),
+      bannerBg: alpha(c.card, 0.96),
+      highlightBg: alpha(c.warning, isDark ? 0.28 : 0.18),
+      skeletonBase: alpha(c.text, 0.07),
+      skeletonHighlight: alpha(c.text, 0.14),
       elevationSm: Platform.select({
         ios: {
           shadowColor: c.shadow,
@@ -90,9 +91,8 @@ export function useChatTokens() {
         },
         default: { elevation: 2 },
       }),
-    }),
-    [c, p, isDark],
-  );
+    });
+  }, [c, p, isDark]);
 }
 
 export type ChatTokens = ReturnType<typeof useChatTokens>;
@@ -233,8 +233,8 @@ export function formatFileSize(bytes?: number): string {
  * Grouping logic for consecutive messages from the same sender within 2 minutes.
  */
 export function isSameGroupCluster(
-  a?: ChatMessage | null,
-  b?: ChatMessage | null,
+  a?: { senderId?: string | null; createdAt?: string | null } | null,
+  b?: { senderId?: string | null; createdAt?: string | null } | null,
 ): boolean {
   if (!a || !b) return false;
   if (String(a.senderId) !== String(b.senderId)) return false;

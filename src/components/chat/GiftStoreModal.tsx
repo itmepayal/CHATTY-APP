@@ -14,7 +14,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import { Text, fonts, colors, MUTED, SURFACE, LINE, BG } from "../ui";
+import { Text, fonts, colors, MUTED, SURFACE, LINE, BG, secondaryFonts} from "../ui";
 import { api, BASE_URL } from "../../lib/api/client";
 import { GiftData } from "./GiftBubble";
 
@@ -420,7 +420,7 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 12,
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     color: MUTED,
     marginTop: 2,
   },
@@ -484,7 +484,7 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: 13,
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     color: "#0f172a",
   },
   categoriesWrapper: {
@@ -574,7 +574,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     fontSize: 13,
     color: MUTED,
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
   },
   emptyContainer: {
     alignItems: "center",
@@ -629,7 +629,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     fontSize: 13,
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     color: "#0f172a",
     marginBottom: 12,
   },

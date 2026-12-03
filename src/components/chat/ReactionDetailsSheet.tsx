@@ -8,22 +8,33 @@ import {
   View,
 } from "react-native";
 import { Avatar, BottomSheet } from "../ui";
+import { groupsApi } from "../../lib/api/groups.api";
 import {
   type ReactionDetailsResponse,
   messagesApi,
 } from "../../lib/api/messages.api";
 import { getAvatarTint } from "../../lib/contacts/contactHelpers";
 import { alpha } from "../../theme/theme";
-import { fonts } from "../../theme/themes";
+import { fonts, secondaryFonts} from "../../theme/themes";
 import { useChatTokens } from "./chatTokens";
 
 type Props = {
   visible: boolean;
   messageId: string | null;
+  groupId?: string | null;
+  currentUserId?: string | null;
+  initialEmoji?: string;
   onClose: () => void;
 };
 
-export function ReactionDetailsSheet({ visible, messageId, onClose }: Props) {
+export function ReactionDetailsSheet({
+  visible,
+  messageId,
+  groupId,
+  currentUserId,
+  initialEmoji,
+  onClose,
+}: Props) {
   const tokens = useChatTokens();
   const [data, setData] = useState<ReactionDetailsResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -32,13 +43,23 @@ export function ReactionDetailsSheet({ visible, messageId, onClose }: Props) {
   useEffect(() => {
     if (!visible || !messageId) return;
     setLoading(true);
-    setSelectedEmoji("ALL");
-    messagesApi
-      .getReactionDetails(messageId)
-      .then((res) => setData(res))
+    setSelectedEmoji(initialEmoji || "ALL");
+    const req = groupId
+      ? groupsApi.getGroupReactionDetails(groupId, messageId)
+      : messagesApi.getReactionDetails(messageId);
+    req
+      .then((res) => {
+        setData(res);
+        if (
+          initialEmoji &&
+          !res.summary.some((item) => item.emoji === initialEmoji)
+        ) {
+          setSelectedEmoji("ALL");
+        }
+      })
       .catch(() => setData(null))
       .finally(() => setLoading(false));
-  }, [visible, messageId]);
+  }, [visible, messageId, groupId, initialEmoji]);
 
   const rows = useMemo(() => {
     if (!data?.summary) return [];
@@ -114,7 +135,11 @@ export function ReactionDetailsSheet({ visible, messageId, onClose }: Props) {
 
           <ScrollView style={{ maxHeight: 280 }}>
             {rows.map((r, i) => {
-              const name = r.user.fullName || r.user.username || "User";
+              const isMe = Boolean(
+                currentUserId && String(r.user.id) === String(currentUserId),
+              );
+              const baseName = r.user.fullName || r.user.username || "User";
+              const name = isMe ? `${baseName} (You)` : baseName;
               return (
                 <View key={`${r.user.id}-${r.emoji}-${i}`} style={s.userRow}>
                   <Avatar
@@ -148,7 +173,7 @@ const s = StyleSheet.create({
     alignItems: "center",
   },
   empty: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 13.5,
     paddingVertical: 18,
     textAlign: "center",

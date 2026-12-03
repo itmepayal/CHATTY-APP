@@ -3,7 +3,7 @@ import { Keyboard, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { alpha } from "../../theme/theme";
-import { Text, fonts, usePalette, UiPalette } from "../../components/ui";
+import { Text, fonts, usePalette, UiPalette, secondaryFonts} from "../../components/ui";
 import AuthInput from "../../components/forms/AuthInput";
 import AppAlert, { AlertType } from "../../components/common/AppAlert";
 import { authApi } from "../../lib/api/auth.api";
@@ -396,7 +396,7 @@ const makeStyles = (p: UiPalette) =>
     },
     ruleText: {
       flexShrink: 1,
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 12,
       lineHeight: 16,
       color: p.muted,

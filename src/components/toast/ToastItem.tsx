@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { alpha } from "../../theme/theme";
+import { secondaryFonts } from "../../theme/typography";
 import { Text, fonts, usePalette } from "../ui";
 import { DANGER, SUCCESS, WARN } from "../settings/settings";
 import type { ToastRecord, ToastType } from "./toast.types";
@@ -235,7 +236,7 @@ export function ToastItem({ item, onDismiss, onPause, onResume }: Props) {
                 st.message,
                 {
                   color: item.title ? p.text2 : p.text,
-                  fontFamily: item.title ? fonts.regular : fonts.medium,
+                  fontFamily: item.title ? secondaryFonts.regular : secondaryFonts.medium,
                 },
               ]}
               numberOfLines={3}
@@ -392,7 +393,7 @@ const st = StyleSheet.create({
     justifyContent: "center",
   },
   actionTxt: {
-    fontFamily: fonts.semiBold,
+    fontFamily: fonts.medium,
     fontSize: 12,
     includeFontPadding: false,
   },

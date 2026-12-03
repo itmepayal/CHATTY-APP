@@ -73,13 +73,17 @@ export const radius = {
 export type IconName = keyof typeof Ionicons.glyphMap;
 export type Tint = [string, string];
 
-const readableOn = (hex: string): string => {
+export const readableOn = (
+  hex: string,
+  darkText = "#0F172A",
+  lightText = "#FFFFFF",
+): string => {
   const h = hex.replace("#", "");
   const r = parseInt(h.slice(0, 2), 16);
   const g = parseInt(h.slice(2, 4), 16);
   const b = parseInt(h.slice(4, 6), 16);
   const yiq = (r * 299 + g * 587 + b * 114) / 1000;
-  return yiq >= 150 ? "#0F172A" : "#FFFFFF";
+  return yiq >= 150 ? darkText : lightText;
 };
 
 const buildPalette = (c: AppColors) => ({
@@ -95,10 +99,10 @@ const buildPalette = (c: AppColors) => ({
   danger: c.error,
   dangerBg: alpha(c.error, 0.14),
   primary: c.primary,
-  onPrimary: readableOn(c.primary),
-  onDanger: readableOn(c.error),
-  backdrop: "rgba(0,0,0,0.5)",
-  isDarkBg: readableOn(c.background) === "#FFFFFF",
+  onPrimary: readableOn(c.primary, c.ink, c.white),
+  onDanger: readableOn(c.error, c.ink, c.white),
+  backdrop: alpha(readableOn(c.background, c.ink, c.white), 0.5),
+  isDarkBg: readableOn(c.background, c.ink, c.white) === c.white,
 });
 
 export type UiPalette = ReturnType<typeof buildPalette>;
@@ -202,7 +206,7 @@ const useStyles = makeUseStyles((t) => {
     searchFocused: { backgroundColor: p.bg, borderColor: p.primary },
     searchInput: {
       flex: 1,
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 13,
       color: p.text,
       paddingVertical: 0,
@@ -271,7 +275,7 @@ const useStyles = makeUseStyles((t) => {
       includeFontPadding: false,
     },
     sectionCount: {
-      fontFamily: secondaryFonts.medium,
+      fontFamily: fonts.semiBold,
       fontSize: 10,
       lineHeight: 14,
       color: p.muted,
@@ -471,7 +475,7 @@ const useStyles = makeUseStyles((t) => {
       borderColor: p.line,
       borderRadius: radius.control,
       paddingHorizontal: 12,
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 13,
       lineHeight: 18,
       color: p.text,
@@ -553,7 +557,8 @@ const useStyles = makeUseStyles((t) => {
   });
 });
 
-const DEFAULT_TEXT_FONT: TextStyle = { fontFamily: fonts.regular };
+// Shared text primitives default to the reading font; display styles opt into Saira.
+const DEFAULT_TEXT_FONT: TextStyle = { fontFamily: secondaryFonts.regular };
 
 export const Text = ({ style, ...props }: TextProps) => (
   <RNText maxFontSizeMultiplier={1.1} {...props} style={[DEFAULT_TEXT_FONT, style]} />
@@ -682,17 +687,21 @@ export function SearchBar({
   onChangeText,
   placeholder,
   label,
+  autoFocus,
+  style,
 }: {
   value: string;
   onChangeText: (t: string) => void;
   placeholder: string;
   label: string;
+  autoFocus?: boolean;
+  style?: StyleProp<ViewStyle>;
 }) {
   const s = useStyles();
   const p = usePalette();
   const [focused, setFocused] = useState(false);
   return (
-    <View style={[s.search, focused && s.searchFocused]}>
+    <View style={[s.search, focused && s.searchFocused, style]}>
       <Ionicons name="search" size={17} color={focused ? p.primary : p.muted} />
       <TextInput
         value={value}
@@ -704,6 +713,7 @@ export function SearchBar({
         style={s.searchInput}
         returnKeyType="search"
         autoCorrect={false}
+        autoFocus={autoFocus}
         accessibilityLabel={label}
       />
       {value.length > 0 && (
@@ -726,12 +736,14 @@ export function TabPills<T extends string>({
   onChange,
   badges,
   badgeTone = "primary",
+  contentContainerStyle,
 }: {
   tabs: readonly T[];
   active: T;
   onChange: (t: T) => void;
   badges?: Partial<Record<T, number>>;
   badgeTone?: "primary" | "danger";
+  contentContainerStyle?: StyleProp<ViewStyle>;
 }) {
   const s = useStyles();
   const p = usePalette();
@@ -740,7 +752,7 @@ export function TabPills<T extends string>({
       horizontal
       showsHorizontalScrollIndicator={false}
       style={s.tabsScroll}
-      contentContainerStyle={s.tabs}
+      contentContainerStyle={[s.tabs, contentContainerStyle]}
     >
       {tabs.map((t) => {
         const on = t === active;

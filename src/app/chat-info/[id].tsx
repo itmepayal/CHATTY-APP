@@ -363,6 +363,12 @@ export default function ChatInfoScreen() {
               }
             />
             <NavRow
+              icon="bookmark-outline"
+              label="Saved Messages"
+              sub="Your personal vault & notes"
+              onPress={() => router.push("/saved" as never)}
+            />
+            <NavRow
               icon="pin-outline"
               label="Pinned Messages"
               sub={
@@ -639,7 +645,7 @@ const s = StyleSheet.create({
     minWidth: 0,
   },
   pinnedRowText: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 13.5,
     lineHeight: 19,
   },

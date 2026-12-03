@@ -1,5 +1,5 @@
 import "../lib/polyfills/crypto";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Animated,
   Keyboard,
@@ -33,6 +33,8 @@ import { AppLockScreen } from "../components/security/AppLockScreen";
 import { ChatUnlockModal } from "../components/chat/ChatUnlockModal";
 import { chatLockManager } from "../lib/messages/chatLockManager";
 import { messagesStore } from "../lib/messages/messagesStore";
+import { savedMessagesStore } from "../lib/saved/savedMessagesStore";
+import { scheduledStore } from "../lib/scheduled/scheduledStore";
 import { twoFactorStore } from "../lib/security/twoFactorStore";
 import { authState } from "../lib/storage/authState";
 import { tokenStorage } from "../lib/storage/tokenStorage";
@@ -189,6 +191,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       privacyStore.reset({ clearStorage: true });
       contactsStore.reset({ clearStorage: true });
       messagesStore.reset({ clearCacheForUser: true });
+      savedMessagesStore.reset();
+      scheduledStore.reset();
       chatLockManager.reset();
       void resetAppLock({ clearStorage: true });
       twoFactorStore.reset();
@@ -313,7 +317,7 @@ const useStyles = makeUseStyles((t) => ({
   badgeText: {
     color: t.colors.white,
     fontSize: 9.5,
-    fontFamily: t.fonts.semiBold,
+    fontFamily: t.fonts.bold,
     includeFontPadding: false,
   },
 }));
@@ -608,8 +612,12 @@ function AppTabs() {
       <Tabs.Screen name="chat/[id]" options={{ title: "ChatScreen" }} />
       <Tabs.Screen name="chat-info/[id]" options={{ title: "ChatInfo" }} />
       <Tabs.Screen name="chat-thread/[messageId]" options={{ title: "ChatThread" }} />
+      <Tabs.Screen name="group/[id]" options={{ title: "GroupScreen" }} />
+      <Tabs.Screen name="group-info/[id]" options={{ title: "GroupInfo" }} />
+      <Tabs.Screen name="group-thread/[messageId]" options={{ title: "GroupThread" }} />
       <Tabs.Screen name="forward/[messageId]" options={{ title: "ForwardMessage" }} />
       <Tabs.Screen name="scheduled" options={{ title: "ScheduledMessages" }} />
+      <Tabs.Screen name="saved" options={{ title: "SavedMessages" }} />
       <Tabs.Screen name="contact/[userId]" options={{ title: "ContactProfile" }} />
       <Tabs.Screen name="contact-requests" options={{ title: "ContactRequests" }} />
       <Tabs.Screen name="call/[id]" options={{ title: "CallDetail" }} />
@@ -628,17 +636,21 @@ function AppTabs() {
 }
 
 export default function RootLayout() {
-  const [loaded, error] = useFonts(APP_FONT_ASSETS);
+  const [loaded, fontError] = useFonts(APP_FONT_ASSETS);
+  const [themeReady, setThemeReady] = useState(false);
+  const markThemeReady = useCallback(() => setThemeReady(true), []);
 
   useEffect(() => {
-    if (loaded || error) SplashScreen.hideAsync();
-  }, [loaded, error]);
+    if ((loaded || fontError) && themeReady) SplashScreen.hideAsync();
+  }, [loaded, fontError, themeReady]);
 
-  if (!loaded && !error) return null;
+  // Keep the native splash visible until bundled fonts load (or fall back
+  // gracefully on error so startup never hangs on a blank screen).
+  if (!loaded && !fontError) return null;
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <ThemeProvider>
+      <ThemeProvider onReady={markThemeReady}>
         <ToastProvider>
           <AuthGate>
             <AppTabs />

@@ -1,11 +1,12 @@
 import { p256 } from "@noble/curves/nist.js";
 import { gcm } from "@noble/ciphers/aes.js";
 import { hkdf } from "@noble/hashes/hkdf.js";
-import { pbkdf2 } from "@noble/hashes/pbkdf2.js";
+import { pbkdf2, pbkdf2Async } from "@noble/hashes/pbkdf2.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import {
   getCachedExpoCrypto,
   isInsecureDevFallbackActive,
+  reprobeExpoCryptoAndPolyfill,
 } from "../polyfills/crypto";
 
 export interface EcPublicJwk {
@@ -315,12 +316,19 @@ export function jwkToPublicPointBytes(jwk: EcPublicJwk): Uint8Array {
   if (!jwk?.x || !jwk?.y) {
     throw new Error("Invalid public JWK: missing x/y.");
   }
+  if (jwk.kty && jwk.kty !== "EC") {
+    throw new Error(`Invalid public JWK kty: ${jwk.kty}`);
+  }
+  if (jwk.crv && jwk.crv !== "P-256") {
+    throw new Error(`Invalid public JWK curve: ${jwk.crv}`);
+  }
   const x = pad32(b64UrlToBytes(jwk.x));
   const y = pad32(b64UrlToBytes(jwk.y));
   const point = new Uint8Array(65);
   point[0] = 0x04;
   point.set(x, 1);
   point.set(y, 33);
+  p256.Point.fromBytes(point).assertValidity();
   return point;
 }
 
@@ -398,11 +406,63 @@ export function aesGcmDecrypt(
   return gcm(keyBytes, ivBytes).decrypt(ciphertextBytes);
 }
 
+function parseBackupEnvelope(envelopeInput: string | Record<string, unknown>): {
+  iterations: number;
+  salt: Uint8Array;
+  iv: Uint8Array;
+  ciphertext: Uint8Array;
+} {
+  let env = envelopeInput;
+  if (typeof envelopeInput === "string") {
+    try {
+      env = JSON.parse(envelopeInput) as Record<string, unknown>;
+    } catch {
+      throw new Error("Corrupted E2EE backup envelope.");
+    }
+  }
+  if (!env || typeof env !== "object" || !env.salt || !env.iv || !env.ciphertext) {
+    throw new Error("Corrupted E2EE backup envelope.");
+  }
+  const version = env.version;
+  if (version !== undefined && version !== 1) {
+    throw new Error(`Unsupported backup version: ${String(version)}`);
+  }
+  const algorithm = env.algorithm;
+  if (algorithm !== undefined && algorithm !== "AES-256-GCM") {
+    throw new Error(`Unsupported backup algorithm: ${String(algorithm)}`);
+  }
+  const iterations = Number(env.iterations) || PBKDF2_DEFAULT_ITERATIONS;
+  if (!Number.isFinite(iterations) || iterations < 100_000) {
+    throw new Error("Invalid iteration count in backup envelope.");
+  }
+  return {
+    iterations,
+    salt: b64ToBytes(String(env.salt)),
+    iv: b64ToBytes(String(env.iv)),
+    ciphertext: b64ToBytes(String(env.ciphertext)),
+  };
+}
+
+function validateDecryptedBackupJwk(plainBytes: Uint8Array): EcPrivateJwk {
+  const jwk = JSON.parse(bytesToUtf8(plainBytes)) as EcPrivateJwk;
+  if (
+    !jwk ||
+    jwk.kty !== "EC" ||
+    jwk.crv !== "P-256" ||
+    !jwk.d ||
+    !jwk.x ||
+    !jwk.y
+  ) {
+    throw new Error("Decrypted backup does not contain valid EC P-256 JWK.");
+  }
+  return jwk;
+}
+
 export function encryptPrivateKeyBackup(
   privateJwk: EcPrivateJwk,
   passphrase: string,
 ): { serialized: string; envelope: Record<string, unknown> } {
-  if (!privateJwk?.d) {
+  if (!privateJwk?.d || !privateJwk?.x || !privateJwk?.y) {
     throw new Error("Invalid private JWK for backup.");
   }
   const salt = randomBytes(PBKDF2_SALT_BYTES);
@@ -424,19 +484,38 @@ export function encryptPrivateKeyBackup(
   return { serialized: JSON.stringify(envelope), envelope };
 }
 
+export async function encryptPrivateKeyBackupAsync(
+  privateJwk: EcPrivateJwk,
+  passphrase: string,
+): Promise<{ serialized: string; envelope: Record<string, unknown> }> {
+  if (!privateJwk?.d || !privateJwk?.x || !privateJwk?.y) {
+    throw new Error("Invalid private JWK for backup.");
+  }
+  const salt = randomBytes(PBKDF2_SALT_BYTES);
+  const iv = randomIv();
+  const key = await pbkdf2Async(sha256, utf8ToBytes(passphrase), salt, {
+    c: PBKDF2_DEFAULT_ITERATIONS,
+    dkLen: 32,
+    asyncTick: 15,
+  });
+  const ciphertext = aesGcmEncrypt(key, iv, utf8ToBytes(JSON.stringify(privateJwk)));
+  const envelope = {
+    version: 1,
+    algorithm: "AES-256-GCM",
+    kdf: "PBKDF2-SHA256",
+    iterations: PBKDF2_DEFAULT_ITERATIONS,
+    salt: bytesToB64(salt),
+    iv: bytesToB64(iv),
+    ciphertext: bytesToB64(ciphertext),
+  };
+  return { serialized: JSON.stringify(envelope), envelope };
+}
+
 export function decryptPrivateKeyBackup(
   envelopeInput: string | Record<string, unknown>,
   passphrase: string,
 ): EcPrivateJwk {
-  const env =
-    typeof envelopeInput === "string" ? JSON.parse(envelopeInput) : envelopeInput;
-  if (!env || typeof env !== "object" || !env.salt || !env.iv || !env.ciphertext) {
-    throw new Error("Corrupted E2EE backup envelope.");
-  }
-  const iterations = Number(env.iterations) || PBKDF2_DEFAULT_ITERATIONS;
-  const salt = b64ToBytes(String(env.salt));
-  const iv = b64ToBytes(String(env.iv));
-  const ciphertext = b64ToBytes(String(env.ciphertext));
+  const { iterations, salt, iv, ciphertext } = parseBackupEnvelope(envelopeInput);
 
   const key = pbkdf2(sha256, utf8ToBytes(passphrase), salt, {
     c: iterations,
@@ -448,11 +527,27 @@ export function decryptPrivateKeyBackup(
   } catch {
     throw new Error("Invalid recovery key or passphrase.");
   }
-  const jwk = JSON.parse(bytesToUtf8(plainBytes)) as EcPrivateJwk;
-  if (!jwk?.d || !jwk?.x || !jwk?.y) {
-    throw new Error("Decrypted backup does not contain valid EC P-256 JWK.");
+  return validateDecryptedBackupJwk(plainBytes);
+}
+
+export async function decryptPrivateKeyBackupAsync(
+  envelopeInput: string | Record<string, unknown>,
+  passphrase: string,
+): Promise<EcPrivateJwk> {
+  const { iterations, salt, iv, ciphertext } = parseBackupEnvelope(envelopeInput);
+
+  const key = await pbkdf2Async(sha256, utf8ToBytes(passphrase), salt, {
+    c: iterations,
+    dkLen: 32,
+    asyncTick: 15,
+  });
+  let plainBytes: Uint8Array;
+  try {
+    plainBytes = aesGcmDecrypt(key, iv, ciphertext);
+  } catch {
+    throw new Error("Invalid recovery key or passphrase.");
   }
-  return jwk;
+  return validateDecryptedBackupJwk(plainBytes);
 }
 
 export function computeKeyFingerprint(publicJwk?: Partial<EcPublicJwk> | null): string {
@@ -481,11 +576,14 @@ export function resetCryptoSelfTestLogForRetry(): void {
  * Verifies at E2EE startup that the JS/native CSPRNG (`crypto.getRandomValues`),
  * AES-256-GCM roundtrip, and P-256 ECDH + HKDF shared secret derivation work cleanly.
  */
-export function assertCryptoReady(): void {
+export function assertCryptoReady(opts?: { reprobe?: boolean }): void {
   const isDev =
     typeof __DEV__ !== "undefined"
       ? Boolean(__DEV__)
       : process.env.NODE_ENV !== "production";
+  if (opts?.reprobe) {
+    reprobeExpoCryptoAndPolyfill();
+  }
   if (isDev && !selfTestBootLogged && process.env.NODE_ENV !== "test") {
     selfTestBootLogged = true;
     console.info("[Crypto SelfTest Pre-Check]", {
@@ -496,9 +594,6 @@ export function assertCryptoReady(): void {
   }
 
   try {
-    if (isInsecureDevFallbackActive()) {
-      throw new CryptoRuntimeError(MISSING_SECURE_CRYPTO_MSG);
-    }
     if (typeof globalThis.crypto?.getRandomValues !== "function") {
       throw new CryptoRuntimeError(
         "CRYPTO_RUNTIME_UNAVAILABLE: crypto.getRandomValues must be defined.",
@@ -511,6 +606,9 @@ export function assertCryptoReady(): void {
         "CRYPTO_RUNTIME_UNAVAILABLE: crypto.getRandomValues produced invalid output.",
       );
     }
+    if (isInsecureDevFallbackActive()) {
+      throw new CryptoRuntimeError(MISSING_SECURE_CRYPTO_MSG);
+    }
 
     const msg = "chatty-e2ee-selftest";
     const key = randomBytes(32);
@@ -520,6 +618,19 @@ export function assertCryptoReady(): void {
     if (pt !== msg) {
       throw new CryptoRuntimeError(
         "CRYPTO_RUNTIME_UNAVAILABLE: AES-256-GCM self-test roundtrip mismatch.",
+      );
+    }
+    const tampered = new Uint8Array(ct);
+    tampered[0] ^= 0xff;
+    let tamperRejected = false;
+    try {
+      aesGcmDecrypt(key, iv, tampered);
+    } catch {
+      tamperRejected = true;
+    }
+    if (!tamperRejected) {
+      throw new CryptoRuntimeError(
+        "CRYPTO_RUNTIME_UNAVAILABLE: AES-256-GCM tag verification failed.",
       );
     }
 

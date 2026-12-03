@@ -9,7 +9,7 @@ import { RefreshControl, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { alpha } from "../../theme/theme";
-import { Text, UiPalette, fonts, usePalette } from "../../components/ui";
+import { Text, UiPalette, fonts, usePalette, secondaryFonts} from "../../components/ui";
 import AppAlert from "../../components/common/AppAlert";
 import {
   ActionButton,
@@ -448,7 +448,7 @@ const makeStyles = (p: UiPalette) =>
       includeFontPadding: false,
     },
     stateBody: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 13,
       lineHeight: 19,
       color: p.muted,
@@ -471,7 +471,7 @@ const makeStyles = (p: UiPalette) =>
     },
     unidentifiedText: {
       flex: 1,
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 13,
       lineHeight: 18,
       color: p.muted,

@@ -1,52 +1,143 @@
-import React, { useEffect, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { useCallback, useEffect, useState } from "react";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { Avatar, BottomSheet } from "../ui";
+import { groupsApi } from "../../lib/api/groups.api";
 import { type PollData, messagesApi } from "../../lib/api/messages.api";
 import { getAvatarTint } from "../../lib/contacts/contactHelpers";
-import { fonts } from "../../theme/themes";
+import { alpha } from "../../theme/theme";
+import { fonts, secondaryFonts} from "../../theme/themes";
 import { useChatTokens } from "./chatTokens";
 
 type Props = {
   visible: boolean;
   messageId: string | null;
+  groupId?: string | null;
   onClose: () => void;
 };
 
-export function PollVotersSheet({ visible, messageId, onClose }: Props) {
+export function PollVotersSheet({ visible, messageId, groupId, onClose }: Props) {
   const tokens = useChatTokens();
   const [poll, setPoll] = useState<PollData | null>(null);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    if (!visible || !messageId) return;
+  const load = useCallback(() => {
+    if (!messageId) return;
     setLoading(true);
-    messagesApi
-      .getPollDetails(messageId)
+    const req = groupId
+      ? groupsApi.getGroupPollDetails(groupId, messageId)
+      : messagesApi.getPollDetails(messageId);
+    req
       .then((res) => setPoll(res.poll))
       .catch(() => setPoll(null))
       .finally(() => setLoading(false));
-  }, [visible, messageId]);
+  }, [groupId, messageId]);
+
+  useEffect(() => {
+    if (!visible || !messageId) return;
+    load();
+  }, [visible, messageId, load]);
+
+  const isClosed = Boolean(
+    poll?.isClosed ||
+      poll?.isEnded ||
+      (poll?.expiresAt && new Date(poll.expiresAt).getTime() <= Date.now()),
+  );
 
   return (
     <BottomSheet visible={visible} onClose={onClose}>
-      <Text style={[s.title, { color: tokens.text }]}>
-        {poll?.question || "Poll Votes"}
-      </Text>
+      <View style={s.headerRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={[s.title, { color: tokens.text }]}>
+            {poll?.question || "Poll Details"}
+          </Text>
+          {poll && (
+            <View style={s.metaRow}>
+              <View
+                style={[
+                  s.statusPill,
+                  {
+                    backgroundColor: isClosed
+                      ? tokens.inputBg
+                      : alpha(tokens.primary, 0.14),
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    s.statusText,
+                    { color: isClosed ? tokens.muted : tokens.primary },
+                  ]}
+                >
+                  {isClosed ? "Closed" : "Active"}
+                </Text>
+              </View>
+              <Text style={[s.metaText, { color: tokens.muted }]}>
+                {poll.totalVotes || 0} {poll.totalVotes === 1 ? "vote" : "votes"}
+                {poll.isAnonymous ? " · Anonymous" : ""}
+              </Text>
+            </View>
+          )}
+        </View>
+        <Pressable
+          onPress={load}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Refresh poll details"
+          style={s.refreshBtn}
+        >
+          <Ionicons name="refresh" size={18} color={tokens.primary} />
+        </Pressable>
+      </View>
       {loading ? (
         <View style={s.center}>
           <ActivityIndicator color={tokens.primary} />
         </View>
       ) : !poll ? (
         <Text style={[s.empty, { color: tokens.muted }]}>
-          Unable to load poll votes.
+          Unable to load poll details.
         </Text>
       ) : poll.isAnonymous ? (
-        <Text style={[s.empty, { color: tokens.muted }]}>
-          This poll is anonymous. Individual voters are hidden.
-        </Text>
+        <View>
+          <Text style={[s.empty, { color: tokens.muted }]}>
+            This poll is anonymous. Individual voters are hidden.
+          </Text>
+          <ScrollView style={{ maxHeight: 280 }}>
+            {poll.options.map((opt) => {
+              const pct =
+                typeof opt.percentage === "number"
+                  ? opt.percentage
+                  : poll.totalVotes > 0
+                    ? Math.round(((opt.voteCount || 0) / poll.totalVotes) * 100)
+                    : 0;
+              return (
+                <View
+                  key={String(opt._id || opt.id || opt.text)}
+                  style={[s.optSection, { borderBottomColor: tokens.border }]}
+                >
+                  <View style={s.optHeader}>
+                    <Text style={[s.optTitle, { color: tokens.text }]}>
+                      {opt.text}
+                    </Text>
+                    <Text style={[s.optCount, { color: tokens.primary }]}>
+                      {opt.voteCount} ({pct}%)
+                    </Text>
+                  </View>
+                </View>
+              );
+            })}
+          </ScrollView>
+        </View>
       ) : (
         <ScrollView style={{ maxHeight: 360 }}>
-          {poll.options.map((opt) => (
+          {poll.options.map((opt) => {
+            const pct =
+              typeof opt.percentage === "number"
+                ? opt.percentage
+                : poll.totalVotes > 0
+                  ? Math.round(((opt.voteCount || 0) / poll.totalVotes) * 100)
+                  : 0;
+            return (
             <View
               key={String(opt._id || opt.id || opt.text)}
               style={[s.optSection, { borderBottomColor: tokens.border }]}
@@ -56,7 +147,7 @@ export function PollVotersSheet({ visible, messageId, onClose }: Props) {
                   {opt.text}
                 </Text>
                 <Text style={[s.optCount, { color: tokens.primary }]}>
-                  {opt.voteCount}
+                  {opt.voteCount} ({pct}%)
                 </Text>
               </View>
               {!opt.voters || opt.voters.length === 0 ? (
@@ -80,7 +171,8 @@ export function PollVotersSheet({ visible, messageId, onClose }: Props) {
                 })
               )}
             </View>
-          ))}
+          );
+          })}
         </ScrollView>
       )}
     </BottomSheet>
@@ -88,9 +180,34 @@ export function PollVotersSheet({ visible, messageId, onClose }: Props) {
 }
 
 const s = StyleSheet.create({
-  title: { fontFamily: fonts.bold, fontSize: 17, marginBottom: 10 },
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    marginBottom: 10,
+  },
+  title: { fontFamily: fonts.bold, fontSize: 17 },
+  metaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 4,
+  },
+  statusPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  statusText: { fontFamily: fonts.semiBold, fontSize: 11 },
+  metaText: { fontFamily: secondaryFonts.regular, fontSize: 12 },
+  refreshBtn: {
+    width: 34,
+    height: 34,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   center: { paddingVertical: 28, alignItems: "center" },
-  empty: { fontFamily: fonts.regular, fontSize: 13.5, paddingVertical: 16 },
+  empty: { fontFamily: secondaryFonts.regular, fontSize: 13.5, paddingVertical: 16 },
   optSection: {
     paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
@@ -103,7 +220,7 @@ const s = StyleSheet.create({
   },
   optTitle: { fontFamily: fonts.semiBold, fontSize: 14, flex: 1 },
   optCount: { fontFamily: fonts.bold, fontSize: 13 },
-  noVotes: { fontFamily: fonts.regular, fontSize: 12 },
+  noVotes: { fontFamily: secondaryFonts.regular, fontSize: 12 },
   voterRow: {
     flexDirection: "row",
     alignItems: "center",

@@ -27,7 +27,7 @@ import {
   themes,
   ThemeName,
 } from "../../theme/themes";
-import { Text, fonts, usePalette, UiPalette } from "../../components/ui";
+import { Text, fonts, usePalette, UiPalette, secondaryFonts} from "../../components/ui";
 import {
   Gap,
   HeaderPill,
@@ -373,7 +373,7 @@ function Preview({ a, s }: { a: Appearance; s: Styles }) {
                 >
                   <Text
                     style={{
-                      fontFamily: fonts.regular,
+                      fontFamily: secondaryFonts.regular,
                       fontSize: fs,
                       lineHeight: fs * 1.4,
                       color: m.mine ? onSent : c.text,
@@ -693,7 +693,7 @@ const makeStyles = (p: UiPalette) =>
     },
     cardModeRow: { flexDirection: "row", alignItems: "center", gap: 4 },
     cardMode: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 10.5,
       lineHeight: 14,
       color: p.muted,
@@ -808,7 +808,7 @@ const makeStyles = (p: UiPalette) =>
       includeFontPadding: false,
     },
     pStatus: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 8.5,
       lineHeight: 11,
       includeFontPadding: false,
@@ -840,7 +840,7 @@ const makeStyles = (p: UiPalette) =>
       alignSelf: "flex-end",
     },
     pMetaText: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 8,
       lineHeight: 10,
       includeFontPadding: false,
@@ -863,7 +863,7 @@ const makeStyles = (p: UiPalette) =>
     },
     pInputText: {
       flex: 1,
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 10,
       includeFontPadding: false,
     },

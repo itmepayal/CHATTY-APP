@@ -592,7 +592,7 @@ const s = StyleSheet.create({
   inputText: {
     flex: 1,
     minHeight: 48,
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 14,
     color: TEXT,
     includeFontPadding: false,

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Text, SURFACE, MUTED, colors, fonts } from "../ui";
+import { Text, SURFACE, MUTED, colors, fonts, secondaryFonts} from "../ui";
 
 const DANGER = "#DC2626";
 const LIVE_BARS = 22; // recording ke waqt live waveform
@@ -323,7 +323,7 @@ const p = StyleSheet.create({
   bar: { width: 3, borderRadius: 2 },
   time: {
     marginTop: 2,
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 10,
     lineHeight: 14,
     color: MUTED,

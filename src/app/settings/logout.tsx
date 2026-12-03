@@ -2,7 +2,7 @@ import React, { useCallback, useState } from "react";
 import { Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Text, fonts } from "../../components/ui";
+import { Text, fonts, secondaryFonts} from "../../components/ui";
 import { alpha, makeUseStyles, useTheme } from "../../theme/theme";
 import {
   ActionButton,
@@ -101,7 +101,7 @@ const useStyles = makeUseStyles((t) => ({
   },
   titleActive: { fontFamily: fonts.semiBold },
   sub: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 11.5,
     lineHeight: 16,
     color: t.colors.muted,
@@ -136,7 +136,7 @@ const useStyles = makeUseStyles((t) => ({
     includeFontPadding: false,
   },
   hint: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 11.5,
     lineHeight: 16,
     color: t.colors.muted,

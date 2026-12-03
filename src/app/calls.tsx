@@ -39,6 +39,8 @@ import { useCallHistory } from "../hooks/useCallHistory";
 import { useToast } from "../hooks/useToast";
 import { getAvatarTint } from "../lib/contacts/contactHelpers";
 import type { CallHistoryItem } from "../lib/api/calls.api";
+import { type GroupCallHistoryItem, groupsApi } from "../lib/api/groups.api";
+import { useGroupsStore } from "../hooks/useGroups";
 
 type Direction = "incoming" | "outgoing" | "missed";
 type CallKind = "voice" | "video";
@@ -50,8 +52,11 @@ type CallRow = CallHistoryItem & {
   day: "Today" | "Yesterday" | "Earlier";
   tint: Tint;
   online?: boolean;
+  isGroupCall?: boolean;
+  groupId?: string;
+  participantCount?: number;
 };
-const TABS = ["All", "Missed", "Incoming", "Outgoing"] as const;
+const TABS = ["All", "Missed", "Incoming", "Outgoing", "Groups"] as const;
 type Tab = (typeof TABS)[number];
 const formatTime = (value: string | null) => {
   if (!value) return "";
@@ -91,10 +96,12 @@ const emptyCopy = (tab: Tab) =>
       ? { title: "No incoming calls", sub: "Calls you receive show up here." }
       : tab === "Outgoing"
         ? { title: "No outgoing calls", sub: "Start a call to see it here." }
-        : {
-            title: "No calls here",
-            sub: "Your voice and video calls will show up here.",
-          };
+        : tab === "Groups"
+          ? { title: "No group calls", sub: "Group audio & video call history appears here." }
+          : {
+              title: "No calls here",
+              sub: "Your voice and video calls will show up here.",
+            };
 
 export default function Calls() {
   const router = useRouter();
@@ -122,6 +129,27 @@ export default function Calls() {
   const [query, setQuery] = useState("");
   const [sheetId, setSheetId] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
+  const groupsState = useGroupsStore();
+  const [groupCalls, setGroupCalls] = useState<GroupCallHistoryItem[]>([]);
+  const [loadingGroupCalls, setLoadingGroupCalls] = useState(false);
+
+  const loadGroupCalls = useCallback(async () => {
+    setLoadingGroupCalls(true);
+    try {
+      const items = await groupsApi.getMyGroupCallHistory({ limit: 50 });
+      setGroupCalls(items);
+    } catch {
+      // ignore background error; direct calls stay usable
+    } finally {
+      setLoadingGroupCalls(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (tab === "Groups") {
+      void loadGroupCalls();
+    }
+  }, [tab, loadGroupCalls]);
   const calls = useMemo<CallRow[]>(
     () =>
       history.items.map((item) => {
@@ -157,16 +185,77 @@ export default function Calls() {
   );
   const missedCount = history.missedUnseenCount;
   const sheetCall = calls.find((item) => item.id === sheetId) ?? null;
-  const filtered = useMemo(
+
+  const groupCallRows = useMemo<CallRow[]>(
     () =>
-      calls.filter((item) => {
-        if (tab === "Missed" && item.directionLabel !== "missed") return false;
-        if (tab === "Incoming" && item.direction !== "incoming") return false;
-        if (tab === "Outgoing" && item.direction !== "outgoing") return false;
-        return item.name.toLowerCase().includes(query.trim().toLowerCase());
+      groupCalls.map((gc) => {
+        const grp = groupsState.groups.find((g) => String(g.id) === String(gc.groupId));
+        const date = gc.endedAt || gc.startedAt;
+        const dateObj = date ? new Date(date) : new Date(0);
+        const today = new Date();
+        const day =
+          dateObj.toDateString() === today.toDateString()
+            ? "Today"
+            : dateObj.toDateString() ===
+                new Date(
+                  today.getFullYear(),
+                  today.getMonth(),
+                  today.getDate() - 1,
+                ).toDateString()
+              ? "Yesterday"
+              : "Earlier";
+        const dir: Direction = gc.startedByMe ? "outgoing" : "incoming";
+        return {
+          id: gc.id,
+          callId: gc.id,
+          direction: dir,
+          type: gc.type,
+          status: gc.status as CallHistoryItem["status"],
+          duration: gc.duration,
+          activeDuration: gc.duration,
+          holdDuration: 0,
+          holdCycles: 0,
+          holdOwnerId: null,
+          holdStartedAt: null,
+          holdStateVersion: 0,
+          startedAt: gc.startedAt,
+          answeredAt: null,
+          endedAt: gc.endedAt ?? null,
+          seen: true,
+          seenAt: null,
+          user: {
+            id: gc.groupId,
+            fullName: grp?.name || "Group Call",
+            avatar: grp?.avatar || "",
+          },
+          name: grp?.name || "Group Call",
+          directionLabel: dir,
+          kind: gc.type === "video" ? "video" : "voice",
+          time: formatTime(date),
+          day,
+          tint: getAvatarTint(gc.groupId || gc.id),
+          isGroupCall: true,
+          groupId: gc.groupId,
+          participantCount: gc.participantCount,
+        };
       }),
-    [calls, tab, query],
+    [groupCalls, groupsState.groups],
   );
+
+  const filtered = useMemo(() => {
+    const cleanQ = query.trim().toLowerCase();
+    if (tab === "Groups") {
+      return groupCallRows.filter((item) =>
+        item.name.toLowerCase().includes(cleanQ),
+      );
+    }
+    return calls.filter((item) => {
+      if (tab === "Missed" && item.directionLabel !== "missed") return false;
+      if (tab === "Incoming" && item.direction !== "incoming") return false;
+      if (tab === "Outgoing" && item.direction !== "outgoing") return false;
+      return item.name.toLowerCase().includes(cleanQ);
+    });
+  }, [calls, groupCallRows, tab, query]);
   const sections = useMemo(
     () =>
       (["Today", "Yesterday", "Earlier"] as const)
@@ -334,9 +423,13 @@ export default function Calls() {
         onEndReachedThreshold={0.35}
         refreshControl={
           <RefreshControl
-            refreshing={history.refreshing}
+            refreshing={tab === "Groups" ? loadingGroupCalls : history.refreshing}
             onRefresh={() => {
-              void history.refresh().catch(() => {});
+              if (tab === "Groups") {
+                void loadGroupCalls();
+              } else {
+                void history.refresh().catch(() => {});
+              }
             }}
           />
         }
@@ -382,12 +475,18 @@ export default function Calls() {
               titleDanger={missed}
               time={item.time}
               onPress={() =>
-                selected.length
-                  ? toggleSelected(item.id)
-                  : go(`/chat/${item.user.id}`)
+                item.isGroupCall && item.groupId
+                  ? go(`/group/${encodeURIComponent(item.groupId)}`)
+                  : selected.length
+                    ? toggleSelected(item.id)
+                    : go(`/chat/${item.user.id}`)
               }
               onLongPress={() =>
-                selected.length ? toggleSelected(item.id) : setSheetId(item.id)
+                item.isGroupCall
+                  ? item.groupId && go(`/group-info/${encodeURIComponent(item.groupId)}`)
+                  : selected.length
+                    ? toggleSelected(item.id)
+                    : setSheetId(item.id)
               }
               accessibilityHint="Tap to open chat. Long press to select"
               accessibilityLabel={`${item.name}. ${item.directionLabel} ${item.kind} call. ${item.time}`}
@@ -399,11 +498,13 @@ export default function Calls() {
                 style={[rowIconStyle, { transform: [{ rotate: "45deg" }] }]}
               />
               <PreviewText>
-                {missed
-                  ? `Missed ${item.kind} call`
-                  : item.status === "completed"
-                    ? `${incoming ? "Incoming" : "Outgoing"} ${item.kind} · ${durationLabel(item.duration)}`
-                    : `${item.status[0]?.toUpperCase()}${item.status.slice(1)} ${item.kind} call`}
+                {item.isGroupCall
+                  ? `${item.kind === "video" ? "Group video" : "Group audio"} · ${item.participantCount ?? 0} participant(s) · ${durationLabel(item.duration)}`
+                  : missed
+                    ? `Missed ${item.kind} call`
+                    : item.status === "completed"
+                      ? `${incoming ? "Incoming" : "Outgoing"} ${item.kind} · ${durationLabel(item.duration)}`
+                      : `${item.status[0]?.toUpperCase()}${item.status.slice(1)} ${item.kind} call`}
               </PreviewText>
               <RowMeta>
                 <Ionicons

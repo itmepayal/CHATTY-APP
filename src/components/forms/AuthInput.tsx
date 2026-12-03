@@ -166,7 +166,7 @@ export default memo(AuthInput);
 
 const useStyles = makeUseStyles((t) => {
   const c = t.colors;
-  const f = t.fonts;
+  const contentFonts = t.secondaryFonts;
 
   return StyleSheet.create({
     wrap: { marginBottom: 12, width: "100%" },
@@ -178,14 +178,14 @@ const useStyles = makeUseStyles((t) => {
       minHeight: 16,
     },
     label: {
-      fontFamily: f.medium,
+      fontFamily: contentFonts.medium,
       fontSize: 12,
       lineHeight: 16,
       color: c.ink,
       includeFontPadding: false,
     },
     right: {
-      fontFamily: f.semiBold,
+      fontFamily: contentFonts.medium,
       fontSize: 11.5,
       lineHeight: 16,
       color: c.primary,
@@ -217,7 +217,7 @@ const useStyles = makeUseStyles((t) => {
     input: {
       flex: 1,
       minWidth: 0,
-      fontFamily: f.regular,
+      fontFamily: contentFonts.regular,
       fontSize: 13,
       color: c.ink,
       paddingVertical: 0,
@@ -244,7 +244,7 @@ const useStyles = makeUseStyles((t) => {
     },
     errorText: {
       flexShrink: 1,
-      fontFamily: (t.secondaryFonts ?? t.fonts).regular,
+      fontFamily: contentFonts.regular,
       fontSize: 10.5,
       color: c.error,
       includeFontPadding: false,

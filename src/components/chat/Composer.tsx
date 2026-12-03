@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Keyboard,
   Platform,
   Pressable,
   StyleSheet,
@@ -9,19 +10,34 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import { BottomSheet } from "../ui";
+import EmojiPicker from "./EmojiPicker";
 import { MAX_TEXT_LENGTH } from "../../lib/api/messages.api";
+import type { GroupChatMessage } from "../../lib/groups/groupsStore";
 import type { ChatMessage } from "../../lib/messages/messagesStore";
 import { alpha } from "../../theme/theme";
 import { fonts, secondaryFonts } from "../../theme/themes";
 import { useChatTokens } from "./chatTokens";
 
 type Props = {
-  replyingTo: ChatMessage | null;
-  editingMessage: ChatMessage | null;
+  replyingTo: ChatMessage | GroupChatMessage | null;
+  replySenderName?: string;
+  editingMessage: ChatMessage | GroupChatMessage | null;
   scheduledCount?: number;
   disabled?: boolean;
   disabledReason?: string;
   bottomInset: number;
+  placeholder?: string;
+  editTitle?: string;
+  hideAttachButton?: boolean;
+  attachIcon?: keyof typeof Ionicons.glyphMap;
+  attachLabel?: string;
+  sendIcon?: keyof typeof Ionicons.glyphMap;
+  sendLabel?: string;
+  clearOnSend?: boolean;
+  allowEmptySend?: boolean;
+  draftResetKey?: number;
+  contextBanner?: React.ReactNode;
   onClearReply: () => void;
   onCancelEdit: () => void;
   onOpenAttachments: () => void;
@@ -34,11 +50,23 @@ type Props = {
 
 export function Composer({
   replyingTo,
+  replySenderName,
   editingMessage,
   scheduledCount = 0,
   disabled,
   disabledReason,
   bottomInset,
+  placeholder,
+  editTitle,
+  hideAttachButton = false,
+  attachIcon = "add",
+  attachLabel,
+  sendIcon = "send",
+  sendLabel,
+  clearOnSend = true,
+  allowEmptySend = false,
+  draftResetKey,
+  contextBanner,
   onClearReply,
   onCancelEdit,
   onOpenAttachments,
@@ -51,16 +79,34 @@ export function Composer({
   const tokens = useChatTokens();
   const [text, setText] = useState("");
   const [focused, setFocused] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [selection, setSelection] = useState({ start: 0, end: 0 });
+  const [recentEmojis, setRecentEmojis] = useState([
+    "👍",
+    "❤️",
+    "😂",
+    "🔥",
+    "👏",
+  ]);
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTypingSentRef = useRef(0);
 
   useEffect(() => {
     if (editingMessage) {
-      setText(editingMessage.text || "");
+      const initialText = editingMessage.text || "";
+      setText(initialText);
+      setSelection({ start: initialText.length, end: initialText.length });
       setTimeout(() => inputRef.current?.focus(), 60);
     }
   }, [editingMessage]);
+
+  useEffect(() => {
+    if (draftResetKey !== undefined && draftResetKey > 0) {
+      setText("");
+      setSelection({ start: 0, end: 0 });
+    }
+  }, [draftResetKey]);
 
   useEffect(() => {
     return () => {
@@ -87,19 +133,25 @@ export function Composer({
 
   const handleSubmit = useCallback(() => {
     const trimmed = text.trim();
-    if (!trimmed) return;
+    if (!trimmed && (!allowEmptySend || Boolean(editingMessage))) return;
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     onTypingChange?.(false);
 
     if (editingMessage) {
       onSaveEdit(editingMessage.id, trimmed);
-      setText("");
+      if (clearOnSend) {
+        setText("");
+        setSelection({ start: 0, end: 0 });
+      }
       return;
     }
 
-    setText("");
+    if (clearOnSend) {
+      setText("");
+      setSelection({ start: 0, end: 0 });
+    }
     onSendText(trimmed);
-  }, [text, editingMessage, onSaveEdit, onSendText, onTypingChange]);
+  }, [text, editingMessage, allowEmptySend, onSaveEdit, onSendText, onTypingChange, clearOnSend]);
 
   const handleScheduleLongPress = useCallback(() => {
     if (editingMessage) return;
@@ -108,8 +160,38 @@ export function Composer({
   }, [editingMessage, onLongPressSchedule, text]);
 
   const hasText = text.trim().length > 0;
+  const canSubmit = hasText || (allowEmptySend && !editingMessage);
+
+  const insertEmoji = useCallback((emoji: string) => {
+    const start = Math.min(selection.start, text.length);
+    const end = Math.min(selection.end, text.length);
+    const next = `${text.slice(0, start)}${emoji}${text.slice(end)}`;
+    const caret = start + emoji.length;
+    setText(next);
+    setSelection({ start: caret, end: caret });
+    setRecentEmojis((prev) =>
+      [emoji, ...prev.filter((item) => item !== emoji)].slice(0, 12),
+    );
+    setEmojiOpen(false);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }, [selection, text]);
+
+  const removePreviousCharacter = useCallback(() => {
+    if (!text) return;
+    const start = Math.min(selection.start, text.length);
+    const end = Math.min(selection.end, text.length);
+    const prefix = Array.from(text.slice(0, start));
+    const removeFrom =
+      start === end && prefix.length > 0
+        ? start - prefix[prefix.length - 1].length
+        : start;
+    const next = `${text.slice(0, removeFrom)}${text.slice(end)}`;
+    setText(next);
+    setSelection({ start: removeFrom, end: removeFrom });
+  }, [selection, text]);
 
   return (
+    <>
     <View
       style={[
         s.container,
@@ -147,7 +229,9 @@ export function Composer({
               />
               <View style={s.bannerBody}>
                 <Text style={[s.bannerTitle, { color: tokens.primary }]}>
-                  {editingMessage ? "Editing message" : "Replying to message"}
+                  {editingMessage
+                    ? editTitle || "Editing message"
+                    : `Replying to ${replySenderName || "message"}`}
                 </Text>
                 <Text
                   style={[s.bannerSub, { color: tokens.textSecondary }]}
@@ -198,12 +282,14 @@ export function Composer({
             </Pressable>
           )}
 
+          {contextBanner}
+
           <View style={s.row}>
-            {!editingMessage && (
+            {!editingMessage && !hideAttachButton && (
               <Pressable
                 onPress={onOpenAttachments}
                 accessibilityRole="button"
-                accessibilityLabel="Attach media, file, poll, or schedule"
+                accessibilityLabel={attachLabel || "Attach media, file, poll, or schedule"}
                 style={({ pressed }) => [
                   s.iconBtn,
                   {
@@ -213,7 +299,7 @@ export function Composer({
                   pressed && { opacity: 0.72, transform: [{ scale: 0.95 }] },
                 ]}
               >
-                <Ionicons name="add" size={22} color={tokens.text} />
+                <Ionicons name={attachIcon} size={22} color={tokens.text} />
               </Pressable>
             )}
 
@@ -234,8 +320,14 @@ export function Composer({
                 onChangeText={handleChangeText}
                 onFocus={() => setFocused(true)}
                 onBlur={() => setFocused(false)}
+                onSelectionChange={(event) =>
+                  setSelection(event.nativeEvent.selection)
+                }
+                selection={selection}
                 placeholder={
-                  editingMessage ? "Edit your message..." : "Write a message..."
+                  editingMessage
+                    ? "Edit your message..."
+                    : placeholder || "Write a message..."
                 }
                 placeholderTextColor={tokens.muted}
                 multiline
@@ -243,39 +335,63 @@ export function Composer({
                 style={[s.input, { color: tokens.text }]}
                 accessibilityLabel="Message input"
               />
+              <Pressable
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setEmojiOpen(true);
+                }}
+                disabled={disabled || Boolean(editingMessage)}
+                accessibilityRole="button"
+                accessibilityLabel="Insert emoji"
+                style={({ pressed }) => [
+                  s.emojiButton,
+                  pressed && { opacity: 0.68 },
+                ]}
+              >
+                <Ionicons name="happy-outline" size={21} color={tokens.muted} />
+              </Pressable>
             </View>
 
             <Pressable
               onPress={handleSubmit}
               onLongPress={handleScheduleLongPress}
               delayLongPress={350}
-              disabled={!hasText}
+              disabled={!canSubmit}
               accessibilityRole="button"
               accessibilityLabel={
                 editingMessage
                   ? "Save edited message"
-                  : "Send message. Long press to schedule"
+                  : sendLabel || "Send message. Long press to schedule"
               }
               style={({ pressed }) => [
                 s.sendBtn,
                 {
-                  backgroundColor: hasText
+                  backgroundColor: canSubmit
                     ? tokens.primary
                     : alpha(tokens.muted, 0.2),
                 },
-                pressed && hasText && { transform: [{ scale: 0.93 }] },
+                pressed && canSubmit && { transform: [{ scale: 0.93 }] },
               ]}
             >
               <Ionicons
-                name={editingMessage ? "checkmark" : "send"}
+                name={editingMessage ? "checkmark" : sendIcon}
                 size={17}
-                color={hasText ? tokens.onPrimary : tokens.muted}
+                color={canSubmit ? tokens.onPrimary : tokens.muted}
               />
             </Pressable>
           </View>
         </>
       )}
     </View>
+      <BottomSheet visible={emojiOpen} onClose={() => setEmojiOpen(false)}>
+        <EmojiPicker
+          recent={recentEmojis}
+          preview={text}
+          onPick={insertEmoji}
+          onBackspace={removePreviousCharacter}
+        />
+      </BottomSheet>
+    </>
   );
 }
 
@@ -305,16 +421,28 @@ const s = StyleSheet.create({
     maxHeight: 124,
     borderRadius: 21,
     borderWidth: 1,
-    paddingHorizontal: 15,
+    paddingHorizontal: 12,
     paddingVertical: Platform.OS === "ios" ? 10 : 7,
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 8,
     justifyContent: "center",
   },
   input: {
-    fontFamily: fonts.regular,
+    flex: 1,
+    minWidth: 0,
+    fontFamily: secondaryFonts.regular,
     fontSize: 15,
     lineHeight: 20,
     padding: 0,
     margin: 0,
+  },
+  emojiButton: {
+    width: 30,
+    height: 30,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 1,
   },
   sendBtn: {
     width: 42,

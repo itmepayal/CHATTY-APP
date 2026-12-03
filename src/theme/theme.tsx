@@ -7,6 +7,7 @@ import React, {
 } from "react";
 import { Platform, TextStyle, ViewStyle } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as SystemUI from "expo-system-ui";
 import {
   AppColors,
   ThemeName,
@@ -53,6 +54,7 @@ export const fontSize = {
 } as const;
 
 export const typography = {
+  display: { fontFamily: fonts.bold, fontSize: 34, lineHeight: 44 },
   h1: { fontFamily: fonts.bold, fontSize: fontSize.xxxl, lineHeight: 42 },
   h2: { fontFamily: fonts.bold, fontSize: fontSize.xxl, lineHeight: 36 },
   h3: { fontFamily: fonts.semiBold, fontSize: fontSize.xl, lineHeight: 30 },
@@ -62,12 +64,15 @@ export const typography = {
     fontSize: fontSize.sm,
     lineHeight: 20,
   },
-  body: { fontFamily: fonts.regular, fontSize: fontSize.md, lineHeight: 24 },
+  bodyLarge: { fontFamily: secondaryFonts.regular, fontSize: fontSize.lg, lineHeight: 26 },
+  body: { fontFamily: secondaryFonts.regular, fontSize: fontSize.md, lineHeight: 24 },
   bodyMedium: {
-    fontFamily: fonts.medium,
+    fontFamily: secondaryFonts.medium,
     fontSize: fontSize.md,
     lineHeight: 24,
   },
+  bodySmall: { fontFamily: secondaryFonts.regular, fontSize: fontSize.sm, lineHeight: 20 },
+  label: { fontFamily: fonts.medium, fontSize: fontSize.sm, lineHeight: 19 },
   description: {
     fontFamily: secondaryFonts.regular,
     fontSize: fontSize.sm,
@@ -89,6 +94,7 @@ export const typography = {
     lineHeight: 16,
   },
   button: { fontFamily: fonts.semiBold, fontSize: fontSize.md, lineHeight: 22 },
+  input: { fontFamily: secondaryFonts.regular, fontSize: fontSize.md, lineHeight: 22 },
 } satisfies Record<string, TextStyle>;
 
 export const sizes = {
@@ -159,8 +165,15 @@ const ThemeContext = createContext<Ctx>(null as unknown as Ctx);
 
 const STORAGE_KEY = "app-theme";
 
-export function ThemeProvider({ children }: { children: React.ReactNode }) {
+export function ThemeProvider({
+  children,
+  onReady,
+}: {
+  children: React.ReactNode;
+  onReady?: () => void;
+}) {
   const [name, setName] = useState<ThemeName>(defaultTheme);
+  const [initialized, setInitialized] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -172,13 +185,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
           setName(saved as ThemeName);
         }
       } catch {}
+      if (active) {
+        setInitialized(true);
+        onReady?.();
+      }
     };
 
     loadTheme();
     return () => {
       active = false;
     };
-  }, []);
+  }, [onReady]);
 
   const setTheme = (n: ThemeName) => {
     setName(n);
@@ -186,6 +203,16 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   };
 
   const value = useMemo(() => ({ ...buildTheme(name), setTheme }), [name]);
+
+  useEffect(() => {
+    // Keep native areas exposed behind the React tree in sync with the
+    // selected app theme (for example during keyboard and modal transitions).
+    void SystemUI.setBackgroundColorAsync(value.colors.background).catch(
+      () => {},
+    );
+  }, [value.colors.background]);
+
+  if (!initialized) return null;
 
   return (
     <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>

@@ -7,7 +7,7 @@ import {
   type ReportReason,
 } from "../../lib/api/messages.api";
 import { alpha } from "../../theme/theme";
-import { fonts } from "../../theme/themes";
+import { fonts, secondaryFonts} from "../../theme/themes";
 import { useChatTokens } from "./chatTokens";
 
 const REASON_LABELS: Record<ReportReason, string> = {
@@ -134,7 +134,7 @@ export function ReportUserSheet({ visible, onClose, onSubmit }: Props) {
 
 const s = StyleSheet.create({
   title: { fontFamily: fonts.bold, fontSize: 17 },
-  sub: { fontFamily: fonts.regular, fontSize: 12.5, marginTop: 2, marginBottom: 10 },
+  sub: { fontFamily: secondaryFonts.regular, fontSize: 12.5, marginTop: 2, marginBottom: 10 },
   list: { gap: 6, marginBottom: 12 },
   reasonRow: {
     minHeight: 42,
@@ -149,7 +149,7 @@ const s = StyleSheet.create({
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 12,
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 13.5,
     textAlignVertical: "top",
   },

@@ -18,6 +18,7 @@ import {
   LINE,
   colors,
   fonts,
+  secondaryFonts,
 } from "../ui";
 import { api } from "../../lib/api/client";
 
@@ -457,7 +458,7 @@ const s = StyleSheet.create({
     marginHorizontal: 14,
     marginTop: 8,
     marginBottom: 10,
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 11.5,
     lineHeight: 16,
     color: MUTED,
@@ -476,7 +477,7 @@ const s = StyleSheet.create({
     borderColor: LINE,
   },
   input: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 13.5,
     lineHeight: 19,
     color: TEXT,
@@ -584,7 +585,7 @@ const s = StyleSheet.create({
     includeFontPadding: false,
   },
   resultText: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 14,
     lineHeight: 21,
     color: TEXT,

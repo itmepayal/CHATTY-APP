@@ -1,7 +1,6 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar, HeaderButton } from "../ui";
 import { alpha } from "../../theme/theme";
 import { fonts, secondaryFonts } from "../../theme/themes";
@@ -12,6 +11,7 @@ type ConversationHeaderProps = {
   peerName: string;
   peerAvatar: string | null;
   peerTint: [string, string];
+  avatarIcon?: keyof typeof Ionicons.glyphMap;
   isOnline?: boolean;
   subtitle: string;
   subtitleAccent?: boolean;
@@ -34,7 +34,6 @@ type TitleHeaderProps = {
 export type ChatHeaderProps = ConversationHeaderProps | TitleHeaderProps;
 
 export function ChatHeader(props: ChatHeaderProps) {
-  const insets = useSafeAreaInsets();
   const tokens = useChatTokens();
 
   return (
@@ -42,7 +41,7 @@ export function ChatHeader(props: ChatHeaderProps) {
       style={[
         s.header,
         {
-          paddingTop: insets.top + 6,
+          paddingTop: 6,
           backgroundColor: tokens.headerBg,
           borderBottomColor: tokens.headerBorder,
         },
@@ -90,13 +89,28 @@ export function ChatHeader(props: ChatHeaderProps) {
               pressed && props.onPressPeer && { opacity: 0.78 },
             ]}
           >
-            <Avatar
-              name={props.peerName}
-              uri={props.peerAvatar}
-              tint={props.peerTint}
-              size={40}
-              online={Boolean(props.isOnline)}
-            />
+            {props.avatarIcon ? (
+              <View
+                style={[
+                  s.avatarIconCircle,
+                  { backgroundColor: alpha(tokens.primary, 0.14) },
+                ]}
+              >
+                <Ionicons
+                  name={props.avatarIcon}
+                  size={20}
+                  color={tokens.primary}
+                />
+              </View>
+            ) : (
+              <Avatar
+                name={props.peerName}
+                uri={props.peerAvatar}
+                tint={props.peerTint}
+                size={40}
+                online={Boolean(props.isOnline)}
+              />
+            )}
             <View style={s.peerTextWrap}>
               <Text
                 style={[s.peerName, { color: tokens.text }]}
@@ -166,10 +180,10 @@ const s = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 12,
-    paddingBottom: 10,
+    paddingHorizontal: 14,
+    paddingBottom: 9,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: 8,
+    gap: 9,
   },
   titleCenter: {
     flex: 1,
@@ -203,9 +217,16 @@ const s = StyleSheet.create({
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 11,
     minWidth: 0,
-    minHeight: 42,
+    minHeight: 44,
+  },
+  avatarIconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
   },
   peerTextWrap: {
     flex: 1,
@@ -214,7 +235,7 @@ const s = StyleSheet.create({
   },
   peerName: {
     fontFamily: fonts.semiBold,
-    fontSize: 15.5,
+    fontSize: 16,
     lineHeight: 20,
     letterSpacing: -0.15,
     includeFontPadding: false,

@@ -37,6 +37,7 @@ import {
   usePalette,
   useReduceMotion,
   useScrolled,
+  secondaryFonts,
 } from "../components/ui";
 import AppAlert from "../components/common/AppAlert";
 import {
@@ -843,7 +844,7 @@ const makeStyles = (p: UiPalette) =>
       includeFontPadding: false,
     },
     searchSub: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 12,
       color: p.muted,
       includeFontPadding: false,

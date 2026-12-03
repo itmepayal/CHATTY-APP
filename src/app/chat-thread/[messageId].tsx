@@ -296,7 +296,7 @@ const s = StyleSheet.create({
     fontSize: 11.5,
   },
   parentText: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 13.5,
   },
   center: {

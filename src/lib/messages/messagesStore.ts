@@ -35,7 +35,11 @@ import {
   startDeviceHeartbeat,
   stopDeviceHeartbeat,
 } from "../e2ee/e2eeDevice";
-import { rekeyCachedPlaintext, setCachedPlaintext } from "../e2ee/e2eeKeyStore";
+import {
+  getCachedPlaintext,
+  rekeyCachedPlaintext,
+  setCachedPlaintext,
+} from "../e2ee/e2eeKeyStore";
 import { E2EE_STATUS, mobileE2EEManager } from "../e2ee/e2eeManager";
 import {
   type MessageCryptoState,
@@ -232,6 +236,78 @@ function extractUserIdFromJwt(token: string | null): string | null {
 async function resolveCurrentUserId(): Promise<string | null> {
   const tok = await tokenStorage.get().catch(() => null);
   return extractUserIdFromJwt(tok);
+}
+
+function resolveLocalTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  } catch {
+    return "UTC";
+  }
+}
+
+async function decryptScheduledDmRecord(
+  item: ScheduledMessageRecord,
+  uid: string | null,
+): Promise<ScheduledMessageRecord> {
+  const id = String(item._id || item.id || "");
+  if (item.messageType === "group" || item.groupId) {
+    return item;
+  }
+  const isEncrypted = Boolean(
+    item.e2ee || item.encrypted || item.iv || item.keyEnvelopes?.length,
+  );
+  if (!isEncrypted || !item.text) {
+    return item;
+  }
+  try {
+    if (uid && mobileE2EEManager.status !== E2EE_STATUS.READY) {
+      await mobileE2EEManager.init(uid).catch(() => {});
+    }
+    const peerId = String(item.receiverId || "");
+    const dec = await decryptDmMessage(
+      {
+        ...item,
+        id,
+        encrypted: true,
+        e2ee: true,
+        senderId: item.senderId || uid || "",
+        receiverId: peerId,
+      } as any,
+      uid,
+      peerId,
+    );
+    if (dec.text && !dec.decryptFailed) {
+      return { ...item, text: dec.text, decrypted: true, decryptFailed: false };
+    }
+    if (uid && id) {
+      const cached = await getCachedPlaintext(uid, id);
+      if (cached) {
+        return { ...item, text: cached, decrypted: true, decryptFailed: false };
+      }
+    }
+    return {
+      ...item,
+      _cipher: item.text,
+      text: "(Encrypted message)",
+      decrypted: false,
+      decryptFailed: true,
+    };
+  } catch {
+    if (uid && id) {
+      const cached = await getCachedPlaintext(uid, id);
+      if (cached) {
+        return { ...item, text: cached, decrypted: true, decryptFailed: false };
+      }
+    }
+    return {
+      ...item,
+      _cipher: item.text,
+      text: "(Encrypted message)",
+      decrypted: false,
+      decryptFailed: true,
+    };
+  }
 }
 
 function isOfflineError(err: unknown): boolean {
@@ -1188,18 +1264,24 @@ export function ensureMessagesLifecycleInitialized() {
     onScheduledCreated: (doc) => {
       if (!doc) return;
       const id = String(doc._id || doc.id || "");
-      setState((prev) => {
-        if (prev.scheduled.some((x) => sameId(x._id || x.id, id))) return prev;
-        return { ...prev, scheduled: [...prev.scheduled, doc] };
+      const uid = state.activeUserId;
+      void decryptScheduledDmRecord(doc as ScheduledMessageRecord, uid).then((dec) => {
+        setState((prev) => {
+          if (prev.scheduled.some((x) => sameId(x._id || x.id, id))) return prev;
+          return { ...prev, scheduled: [...prev.scheduled, dec] };
+        });
       });
     },
     onScheduledUpdated: (doc) => {
       if (!doc) return;
       const id = String(doc._id || doc.id || "");
-      setState((prev) => ({
-        ...prev,
-        scheduled: prev.scheduled.map((x) => (sameId(x._id || x.id, id) ? doc : x)),
-      }));
+      const uid = state.activeUserId;
+      void decryptScheduledDmRecord(doc as ScheduledMessageRecord, uid).then((dec) => {
+        setState((prev) => ({
+          ...prev,
+          scheduled: prev.scheduled.map((x) => (sameId(x._id || x.id, id) ? dec : x)),
+        }));
+      });
     },
     onScheduledCancelled: ({ id }) => {
       setState((prev) => ({
@@ -2648,8 +2730,12 @@ export const messagesStore = {
     setState({ loadingScheduled: true });
     try {
       const list = await messagesApi.getScheduled(userId ? { to: userId } : undefined);
-      setState({ scheduled: list, scheduledLoaded: true, loadingScheduled: false });
-      return list;
+      const uid = state.activeUserId || (await resolveCurrentUserId());
+      const decrypted = await Promise.all(
+        list.map((item) => decryptScheduledDmRecord(item, uid)),
+      );
+      setState({ scheduled: decrypted, scheduledLoaded: true, loadingScheduled: false });
+      return decrypted;
     } catch (err) {
       setState({ loadingScheduled: false });
       throw normalizeMessagesError(err);
@@ -2660,19 +2746,70 @@ export const messagesStore = {
     userId: string,
     payload: ScheduleMessagePayload,
   ): Promise<ScheduledMessageRecord> {
+    const cid = String(userId);
     const clientRequestId =
       payload.clientRequestId ||
       `sched-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const created = await messagesApi.scheduleMessage(userId, {
+    const cleanText = payload.text?.trim() ?? "";
+    let wirePayload: ScheduleMessagePayload = {
       ...payload,
+      ...(cleanText ? { text: cleanText } : {}),
+      timezone: payload.timezone || resolveLocalTimezone(),
       clientRequestId,
-    });
+    };
+
+    const uid = state.activeUserId || (await resolveCurrentUserId());
+    if (!payload.encrypted && !payload.e2ee && cleanText) {
+      if (uid) await mobileE2EEManager.init(uid).catch(() => {});
+      const e2eeConfigured =
+        mobileE2EEManager.status === E2EE_STATUS.READY ||
+        mobileE2EEManager.status === E2EE_STATUS.RESTORE_REQUIRED ||
+        mobileE2EEManager.status === E2EE_STATUS.ERROR ||
+        mobileE2EEManager.status === E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE ||
+        mobileE2EEManager.status === E2EE_STATUS.SETTING_UP ||
+        mobileE2EEManager.status === E2EE_STATUS.RESTORING ||
+        Boolean(
+          mobileE2EEManager.serverStatus?.hasPublicKey ||
+            mobileE2EEManager.serverStatus?.hasKey,
+        ) ||
+        (uid ? await mobileE2EEManager.hasLocalKey(uid) : false);
+
+      if (mobileE2EEManager.status === E2EE_STATUS.READY) {
+        const encrypted = await encryptForPeer(cid, cleanText);
+        wirePayload = {
+          ...wirePayload,
+          text: encrypted.text,
+          iv: encrypted.iv,
+          keyEnvelopes: encrypted.keyEnvelopes,
+          senderDeviceId: encrypted.senderDeviceId,
+          keyVersion: encrypted.keyVersion,
+          algorithm: encrypted.algorithm,
+          encryptionVersion: encrypted.encryptionVersion,
+          encrypted: true,
+          e2ee: true,
+        };
+      } else if (e2eeConfigured) {
+        throw new Error(
+          mobileE2EEManager.lastError ||
+            "End-to-end encryption is not ready on this device. Restore or re-sync keys before scheduling.",
+        );
+      }
+    }
+
+    const created = await messagesApi.scheduleMessage(cid, wirePayload);
+    const createdId = String(created._id || created.id || "");
+    if ((wirePayload.encrypted || wirePayload.e2ee) && cleanText && uid && createdId) {
+      await setCachedPlaintext(uid, createdId, cleanText);
+    }
+    const localRecord: ScheduledMessageRecord = {
+      ...created,
+      ...(cleanText ? { text: cleanText, decrypted: true } : {}),
+    };
     setState((prev) => {
-      const id = String(created._id || created.id || "");
-      if (prev.scheduled.some((s) => sameId(s._id || s.id, id))) return prev;
-      return { ...prev, scheduled: [...prev.scheduled, created] };
+      if (prev.scheduled.some((s) => sameId(s._id || s.id, createdId))) return prev;
+      return { ...prev, scheduled: [...prev.scheduled, localRecord] };
     });
-    return created;
+    return localRecord;
   },
 
   async updateScheduled(
@@ -2680,6 +2817,47 @@ export const messagesStore = {
     patch: UpdateScheduledPayload,
   ): Promise<ScheduledMessageRecord> {
     const prevScheduled = state.scheduled;
+    const existing = prevScheduled.find((s) => sameId(s._id || s.id, scheduleId));
+    const uid = state.activeUserId || (await resolveCurrentUserId());
+    let wirePatch: UpdateScheduledPayload = { ...patch };
+
+    if (
+      patch.text !== undefined &&
+      !patch.encrypted &&
+      !patch.e2ee &&
+      existing &&
+      existing.messageType !== "group" &&
+      !existing.groupId &&
+      existing.receiverId
+    ) {
+      const cleanText = patch.text.trim();
+      if (uid) await mobileE2EEManager.init(uid).catch(() => {});
+      const wantsE2ee =
+        Boolean(existing.e2ee || existing.encrypted) ||
+        mobileE2EEManager.status === E2EE_STATUS.READY;
+      if (wantsE2ee) {
+        if (mobileE2EEManager.status !== E2EE_STATUS.READY) {
+          throw new Error(
+            mobileE2EEManager.lastError ||
+              "End-to-end encryption is not ready on this device.",
+          );
+        }
+        const encrypted = await encryptForPeer(String(existing.receiverId), cleanText);
+        wirePatch = {
+          ...wirePatch,
+          text: encrypted.text,
+          iv: encrypted.iv,
+          keyEnvelopes: encrypted.keyEnvelopes,
+          senderDeviceId: encrypted.senderDeviceId,
+          keyVersion: encrypted.keyVersion,
+          algorithm: encrypted.algorithm,
+          encryptionVersion: encrypted.encryptionVersion,
+          encrypted: true,
+          e2ee: true,
+        };
+      }
+    }
+
     setState((prev) => ({
       ...prev,
       scheduled: prev.scheduled.map((s) =>
@@ -2694,14 +2872,21 @@ export const messagesStore = {
     }));
 
     try {
-      const updated = await messagesApi.updateScheduled(scheduleId, patch);
+      const updated = await messagesApi.updateScheduled(scheduleId, wirePatch);
+      if ((wirePatch.encrypted || wirePatch.e2ee) && patch.text !== undefined && uid) {
+        await setCachedPlaintext(uid, String(scheduleId), patch.text.trim());
+      }
+      const localUpdated: ScheduledMessageRecord = {
+        ...updated,
+        ...(patch.text !== undefined ? { text: patch.text, decrypted: true } : {}),
+      };
       setState((prev) => ({
         ...prev,
         scheduled: prev.scheduled.map((s) =>
-          sameId(s._id || s.id, scheduleId) ? updated : s,
+          sameId(s._id || s.id, scheduleId) ? localUpdated : s,
         ),
       }));
-      return updated;
+      return localUpdated;
     } catch (err) {
       setState({ scheduled: prevScheduled });
       throw normalizeMessagesError(err);

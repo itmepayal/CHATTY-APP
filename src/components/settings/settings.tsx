@@ -1372,7 +1372,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
     inputText: {
       flex: 1,
       minHeight: 48,
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 14,
       color: p.text,
       includeFontPadding: false,

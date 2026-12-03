@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Text, UiPalette, fonts, usePalette } from "../../components/ui";
+import { Text, UiPalette, fonts, usePalette, secondaryFonts} from "../../components/ui";
 import AppAlert from "../../components/common/AppAlert";
 import { RecoveryCodesPanel } from "../../components/security/RecoveryCodesPanel";
 import {
@@ -380,7 +380,7 @@ const makeStyles = (p: UiPalette) =>
       justifyContent: "center",
     },
     loadingText: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 13,
       color: p.muted,
       includeFontPadding: false,

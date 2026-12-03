@@ -1,11 +1,12 @@
 import React, { memo, useCallback, useRef } from "react";
-import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, I18nManager, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import ReanimatedSwipeable, {
   type SwipeableMethods,
 } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import type { GroupChatMessage } from "../../lib/groups/groupsStore";
 import type { ChatMessage } from "../../lib/messages/messagesStore";
 import { alpha } from "../../theme/theme";
 import { fonts, secondaryFonts } from "../../theme/themes";
@@ -20,25 +21,38 @@ import {
   formatMessageTime,
 } from "./chatTokens";
 
-type Props = {
-  message: ChatMessage;
+type BubbleMessage = ChatMessage | GroupChatMessage;
+
+type Props<T extends BubbleMessage = ChatMessage> = {
+  message: T;
   isMine: boolean;
   currentUserId: string | null;
+  senderName?: string;
+  isGroup?: boolean;
+  isGroupAdminOrOwner?: boolean;
   groupedTop: boolean;
   groupedBottom: boolean;
   isHighlighted?: boolean;
   searchQuery?: string;
+  contextLabel?: string;
+  contextIcon?: keyof typeof Ionicons.glyphMap;
+  annotationText?: string;
+  footerMetaLabel?: string;
+  statusIcon?: keyof typeof Ionicons.glyphMap;
+  subtleAccentBorder?: boolean;
+  disableSwipe?: boolean;
+  onPressBubble?: (msg: T) => void;
   tokens: ChatTokens;
-  onReplySwipe: (msg: ChatMessage) => void;
-  onLongPress: (msg: ChatMessage) => void;
+  onReplySwipe: (msg: T) => void;
+  onLongPress: (msg: T) => void;
   onPressReplyQuote: (replyToId: string) => void;
-  onOpenThread: (msg: ChatMessage) => void;
+  onOpenThread: (msg: T) => void;
   onToggleReaction: (messageId: string, emoji: string) => void;
-  onOpenReactionDetails: (msg: ChatMessage) => void;
+  onOpenReactionDetails: (msg: T) => void;
   onVotePoll: (messageId: string, optionIds: string[]) => void;
   onClosePoll: (messageId: string) => void;
-  onOpenPollVoters: (msg: ChatMessage) => void;
-  onOpenViewOnce: (msg: ChatMessage) => void;
+  onOpenPollVoters: (msg: T) => void;
+  onOpenViewOnce: (msg: T) => void;
   onOpenImagePreview: (uri: string) => void;
   onRetrySend: (clientId: string) => void;
   onRetryDecrypt?: (messageId: string) => void;
@@ -71,9 +85,9 @@ function AttachmentCard({
   surfaceBg: string;
 }) {
   const badgeBg = isMine
-    ? alpha(tokens.onPrimary, 0.18)
+    ? alpha(tokens.bubbleOutText, 0.18)
     : alpha(tokens.primary, 0.16);
-  const iconColor = isMine ? tokens.onPrimary : tokens.primary;
+  const iconColor = isMine ? tokens.bubbleOutText : tokens.primary;
   const content = (
     <>
       <View style={[s.mediaIconBadge, { backgroundColor: badgeBg }]}>
@@ -160,14 +174,25 @@ function HighlightedText({
   );
 }
 
-export const MessageBubble = memo(function MessageBubble({
+function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
   message,
   isMine,
   currentUserId,
+  senderName,
+  isGroup = false,
+  isGroupAdminOrOwner = false,
   groupedTop,
   groupedBottom,
   isHighlighted,
   searchQuery,
+  contextLabel,
+  contextIcon,
+  annotationText,
+  footerMetaLabel,
+  statusIcon,
+  subtleAccentBorder = false,
+  disableSwipe = false,
+  onPressBubble,
   tokens,
   onReplySwipe,
   onLongPress,
@@ -183,7 +208,7 @@ export const MessageBubble = memo(function MessageBubble({
   onRetrySend,
   onRetryDecrypt,
   onLinkOrRestoreKeys,
-}: Props) {
+}: Props<T>) {
   const swipeRef = useRef<SwipeableMethods | null>(null);
 
   const handleLongPress = useCallback(() => {
@@ -197,20 +222,9 @@ export const MessageBubble = memo(function MessageBubble({
     onReplySwipe(message);
   }, [message, onReplySwipe]);
 
-  const renderReplyAction = useCallback(
-    () => (
-      <View style={s.swipeAction}>
-        <View
-          style={[
-            s.swipeIconWrap,
-            { backgroundColor: alpha(tokens.primary, 0.16) },
-          ]}
-        >
-          <Ionicons name="arrow-undo" size={16} color={tokens.primary} />
-        </View>
-      </View>
-    ),
-    [tokens.primary],
+  const renderSwipeReplyTarget = useCallback(
+    () => <View style={s.swipeTarget} />,
+    [],
   );
 
   const bubbleBg = isMine ? tokens.bubbleOutBg : tokens.bubbleInBg;
@@ -219,7 +233,10 @@ export const MessageBubble = memo(function MessageBubble({
   const subColor = isMine ? tokens.bubbleOutSubtext : tokens.bubbleInSubtext;
   const surfaceBg = isMine ? tokens.bubbleOutSurface : tokens.bubbleInSurface;
 
-  if ((message.messageType as string) === "system") {
+  if (
+    (message as GroupChatMessage).isSystem ||
+    (message.messageType as string) === "system"
+  ) {
     return (
       <View style={s.systemWrap}>
         <View
@@ -321,7 +338,7 @@ export const MessageBubble = memo(function MessageBubble({
                 <Text
                   style={[
                     s.cryptoActionText,
-                    { color: isMine ? tokens.onPrimary : tokens.primary },
+                    { color: isMine ? tokens.bubbleOutText : tokens.primary },
                   ]}
                 >
                   Link device / restore keys
@@ -347,7 +364,7 @@ export const MessageBubble = memo(function MessageBubble({
               <Text
                 style={[
                   s.cryptoActionText,
-                  { color: isMine ? tokens.onPrimary : tokens.primary },
+                  { color: isMine ? tokens.bubbleOutText : tokens.primary },
                 ]}
               >
                 Retry
@@ -360,10 +377,10 @@ export const MessageBubble = memo(function MessageBubble({
 
     if (message.isViewOnce) {
       const opened = Boolean(message.viewOnceExpired);
-      const canOpen = !opened && !isMine;
+      const canOpen = !opened && (isGroup || !isMine);
       return (
         <Pressable
-          disabled={opened}
+          disabled={!canOpen}
           onPress={() => onOpenViewOnce(message)}
           accessibilityRole="button"
           accessibilityLabel={
@@ -394,12 +411,33 @@ export const MessageBubble = memo(function MessageBubble({
 
     return (
       <>
-        {message.isForwarded && (
-          <View style={s.tagRow}>
-            <Ionicons name="arrow-redo-outline" size={12} color={subColor} />
-            <Text style={[s.tagText, { color: subColor }]}>Forwarded</Text>
+        {!!contextLabel && !groupedTop ? (
+          <View style={s.contextRow}>
+            {!!contextIcon && (
+              <Ionicons
+                name={contextIcon}
+                size={12}
+                color={isMine ? tokens.bubbleOutSubtext : tokens.primary}
+              />
+            )}
+            <Text
+              style={[
+                s.senderName,
+                {
+                  marginBottom: 0,
+                  color: isMine ? tokens.bubbleOutSubtext : tokens.primary,
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {contextLabel}
+            </Text>
           </View>
-        )}
+        ) : !isMine && !groupedTop && !!senderName ? (
+          <Text style={[s.senderName, { color: tokens.primary }]} numberOfLines={1}>
+            {senderName}
+          </Text>
+        ) : null}
 
         {message.replyTo && !message.replyTo.isDeleted && (
           <Pressable
@@ -410,7 +448,7 @@ export const MessageBubble = memo(function MessageBubble({
               s.replyQuote,
               {
                 backgroundColor: surfaceBg,
-                borderLeftColor: isMine ? tokens.onPrimary : tokens.primary,
+                borderLeftColor: isMine ? tokens.bubbleOutText : tokens.primary,
               },
               pressed && { opacity: 0.8 },
             ]}
@@ -418,7 +456,7 @@ export const MessageBubble = memo(function MessageBubble({
             <Text
               style={[
                 s.replyQuoteLabel,
-                { color: isMine ? tokens.onPrimary : tokens.primary },
+                { color: isMine ? tokens.bubbleOutText : tokens.primary },
               ]}
             >
               Reply
@@ -434,6 +472,7 @@ export const MessageBubble = memo(function MessageBubble({
             poll={message.poll}
             isMine={isMine}
             currentUserId={currentUserId}
+            isGroupAdminOrOwner={isGroupAdminOrOwner}
             tokens={tokens}
             onVote={(optionIds) => onVotePoll(message.id, optionIds)}
             onClosePoll={() => onClosePoll(message.id)}
@@ -551,7 +590,7 @@ export const MessageBubble = memo(function MessageBubble({
                 s.giftEmojiWrap,
                 {
                   backgroundColor: isMine
-                    ? alpha(tokens.onPrimary, 0.18)
+                    ? alpha(tokens.bubbleOutText, 0.18)
                     : alpha(tokens.primary, 0.16),
                 },
               ]}
@@ -581,18 +620,36 @@ export const MessageBubble = memo(function MessageBubble({
         )}
 
         {message.storyReply && (
-          <View style={[s.linkPreview, { backgroundColor: surfaceBg }]}>
-            <Text style={[s.linkTitle, { color: textColor }]} numberOfLines={1}>
-              Replied to story
-            </Text>
-            {!!(
-              message.storyReply.storyCaption || message.storyReply.storyTextContent
-            ) && (
-              <Text style={[s.linkDesc, { color: subColor }]} numberOfLines={2}>
-                {message.storyReply.storyCaption ||
-                  message.storyReply.storyTextContent}
-              </Text>
+          <View style={[s.linkPreview, { backgroundColor: surfaceBg, flexDirection: "row", alignItems: "center", gap: 10 }]}>
+            {Boolean(message.storyReply.storyPreviewUrl) && (
+              <View style={{ width: 40, height: 40, borderRadius: 8, overflow: "hidden", backgroundColor: "rgba(0,0,0,0.2)", alignItems: "center", justifyContent: "center" }}>
+                <Image
+                  source={{ uri: message.storyReply.storyPreviewUrl }}
+                  style={{ width: 40, height: 40 }}
+                  contentFit="cover"
+                />
+                {message.storyReply.storyMediaType === "video" && (
+                  <View style={{ position: "absolute", width: 20, height: 20, borderRadius: 10, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center" }}>
+                    <Ionicons name="play" size={11} color="#FFFFFF" />
+                  </View>
+                )}
+              </View>
             )}
+            <View style={{ flex: 1 }}>
+              <Text style={[s.linkTitle, { color: textColor }]} numberOfLines={1}>
+                {message.storyReply.storyMediaType === "video"
+                  ? "Replied to video story"
+                  : "Replied to story"}
+              </Text>
+              {!!(
+                message.storyReply.storyCaption || message.storyReply.storyTextContent
+              ) && (
+                <Text style={[s.linkDesc, { color: subColor }]} numberOfLines={2}>
+                  {message.storyReply.storyCaption ||
+                    message.storyReply.storyTextContent}
+                </Text>
+              )}
+            </View>
           </View>
         )}
 
@@ -632,6 +689,32 @@ export const MessageBubble = memo(function MessageBubble({
           </Pressable>
         )}
 
+        {!!annotationText && (
+          <View
+            style={[
+              s.replyQuote,
+              {
+                marginTop: 6,
+                marginBottom: 2,
+                backgroundColor: surfaceBg,
+                borderLeftColor: isMine ? tokens.bubbleOutText : tokens.primary,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                s.replyQuoteLabel,
+                { color: isMine ? tokens.bubbleOutText : tokens.primary },
+              ]}
+            >
+              Note
+            </Text>
+            <Text style={[s.replyQuoteText, { color: textColor }]} numberOfLines={3}>
+              {annotationText}
+            </Text>
+          </View>
+        )}
+
         {message.threadReplyCount > 0 && (
           <ThreadPreview
             replyCount={message.threadReplyCount}
@@ -644,65 +727,72 @@ export const MessageBubble = memo(function MessageBubble({
     );
   };
 
-  return (
-    <ReanimatedSwipeable
-      ref={swipeRef}
-      overshootLeft={false}
-      overshootRight={false}
-      leftThreshold={40}
-      renderLeftActions={!message.isDeleted ? renderReplyAction : undefined}
-      onSwipeableOpen={handleSwipeOpen}
+  const rowNode = (
+    <View
+      style={[
+        s.row,
+        (isMine !== I18nManager.isRTL) ? s.rowRight : s.rowLeft,
+        { marginTop: groupedTop ? 2 : 8 },
+        isHighlighted && {
+          backgroundColor: alpha(tokens.primary, 0.12),
+          borderRadius: 12,
+        },
+      ]}
     >
       <View
         style={[
-          s.row,
-          isMine ? s.rowRight : s.rowLeft,
-          { marginTop: groupedTop ? 2 : 8 },
-          isHighlighted && {
-            backgroundColor: alpha(tokens.primary, 0.12),
-            borderRadius: 12,
-          },
+          s.bubbleCol,
+          (isMine !== I18nManager.isRTL) ? s.colRight : s.colLeft,
         ]}
       >
-        <View style={[s.bubbleCol, isMine ? s.colRight : s.colLeft]}>
-          <Pressable
-            onLongPress={handleLongPress}
-            delayLongPress={240}
-            accessibilityRole="button"
-            accessibilityLabel={
-              message.text
-                ? `${isMine ? "You" : "Peer"}: ${message.text}`
-                : "Message bubble"
-            }
-            accessibilityHint="Long press for message actions"
-            style={({ pressed }) => [
-              s.bubble,
-              {
-                backgroundColor: bubbleBg,
-                borderWidth: isMine ? StyleSheet.hairlineWidth : 1,
-                borderColor: bubbleBorder,
-              },
-              cornerRadii,
-              tokens.elevationSm,
-              pressed && { opacity: 0.92 },
-            ]}
-          >
-            {renderContent()}
+        <Pressable
+          onPress={onPressBubble ? () => onPressBubble(message) : undefined}
+          onLongPress={handleLongPress}
+          delayLongPress={240}
+          accessibilityRole="button"
+          accessibilityLabel={
+            message.text
+              ? `${isMine ? "You" : "Peer"}: ${message.text}`
+              : "Message bubble"
+          }
+          accessibilityHint="Long press for message actions"
+          style={({ pressed }) => [
+            s.bubble,
+            {
+              backgroundColor: bubbleBg,
+              borderWidth: subtleAccentBorder
+                ? 1.5
+                : isMine
+                  ? StyleSheet.hairlineWidth
+                  : 1,
+              borderColor: subtleAccentBorder
+                ? alpha(tokens.bubbleOutText, 0.35)
+                : bubbleBorder,
+            },
+            cornerRadii,
+            tokens.elevationSm,
+            pressed && { opacity: 0.92 },
+          ]}
+        >
+          {renderContent()}
 
-            <View style={s.metaRow}>
-              {message.isPinned && !message.isDeleted && (
-                <Ionicons name="pin" size={11} color={subColor} />
-              )}
-              {message.isStarred && !message.isDeleted && (
-                <Ionicons name="star" size={11} color="#F59E0B" />
-              )}
-              {message.isEdited && !message.isDeleted && (
-                <Text style={[s.metaLabel, { color: subColor }]}>Edited</Text>
-              )}
-              <Text style={[s.metaLabel, { color: subColor }]}>
-                {formatMessageTime(message.createdAt)}
-              </Text>
-              {isMine && (
+          <View style={s.metaRow}>
+            {message.isPinned && !message.isDeleted && (
+              <Ionicons name="pin" size={11} color={subColor} />
+            )}
+            {message.isStarred && !message.isDeleted && (
+              <Ionicons name="star" size={11} color="#F59E0B" />
+            )}
+            {message.isEdited && !message.isDeleted && (
+              <Text style={[s.metaLabel, { color: subColor }]}>Edited</Text>
+            )}
+            <Text style={[s.metaLabel, { color: subColor }]}>
+              {footerMetaLabel || formatMessageTime(message.createdAt)}
+            </Text>
+            {statusIcon ? (
+              <Ionicons name={statusIcon} size={12.5} color={subColor} />
+            ) : (
+              isMine && (
                 <MessageStatusTicks
                   status={message.status}
                   tokens={tokens}
@@ -712,31 +802,62 @@ export const MessageBubble = memo(function MessageBubble({
                       : undefined
                   }
                 />
-              )}
-            </View>
-          </Pressable>
+              )
+            )}
+          </View>
+        </Pressable>
 
-          {!message.isDeleted && message.reactions?.length > 0 && (
-            <BubbleReactions
-              reactions={message.reactions}
-              currentUserId={currentUserId}
-              alignRight={isMine}
-              tokens={tokens}
-              onToggleEmoji={(emoji) => onToggleReaction(message.id, emoji)}
-              onOpenDetails={() => onOpenReactionDetails(message)}
-            />
-          )}
-        </View>
+        {!message.isDeleted && message.reactions?.length > 0 && (
+          <BubbleReactions
+            reactions={message.reactions}
+            currentUserId={currentUserId}
+            alignRight={isMine}
+            tokens={tokens}
+            onToggleEmoji={(emoji) => onToggleReaction(message.id, emoji)}
+            onOpenDetails={() => onOpenReactionDetails(message)}
+          />
+        )}
       </View>
+    </View>
+  );
+
+  if (disableSwipe) {
+    return rowNode;
+  }
+
+  return (
+    <ReanimatedSwipeable
+      ref={swipeRef}
+      overshootLeft={false}
+      overshootRight={false}
+      leftThreshold={40}
+      rightThreshold={40}
+      // Keep an invisible swipe target on the same edge as each bubble so
+      // swipe-to-reply works without rendering any icon behind message bubbles.
+      renderLeftActions={
+        !message.isDeleted && !isMine ? renderSwipeReplyTarget : undefined
+      }
+      renderRightActions={
+        !message.isDeleted && isMine ? renderSwipeReplyTarget : undefined
+      }
+      onSwipeableOpen={handleSwipeOpen}
+    >
+      {rowNode}
     </ReanimatedSwipeable>
   );
-});
+}
+
+export const MessageBubble = memo(MessageBubbleInner) as <
+  T extends BubbleMessage = ChatMessage,
+>(
+  props: Props<T>,
+) => React.ReactElement;
 
 const s = StyleSheet.create({
   row: {
     flexDirection: "row",
-    paddingHorizontal: 12,
-    paddingVertical: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 1.5,
   },
   rowRight: {
     justifyContent: "flex-end",
@@ -745,7 +866,7 @@ const s = StyleSheet.create({
     justifyContent: "flex-start",
   },
   bubbleCol: {
-    maxWidth: "81%",
+    maxWidth: "84%",
   },
   colRight: {
     alignItems: "flex-end",
@@ -754,10 +875,10 @@ const s = StyleSheet.create({
     alignItems: "flex-start",
   },
   bubble: {
-    paddingHorizontal: 13,
-    paddingTop: 9,
-    paddingBottom: 7,
-    minWidth: 78,
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 8,
+    minWidth: 72,
   },
   systemWrap: {
     alignItems: "center",
@@ -777,10 +898,22 @@ const s = StyleSheet.create({
     includeFontPadding: false,
   },
   bodyText: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 14.5,
     lineHeight: 20.5,
     includeFontPadding: false,
+  },
+  senderName: {
+    fontFamily: fonts.semiBold,
+    fontSize: 12,
+    marginBottom: 3,
+    includeFontPadding: false,
+  },
+  contextRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginBottom: 4,
   },
   deletedRow: {
     flexDirection: "row",
@@ -801,18 +934,6 @@ const s = StyleSheet.create({
   cryptoActionText: {
     fontFamily: fonts.semiBold,
     fontSize: 12.5,
-    includeFontPadding: false,
-  },
-  tagRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    marginBottom: 4,
-  },
-  tagText: {
-    fontFamily: secondaryFonts.medium,
-    fontSize: 11,
-    fontStyle: "italic",
     includeFontPadding: false,
   },
   replyQuote: {
@@ -970,16 +1091,7 @@ const s = StyleSheet.create({
     fontSize: 10.5,
     includeFontPadding: false,
   },
-  swipeAction: {
+  swipeTarget: {
     width: 52,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  swipeIconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: "center",
-    justifyContent: "center",
   },
 });

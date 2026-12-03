@@ -3,23 +3,30 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { ActionSheet, SheetAction } from "../ui";
 import { EDIT_WINDOW_MS } from "../../lib/api/messages.api";
+import type { GroupChatMessage } from "../../lib/groups/groupsStore";
 import type { ChatMessage } from "../../lib/messages/messagesStore";
 import { QUICK_REACTION_EMOJIS, useChatTokens } from "./chatTokens";
 
 type Props = {
   visible: boolean;
-  message: ChatMessage | null;
+  message: ChatMessage | GroupChatMessage | null;
   currentUserId: string | null;
+  canPin?: boolean;
+  canDeleteForEveryone?: boolean;
   onClose: () => void;
   onReact: (emoji: string) => void;
   onMoreReactions: () => void;
+  onViewReactions?: () => void;
   onReply: () => void;
   onOpenThread: () => void;
   onTranslate?: () => void;
   onCopy: () => void;
   onEdit: () => void;
-  onForward: () => void;
+  onForward?: () => void;
   onTogglePin: () => void;
+  onToggleStar?: () => void;
+  isSaved?: boolean;
+  onSaveMessage?: () => void;
   onDeleteForMe: () => void;
   onDeleteForEveryone: () => void;
   onInfo: () => void;
@@ -29,9 +36,12 @@ export function MessageActionsSheet({
   visible,
   message,
   currentUserId,
+  canPin = true,
+  canDeleteForEveryone,
   onClose,
   onReact,
   onMoreReactions,
+  onViewReactions,
   onReply,
   onOpenThread,
   onTranslate,
@@ -39,6 +49,9 @@ export function MessageActionsSheet({
   onEdit,
   onForward,
   onTogglePin,
+  onToggleStar,
+  isSaved = false,
+  onSaveMessage,
   onDeleteForMe,
   onDeleteForEveryone,
   onInfo,
@@ -164,22 +177,56 @@ export function MessageActionsSheet({
               }}
             />
           )}
-          <SheetAction
-            icon="arrow-redo-outline"
-            label="Forward"
-            onPress={() => {
-              onClose();
-              onForward();
-            }}
-          />
-          <SheetAction
-            icon="pin-outline"
-            label={message.isPinned ? "Unpin message" : "Pin message"}
-            onPress={() => {
-              onClose();
-              onTogglePin();
-            }}
-          />
+          {onForward && (
+            <SheetAction
+              icon="arrow-redo-outline"
+              label="Forward"
+              onPress={() => {
+                onClose();
+                onForward();
+              }}
+            />
+          )}
+          {onToggleStar && (
+            <SheetAction
+              icon={message.isStarred ? "star" : "star-outline"}
+              label={message.isStarred ? "Unstar message" : "Star message"}
+              onPress={() => {
+                onClose();
+                onToggleStar();
+              }}
+            />
+          )}
+          {onSaveMessage && (
+            <SheetAction
+              icon={isSaved ? "bookmark" : "bookmark-outline"}
+              label={isSaved ? "Saved · Update" : "Save Message"}
+              onPress={() => {
+                onClose();
+                onSaveMessage();
+              }}
+            />
+          )}
+          {canPin && (
+            <SheetAction
+              icon="pin-outline"
+              label={message.isPinned ? "Unpin message" : "Pin message"}
+              onPress={() => {
+                onClose();
+                onTogglePin();
+              }}
+            />
+          )}
+          {onViewReactions && message.reactions?.length > 0 && (
+            <SheetAction
+              icon="happy-outline"
+              label="View reactions"
+              onPress={() => {
+                onClose();
+                onViewReactions();
+              }}
+            />
+          )}
         </>
       )}
 
@@ -202,7 +249,7 @@ export function MessageActionsSheet({
         }}
       />
 
-      {isMine && !message.isDeleted && (
+      {(canDeleteForEveryone ?? isMine) && !message.isDeleted && (
         <SheetAction
           icon="trash"
           label="Delete for everyone"

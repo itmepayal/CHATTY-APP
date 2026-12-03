@@ -181,6 +181,17 @@ export const resolveNotificationDestination = (
     return { pathname: "/groups" };
   }
 
+  if (item.category === "story") {
+    if (item.type === "story_reply") {
+      const chatTarget =
+        str("chatId") ?? str("senderId") ?? str("userId") ?? (item.sender?.id || null);
+      if (chatTarget) {
+        return { pathname: "/chat/[id]", params: { id: chatTarget } };
+      }
+    }
+    return { pathname: "/chats" };
+  }
+
   if (item.category === "message") {
     const chatTarget = str("chatId") ?? str("senderId") ?? str("userId") ?? (item.sender?.id || null);
     if (chatTarget) {

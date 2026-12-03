@@ -1,7 +1,7 @@
 import React from "react";
 import { View, StyleSheet, Pressable } from "react-native";
 import { Image } from "expo-image";
-import { Text, fonts, colors } from "../ui";
+import { Text, fonts, colors, secondaryFonts} from "../ui";
 import { BASE_URL } from "../../lib/api/client";
 
 export type GiftData = {
@@ -209,7 +209,7 @@ const styles = StyleSheet.create({
   },
   noteText: {
     fontSize: 12,
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontStyle: "italic",
     textAlign: "center",
   },

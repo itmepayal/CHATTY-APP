@@ -10,7 +10,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { alpha } from "../../theme/theme";
-import { Text, fonts, usePalette } from "../ui";
+import { Text, fonts, usePalette, secondaryFonts} from "../ui";
 import { DANGER } from "../settings/settings";
 import { useAppLock } from "../../hooks/useAppLock";
 
@@ -413,7 +413,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   modalSubText: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 13,
     lineHeight: 18,
     marginTop: 4,

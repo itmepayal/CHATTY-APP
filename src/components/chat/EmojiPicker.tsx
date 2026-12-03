@@ -10,6 +10,7 @@ import {
   LINE,
   colors,
   fonts,
+  secondaryFonts,
 } from "../ui";
 
 type CatKey =
@@ -345,7 +346,7 @@ const s = StyleSheet.create({
   },
   previewText: {
     flex: 1,
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 13,
     lineHeight: 18,
     color: "#111827",

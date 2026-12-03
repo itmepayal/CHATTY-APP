@@ -106,7 +106,7 @@ export const s = StyleSheet.create({
   },
   input: {
     flex: 1,
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 13,
     paddingVertical: 0,
     includeFontPadding: false,
@@ -135,7 +135,7 @@ export const s = StyleSheet.create({
     justifyContent: "center",
   },
   tabText: {
-    fontFamily: fonts.regular,
+    fontFamily: fonts.medium,
     fontSize: 11.5,
     lineHeight: 16,
     includeFontPadding: false,

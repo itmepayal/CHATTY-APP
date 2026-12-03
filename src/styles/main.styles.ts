@@ -68,7 +68,7 @@ export const useStyles = makeUseStyles((t) => ({
   },
 
   secureText: {
-    fontFamily: t.fonts.medium,
+    fontFamily: t.secondaryFonts.medium,
     fontSize: 11,
     lineHeight: 14,
     color: t.colors.white,
@@ -293,7 +293,7 @@ export const useStyles = makeUseStyles((t) => ({
     includeFontPadding: false,
   },
   secondaryText: {
-    fontFamily: t.fonts.semiBold,
+    fontFamily: t.fonts.medium,
     fontSize: 13.5,
     lineHeight: 18,
     color: t.colors.primary,

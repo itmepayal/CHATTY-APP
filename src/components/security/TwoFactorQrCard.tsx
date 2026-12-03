@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import QRCode from "react-native-qrcode-svg";
-import { Text, UiPalette, fonts, usePalette } from "../ui";
+import { Text, UiPalette, fonts, usePalette, secondaryFonts} from "../ui";
 import { alpha } from "../../theme/theme";
 import { Card, SUCCESS } from "../settings/settings";
 import {
@@ -156,7 +156,7 @@ const makeStyles = (p: UiPalette) =>
       marginTop: 4,
     },
     or: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 12,
       lineHeight: 16,
       color: p.muted,

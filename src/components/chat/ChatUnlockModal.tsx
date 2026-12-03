@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { BottomSheet, PrimaryButton } from "../ui";
 import { useChatLock } from "../../lib/messages/chatLockManager";
-import { fonts } from "../../theme/themes";
+import { fonts, secondaryFonts} from "../../theme/themes";
 import { useChatTokens } from "./chatTokens";
 
 export function ChatUnlockModal() {
@@ -92,7 +92,7 @@ const s = StyleSheet.create({
     justifyContent: "center",
   },
   title: { fontFamily: fonts.bold, fontSize: 17 },
-  sub: { fontFamily: fonts.regular, fontSize: 12.5, textAlign: "center" },
+  sub: { fontFamily: secondaryFonts.regular, fontSize: 12.5, textAlign: "center" },
   input: {
     minHeight: 48,
     borderRadius: 12,

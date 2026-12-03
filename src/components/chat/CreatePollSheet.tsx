@@ -16,8 +16,17 @@ import {
   POLL_OPTION_MAX_LENGTH,
   POLL_QUESTION_MAX_LENGTH,
 } from "../../lib/api/messages.api";
-import { fonts } from "../../theme/themes";
+import { alpha } from "../../theme/theme";
+import { fonts, secondaryFonts} from "../../theme/themes";
 import { useChatTokens } from "./chatTokens";
+
+const POLL_DURATION_OPTIONS = [
+  { id: "never", label: "No expiry", hours: 0 },
+  { id: "1h", label: "1 hour", hours: 1 },
+  { id: "24h", label: "24 hours", hours: 24 },
+  { id: "3d", label: "3 days", hours: 72 },
+  { id: "1w", label: "7 days", hours: 168 },
+] as const;
 
 type Props = {
   visible: boolean;
@@ -28,6 +37,7 @@ type Props = {
     allowMultipleAnswers: boolean;
     isAnonymous: boolean;
     canChangeVote: boolean;
+    expiresAt?: string | null;
   }) => Promise<void> | void;
 };
 
@@ -38,6 +48,7 @@ export function CreatePollSheet({ visible, onClose, onSubmit }: Props) {
   const [allowMultipleAnswers, setAllowMultipleAnswers] = useState(false);
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [canChangeVote, setCanChangeVote] = useState(true);
+  const [durationId, setDurationId] = useState<(typeof POLL_DURATION_OPTIONS)[number]["id"]>("never");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,6 +58,7 @@ export function CreatePollSheet({ visible, onClose, onSubmit }: Props) {
     setAllowMultipleAnswers(false);
     setIsAnonymous(false);
     setCanChangeVote(true);
+    setDurationId("never");
     setError(null);
   };
 
@@ -83,12 +95,18 @@ export function CreatePollSheet({ visible, onClose, onSubmit }: Props) {
     setError(null);
     setSubmitting(true);
     try {
+      const dur = POLL_DURATION_OPTIONS.find((d) => d.id === durationId);
+      const expiresAt =
+        dur && dur.hours > 0
+          ? new Date(Date.now() + dur.hours * 3600_000).toISOString()
+          : null;
       await onSubmit({
         question: cleanQ,
         options: cleanOpts,
         allowMultipleAnswers,
         isAnonymous,
         canChangeVote,
+        expiresAt,
       });
       handleClose();
     } catch (err: any) {
@@ -189,6 +207,40 @@ export function CreatePollSheet({ visible, onClose, onSubmit }: Props) {
           <Switch value={canChangeVote} onValueChange={setCanChangeVote} />
         </View>
 
+        <Text style={[s.label, { color: tokens.textSecondary }]}>
+          Poll duration
+        </Text>
+        <View style={s.durationRow}>
+          {POLL_DURATION_OPTIONS.map((d) => {
+            const active = durationId === d.id;
+            return (
+              <Pressable
+                key={d.id}
+                onPress={() => setDurationId(d.id)}
+                accessibilityRole="button"
+                style={[
+                  s.durationChip,
+                  {
+                    backgroundColor: active
+                      ? alpha(tokens.primary, 0.16)
+                      : tokens.inputBg,
+                    borderColor: active ? tokens.primary : tokens.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    s.durationText,
+                    { color: active ? tokens.primary : tokens.text },
+                  ]}
+                >
+                  {d.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
         {!!error && (
           <Text style={[s.errorText, { color: tokens.danger }]}>{error}</Text>
         )}
@@ -222,7 +274,7 @@ const s = StyleSheet.create({
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 12,
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 14,
   },
   optRow: {
@@ -237,7 +289,7 @@ const s = StyleSheet.create({
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 12,
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 14,
   },
   removeBtn: {
@@ -271,5 +323,21 @@ const s = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 12.5,
     marginTop: 6,
+  },
+  durationRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 4,
+  },
+  durationChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  durationText: {
+    fontFamily: fonts.medium,
+    fontSize: 12,
   },
 });

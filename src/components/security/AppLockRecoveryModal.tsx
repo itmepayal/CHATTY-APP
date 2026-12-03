@@ -153,7 +153,7 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 14,
     marginRight: 8,
     includeFontPadding: false,

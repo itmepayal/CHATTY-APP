@@ -22,7 +22,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { alpha, useTheme } from "../../theme/theme";
-import { Text, fonts, usePalette } from "../../components/ui";
+import { Text, fonts, usePalette, secondaryFonts} from "../../components/ui";
 import {
   ActionButton,
   Banner,
@@ -1445,7 +1445,7 @@ const st = StyleSheet.create({
     includeFontPadding: false,
   },
   checkupDesc: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 12.5,
     lineHeight: 18,
   },
@@ -1492,7 +1492,7 @@ const st = StyleSheet.create({
     includeFontPadding: false,
   },
   sectionFooter: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 12,
     lineHeight: 17,
     paddingHorizontal: 6,
@@ -1551,7 +1551,7 @@ const st = StyleSheet.create({
     gap: 6,
   },
   rowSub: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -1641,7 +1641,7 @@ const st = StyleSheet.create({
     includeFontPadding: false,
   },
   sheetDesc: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 12.5,
     lineHeight: 17,
   },
@@ -1672,7 +1672,7 @@ const st = StyleSheet.create({
     includeFontPadding: false,
   },
   optHint: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 12,
     lineHeight: 16,
   },

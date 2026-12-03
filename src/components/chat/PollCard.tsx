@@ -11,6 +11,7 @@ type Props = {
   poll: PollData;
   isMine: boolean;
   currentUserId: string | null;
+  isGroupAdminOrOwner?: boolean;
   tokens: ChatTokens;
   onVote: (optionIds: string[]) => void;
   onClosePoll?: () => void;
@@ -21,6 +22,7 @@ export const PollCard = memo(function PollCard({
   poll,
   isMine,
   currentUserId,
+  isGroupAdminOrOwner = false,
   tokens,
   onVote,
   onClosePoll,
@@ -36,8 +38,10 @@ export const PollCard = memo(function PollCard({
   const canClose =
     !isClosed &&
     Boolean(onClosePoll) &&
-    currentUserId &&
-    String(poll.createdBy || "") === String(currentUserId);
+    (isGroupAdminOrOwner ||
+      Boolean(
+        currentUserId && String(poll.createdBy || "") === String(currentUserId),
+      ));
 
   const fg = isMine ? tokens.bubbleOutText : tokens.bubbleInText;
   const subFg = isMine ? tokens.bubbleOutSubtext : tokens.bubbleInSubtext;

@@ -15,7 +15,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { alpha } from "../theme/theme";
-import { Text, UiPalette, fonts, radius, usePalette } from "../components/ui";
+import { Text, UiPalette, fonts, radius, usePalette, secondaryFonts} from "../components/ui";
 import AppAlert from "../components/common/AppAlert";
 import { ActionButton, Banner, DANGER } from "../components/settings/settings";
 import { NotificationCard } from "../components/notifications/NotificationCard";
@@ -32,6 +32,9 @@ import {
   useNotificationStore,
 } from "../lib/notifications/notificationStore";
 import { useToast } from "../hooks/useToast";
+import { StoryViewerModal } from "../components/stories/StoryViewerModal";
+import { StoryViewersSheet } from "../components/stories/StoryViewersSheet";
+import { storiesStore } from "../lib/stories/storiesStore";
 
 type ConfirmCleanup = null | { mode: "clear_read" | "clear_all" } | { mode: "delete_one"; item: NotificationItem };
 
@@ -94,6 +97,32 @@ export default function Notifications() {
     async (item: NotificationItem) => {
       if (!item.isRead) {
         void notificationStore.markAsRead(item.id);
+      }
+      if (item.category === "story" && item.type !== "story_reply") {
+        const storyId =
+          typeof item.data?.storyId === "string" ? item.data.storyId : undefined;
+        if (
+          item.type === "story_reaction" ||
+          item.type === "story_view" ||
+          item.type === "story_viewed"
+        ) {
+          await storiesStore.fetchMyStories({ silent: true });
+          const hasStory =
+            storiesStore.getState().myStories.some((st) => st._id === storyId) ||
+            storiesStore.getState().myStories.length > 0;
+          if (hasStory) {
+            storiesStore.openMyStoryViewer(storyId);
+            return;
+          }
+        }
+        if (item.sender?.id) {
+          const opened = await storiesStore.openUserStories(item.sender.id, {
+            fullName: item.sender.fullName || "Story",
+            username: item.sender.username,
+            avatar: item.sender.avatar,
+          });
+          if (opened) return;
+        }
       }
       const dest = resolveNotificationDestination(item);
       if (dest) {
@@ -579,6 +608,9 @@ export default function Notifications() {
         ]}
         onClose={() => setConfirmCleanup(null)}
       />
+
+      <StoryViewerModal />
+      <StoryViewersSheet />
     </SafeAreaView>
   );
 }
@@ -616,7 +648,7 @@ const makeStyles = (p: UiPalette) =>
       includeFontPadding: false,
     },
     headerSub: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 12,
       lineHeight: 16,
       color: p.muted,
@@ -708,7 +740,7 @@ const makeStyles = (p: UiPalette) =>
       paddingVertical: 16,
     },
     footerLoaderText: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 12,
       color: p.muted,
     },
@@ -735,7 +767,7 @@ const makeStyles = (p: UiPalette) =>
       textAlign: "center",
     },
     stateDesc: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 13,
       lineHeight: 19,
       color: p.muted,

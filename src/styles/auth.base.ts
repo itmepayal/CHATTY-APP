@@ -188,7 +188,7 @@ export const authBase = (t: Theme) => {
       includeFontPadding: false,
     },
     footerLink: {
-      fontFamily: f.semiBold,
+      fontFamily: f.medium,
       fontSize: 13.5,
       lineHeight: 18,
       color: c.primary,

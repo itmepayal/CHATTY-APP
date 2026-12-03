@@ -42,6 +42,7 @@ import {
   radius,
   TEXT,
   SURFACE,
+  secondaryFonts,
 } from "../components/ui";
 
 type CommunityType = "public" | "private" | "invite_only";
@@ -658,7 +659,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: MUTED,
     marginTop: 1,
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
   },
   communityDesc: {
     fontSize: 13,
@@ -673,6 +674,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   metaText: {
+    fontFamily: secondaryFonts.regular,
     fontSize: 11,
     color: MUTED,
   },
@@ -735,6 +737,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   inviteNoticeText: {
+    fontFamily: secondaryFonts.regular,
     fontSize: 12,
     color: MUTED,
   },

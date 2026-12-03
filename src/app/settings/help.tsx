@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Linking, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { Text, fonts, usePalette } from "../../components/ui";
+import { Text, fonts, usePalette, secondaryFonts} from "../../components/ui";
 import AppAlert from "../../components/common/AppAlert";
 import {
   ActionButton,
@@ -137,7 +137,7 @@ const useStyles = makeUseStyles((t) => ({
     includeFontPadding: false,
   },
   rowSub: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 12,
     lineHeight: 16,
     color: t.colors.muted,
@@ -166,7 +166,7 @@ const useStyles = makeUseStyles((t) => ({
     paddingBottom: 14,
   },
   faqA: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 12.5,
     lineHeight: 18,
     color: t.colors.muted,
@@ -185,7 +185,7 @@ const useStyles = makeUseStyles((t) => ({
     width: "100%",
   },
   hint: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 11.5,
     lineHeight: 16,
     color: t.colors.muted,

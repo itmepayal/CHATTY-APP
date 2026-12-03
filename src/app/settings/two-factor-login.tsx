@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, StyleSheet, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Text, UiPalette, fonts, usePalette } from "../../components/ui";
+import { Text, UiPalette, fonts, usePalette, secondaryFonts} from "../../components/ui";
 import AuthInput from "../../components/forms/AuthInput";
 import {
   ActionButton,
@@ -209,7 +209,7 @@ const makeStyles = (p: UiPalette) =>
     stack: { gap: 28 },
     footerCol: { gap: 10, width: "100%" },
     hint: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 11.5,
       lineHeight: 16,
       color: p.muted,

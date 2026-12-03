@@ -2,10 +2,10 @@
  * Centralized typography configuration for Chatty.
  *
  * Hierarchy:
- * - Saira (Primary): Screen titles, headings, navigation, buttons, labels,
- *   inputs, tabs, menus, and primary body text.
- * - Poppins (Secondary): Descriptions, subtitles, helper text, timestamps,
- *   captions, metadata, and supporting descriptive content.
+ * - Saira (Primary): Screen titles, navigation headers, usernames, group names,
+ *   section headings, buttons, tab labels, counters, and prominent labels.
+ * - Poppins (Secondary): Chat messages, descriptions, subtitles, input text,
+ *   timestamps, last-seen status, reply previews, helper text, and settings copy.
  */
 export const primaryFonts = {
   regular: "Saira_400Regular",

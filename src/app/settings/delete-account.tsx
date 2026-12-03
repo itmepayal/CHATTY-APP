@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Keyboard, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { Text, fonts, usePalette, UiPalette } from "../../components/ui";
+import { Text, fonts, usePalette, UiPalette, secondaryFonts} from "../../components/ui";
 import AuthInput from "../../components/forms/AuthInput";
 import AppAlert from "../../components/common/AppAlert";
 import {
@@ -315,13 +315,13 @@ const makeStyles = (p: UiPalette) =>
     item: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
     itemText: {
       flex: 1,
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 13.5,
       lineHeight: 19,
       color: p.text,
     },
     hint: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 11.5,
       lineHeight: 16,
       color: p.muted,

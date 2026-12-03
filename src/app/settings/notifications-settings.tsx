@@ -24,7 +24,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { alpha } from "../../theme/theme";
-import { Text, fonts, usePalette } from "../../components/ui";
+import { Text, fonts, usePalette, secondaryFonts} from "../../components/ui";
 import {
   ActionButton,
   Banner,
@@ -2255,7 +2255,7 @@ const st = StyleSheet.create({
     includeFontPadding: false,
   },
   groupDesc: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 12.5,
     lineHeight: 17,
   },
@@ -2289,7 +2289,7 @@ const st = StyleSheet.create({
     includeFontPadding: false,
   },
   rowSub: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 12,
     lineHeight: 16.5,
   },
@@ -2411,7 +2411,7 @@ const st = StyleSheet.create({
     includeFontPadding: false,
   },
   toastBody: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 12,
     includeFontPadding: false,
   },
@@ -2450,7 +2450,7 @@ const st = StyleSheet.create({
     borderWidth: 1,
   },
   statusTileLabel: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 11,
     includeFontPadding: false,
   },
@@ -2466,7 +2466,7 @@ const st = StyleSheet.create({
   },
   infoText: {
     flex: 1,
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 12,
     lineHeight: 17,
   },
@@ -2520,7 +2520,7 @@ const st = StyleSheet.create({
     includeFontPadding: false,
   },
   sampleNow: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 10,
   },
   sampleSender: {
@@ -2529,7 +2529,7 @@ const st = StyleSheet.create({
     includeFontPadding: false,
   },
   sampleBody: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 11.5,
   },
 
@@ -2580,7 +2580,7 @@ const st = StyleSheet.create({
     justifyContent: "space-between",
   },
   tlLabel: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 10,
     includeFontPadding: false,
   },
@@ -2623,7 +2623,7 @@ const st = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 13.5,
     paddingVertical: 0,
     includeFontPadding: false,

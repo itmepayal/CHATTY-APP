@@ -26,6 +26,7 @@ import {
   Text,
   Tint,
   fonts,
+  secondaryFonts,
 } from "../../components/ui";
 import AppAlert from "../../components/common/AppAlert";
 import {
@@ -244,7 +245,7 @@ const useStyles = makeUseStyles((t) => ({
     textAlign: "center",
   },
   sumUser: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 12.5,
     lineHeight: 18,
     color: t.colors.muted,
@@ -324,7 +325,7 @@ const useStyles = makeUseStyles((t) => ({
     backgroundColor: t.colors.primary,
   },
   slimHint: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 11.5,
     lineHeight: 16,
     color: t.colors.muted,
@@ -372,7 +373,7 @@ const useStyles = makeUseStyles((t) => ({
   labelFocused: { color: t.colors.primary },
   valueCol: { flex: 1, gap: 3 },
   input: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 14,
     lineHeight: 20,
     minHeight: 20,
@@ -384,7 +385,7 @@ const useStyles = makeUseStyles((t) => ({
   inputRowWrap: { flexDirection: "row", alignItems: "center", gap: 8 },
   inputLocked: { color: t.colors.muted },
   hint: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 11.5,
     lineHeight: 16,
     color: t.colors.muted,
@@ -430,7 +431,7 @@ const useStyles = makeUseStyles((t) => ({
   bioWrap: { paddingVertical: 13, paddingHorizontal: 16, gap: 8 },
   bioInput: {
     minHeight: 76,
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 14,
     lineHeight: 20,
     color: t.colors.ink,
@@ -449,7 +450,7 @@ const useStyles = makeUseStyles((t) => ({
   },
   bioFill: { height: 3, borderRadius: 2 },
   bioCount: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 11.5,
     lineHeight: 16,
     color: t.colors.muted,
@@ -467,7 +468,7 @@ const useStyles = makeUseStyles((t) => ({
     includeFontPadding: false,
   },
   note: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 11.5,
     lineHeight: 16,
     color: t.colors.muted,

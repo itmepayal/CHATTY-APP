@@ -26,6 +26,7 @@ import {
   space,
   usePalette,
   useScrolled,
+  secondaryFonts,
 } from "../../components/ui";
 import AppAlert from "../../components/common/AppAlert";
 import {
@@ -45,6 +46,9 @@ import {
 import { useAppLock } from "../../hooks/useAppLock";
 import { privacyStore } from "../../lib/privacy/privacyStore";
 import { useToast } from "../../hooks/useToast";
+import { StoryViewerModal } from "../../components/stories/StoryViewerModal";
+import { useStoriesStore } from "../../hooks/useStories";
+import { storiesStore } from "../../lib/stories/storiesStore";
 import {
   formatLastSeenLabel,
   getAvatarTint,
@@ -96,6 +100,7 @@ export default function ContactProfileScreen() {
 
   const [nicknameTarget, setNicknameTarget] = useState<EditNicknameTarget | null>(null);
   const [confirm, setConfirm] = useState<ConfirmModal>(null);
+  const { loadingUserStories, storiesDisabled } = useStoriesStore();
 
   const handleBack = useCallback(() => {
     if (router.canGoBack?.()) {
@@ -591,6 +596,39 @@ export default function ContactProfileScreen() {
                   </Pressable>
                 </>
               )}
+
+              {relationship !== "blocked" && !storiesDisabled && (
+                <Pressable
+                  onPress={async () => {
+                    if (!userId || loadingUserStories) return;
+                    const opened = await storiesStore.openUserStories(userId, {
+                      fullName: displayName,
+                      username,
+                      avatar: avatarUrl,
+                    });
+                    if (!opened) {
+                      toast.info(`${displayName} has no active stories`);
+                    }
+                  }}
+                  disabled={loadingUserStories}
+                  accessibilityRole="button"
+                  accessibilityLabel={`View stories from ${displayName}`}
+                  style={({ pressed }) => [
+                    s.secondaryBtn,
+                    loadingUserStories && s.disabledBtn,
+                    pressed && { opacity: 0.8 },
+                  ]}
+                >
+                  {loadingUserStories ? (
+                    <ActivityIndicator size="small" color={p.text} />
+                  ) : (
+                    <>
+                      <Ionicons name="aperture-outline" size={17} color={p.text} />
+                      <Text style={s.secondaryBtnText}>View Stories</Text>
+                    </>
+                  )}
+                </Pressable>
+              )}
             </View>
           )}
 
@@ -740,6 +778,8 @@ export default function ContactProfileScreen() {
           },
         ]}
       />
+
+      <StoryViewerModal />
     </Screen>
   );
 }
@@ -838,7 +878,7 @@ const makeStyles = (p: UiPalette) =>
     },
     handle: {
       marginTop: 2,
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 12.5,
       color: p.muted,
       includeFontPadding: false,
@@ -947,13 +987,13 @@ const makeStyles = (p: UiPalette) =>
       includeFontPadding: false,
     },
     reqNote: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 12.5,
       color: p.text2,
       includeFontPadding: false,
     },
     aboutText: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 13.5,
       lineHeight: 20,
       color: p.text,
@@ -966,7 +1006,7 @@ const makeStyles = (p: UiPalette) =>
     },
     infoText: {
       flex: 1,
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 13,
       color: p.text2,
       includeFontPadding: false,
@@ -984,7 +1024,7 @@ const makeStyles = (p: UiPalette) =>
       includeFontPadding: false,
     },
     mutualHandle: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 11.5,
       color: p.muted,
       includeFontPadding: false,

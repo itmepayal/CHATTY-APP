@@ -4,10 +4,12 @@
  * Ensures `globalThis.crypto.getRandomValues` (and `randomUUID`) is defined BEFORE
  * `expo-router` or any `@noble/*` module loads.
  *
- * Primary CSPRNG: `expo-crypto` native module (`ExpoCrypto.getRandomValues` / `getRandomBytes`).
- * Fallback (strictly `__DEV__` only): if the installed dev-client binary predates `expo-crypto`,
- * falls back to `Math.random()` with a loud warning so development testing can proceed while
- * awaiting a native rebuild (`npx expo run:android`). NEVER active in release builds.
+ * Primary CSPRNG: `expo-crypto` native module (`ExpoCrypto.getRandomValues` backed by
+ * `java.security.SecureRandom` on Android and `SecRandomCopyBytes` on iOS).
+ *
+ * Strictly NO `Math.random()` fallback is ever used. If the native CSPRNG is missing
+ * (for example, an outdated dev-client APK built before `expo-crypto` was linked),
+ * `crypto.getRandomValues` throws and E2EE transitions to `ERROR_CRYPTO_UNAVAILABLE`.
  */
 
 type TypedRandomArray =
@@ -27,15 +29,15 @@ type ExpoCryptoModuleLike = {
 
 const MAX_GET_RANDOM_VALUES_BYTES = 65_536;
 const MAX_EXPO_RANDOM_BYTES_CHUNK = 1024;
+const PROBE_BYTES = 16;
 
 let bootLogged = false;
-let warnedDevInsecureFallback = false;
 let warnedMissingExpoCrypto = false;
 // Tri-state cache: undefined = not probed yet, null = unavailable/broken native module
 let cachedExpoCrypto: ExpoCryptoModuleLike | null | undefined = undefined;
 let preexistingCryptoGetRandomValues =
   typeof globalThis.crypto?.getRandomValues === "function";
-let insecureDevFallbackActive = false;
+let secureCsprngUnavailable = false;
 
 function isDevRuntime(): boolean {
   return typeof __DEV__ !== "undefined"
@@ -43,21 +45,36 @@ function isDevRuntime(): boolean {
     : process.env.NODE_ENV !== "production";
 }
 
+function canTrustExpoGetRandomBytes(): boolean {
+  // In expo-crypto, `getRandomBytes()` falls back to Math.random() when __DEV__ is true
+  // and either `!global.nativeCallSyncHook` (Hermes Bridgeless) or `global.__REMOTEDEV__`.
+  if (!isDevRuntime()) return true;
+  const g = globalThis as unknown as {
+    nativeCallSyncHook?: unknown;
+    __REMOTEDEV__?: unknown;
+  };
+  return Boolean(g.nativeCallSyncHook) && !g.__REMOTEDEV__;
+}
+
 function probeExpoCryptoModule(mod: ExpoCryptoModuleLike | null): boolean {
   if (!mod) return false;
-  const probe = new Uint8Array(1);
   if (typeof mod.getRandomValues === "function") {
     try {
+      const probe = new Uint8Array(PROBE_BYTES);
       mod.getRandomValues(probe);
-      return true;
+      if (probe.length === PROBE_BYTES && probe.some((b) => b !== 0)) {
+        return true;
+      }
     } catch {
-      // Fall through to getRandomBytes
+      // Fall through to checked getRandomBytes
     }
   }
-  if (typeof mod.getRandomBytes === "function") {
+  if (typeof mod.getRandomBytes === "function" && canTrustExpoGetRandomBytes()) {
     try {
-      const bytes = mod.getRandomBytes(1);
-      return Boolean(bytes && bytes.length === 1);
+      const bytes = mod.getRandomBytes(PROBE_BYTES);
+      return Boolean(
+        bytes && bytes.length === PROBE_BYTES && bytes.some((b) => b !== 0),
+      );
     } catch {
       return false;
     }
@@ -88,10 +105,11 @@ function loadExpoCryptoSafe(): ExpoCryptoModuleLike | null {
       return mod;
     }
     cachedExpoCrypto = null;
-    warnMissingExpoCryptoOnce("ExpoCrypto module has no working CSPRNG");
+    warnMissingExpoCryptoOnce("ExpoCrypto module has no working native CSPRNG");
   } catch (err: unknown) {
     cachedExpoCrypto = null;
-    const reason = err instanceof Error ? err.message : "ExpoCrypto native module missing";
+    const reason =
+      err instanceof Error ? err.message : "ExpoCrypto native module missing";
     warnMissingExpoCryptoOnce(reason);
   }
   return null;
@@ -106,9 +124,18 @@ export function isExpoCryptoAvailable(): boolean {
 }
 
 export function isInsecureDevFallbackActive(): boolean {
-  if (insecureDevFallbackActive) return true;
+  if (secureCsprngUnavailable) return true;
   if (isExpoCryptoAvailable()) return false;
   return !preexistingCryptoGetRandomValues;
+}
+
+export function reprobeExpoCryptoAndPolyfill(): boolean {
+  cachedExpoCrypto = undefined;
+  warnedMissingExpoCrypto = false;
+  preexistingCryptoGetRandomValues =
+    typeof globalThis.crypto?.getRandomValues === "function";
+  secureCsprngUnavailable = false;
+  return installCryptoPolyfill();
 }
 
 export function resetExpoCryptoCacheForTest(
@@ -132,12 +159,11 @@ export function resetExpoCryptoCacheForTest(
     if ("preExistingGetRandomValues" in opts) {
       preexistingCryptoGetRandomValues = Boolean(opts.preExistingGetRandomValues);
     }
-    insecureDevFallbackActive = Boolean(opts.forceInsecureFallback);
+    secureCsprngUnavailable = Boolean(opts.forceInsecureFallback);
   } else {
-    cachedExpoCrypto = opts === undefined ? undefined : opts;
-    insecureDevFallbackActive = false;
+    cachedExpoCrypto = opts === undefined ? undefined : (opts as ExpoCryptoModuleLike | null);
+    secureCsprngUnavailable = false;
   }
-  warnedDevInsecureFallback = false;
   warnedMissingExpoCrypto = false;
 }
 
@@ -160,10 +186,10 @@ function fillBytesFromNative(
       }
       return true;
     } catch {
-      // Fall through to getRandomBytes / dev fallback if native module is unlinked
+      // Fall through to checked getRandomBytes
     }
   }
-  if (typeof mod.getRandomBytes === "function") {
+  if (typeof mod.getRandomBytes === "function" && canTrustExpoGetRandomBytes()) {
     try {
       for (
         let offset = 0;
@@ -182,25 +208,6 @@ function fillBytesFromNative(
   return false;
 }
 
-function fillBytesDevInsecureFallback(byteView: Uint8Array): void {
-  if (!isDevRuntime()) {
-    throw new Error(
-      "Native expo-crypto module is unavailable in this build. Rebuild native app with 'npx expo run:android'.",
-    );
-  }
-  insecureDevFallbackActive = true;
-  if (!warnedDevInsecureFallback && process.env.NODE_ENV !== "test") {
-    warnedDevInsecureFallback = true;
-    console.warn(
-      "[Crypto Polyfill][DEV-ONLY INSECURE FALLBACK] Native ExpoCrypto module is unavailable in this binary. " +
-        "Using Math.random() ONLY for non-secret __DEV__ runtime calls — E2EE key generation is disabled until rebuilt ('npx expo run:android').",
-    );
-  }
-  for (let i = 0; i < byteView.length; i++) {
-    byteView[i] = Math.floor(Math.random() * 256);
-  }
-}
-
 export function polyfillGetRandomValues<T extends TypedRandomArray>(
   typedArray: T,
   expoCryptoOverride?: ExpoCryptoModuleLike | null,
@@ -214,14 +221,18 @@ export function polyfillGetRandomValues<T extends TypedRandomArray>(
     typedArray.byteOffset,
     typedArray.byteLength,
   );
-  const mod = expoCryptoOverride !== undefined ? expoCryptoOverride : loadExpoCryptoSafe();
+  const mod =
+    expoCryptoOverride !== undefined ? expoCryptoOverride : loadExpoCryptoSafe();
 
   if (mod && fillBytesFromNative(byteView, mod)) {
+    secureCsprngUnavailable = false;
     return typedArray;
   }
 
-  fillBytesDevInsecureFallback(byteView);
-  return typedArray;
+  secureCsprngUnavailable = true;
+  throw new Error(
+    "Native expo-crypto CSPRNG is unavailable in this build. Rebuild native app with 'npx expo run:android'.",
+  );
 }
 
 function polyfillRandomUUID(
@@ -272,13 +283,13 @@ export function installCryptoPolyfill(
     polyfillGetRandomValues(arr, expoCryptoOverride);
 
   if (expoCryptoOverride && probeExpoCryptoModule(expoCryptoOverride)) {
-    insecureDevFallbackActive = false;
+    secureCsprngUnavailable = false;
   } else if (
     targetGlobal === (globalThis as unknown as Record<string, unknown>) &&
     expoCryptoOverride === undefined
   ) {
     const mod = loadExpoCryptoSafe();
-    insecureDevFallbackActive = !mod && !preexistingCryptoGetRandomValues;
+    secureCsprngUnavailable = !mod && !preexistingCryptoGetRandomValues;
   }
 
   if (typeof cryptoObj.getRandomValues !== "function") {

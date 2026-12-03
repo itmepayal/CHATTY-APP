@@ -113,7 +113,7 @@ const useStyles = makeUseStyles((t) => ({
   badgeText: {
     color: t.colors.white,
     fontSize: 9.5,
-    fontFamily: t.fonts.semiBold,
+    fontFamily: t.fonts.bold,
     includeFontPadding: false,
   },
 }));

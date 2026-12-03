@@ -3,12 +3,13 @@ import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { GroupChatMessage } from "../../lib/groups/groupsStore";
 import type { ChatMessage } from "../../lib/messages/messagesStore";
-import { fonts } from "../../theme/themes";
+import { fonts, secondaryFonts} from "../../theme/themes";
 
 type Props = {
   visible: boolean;
-  message: ChatMessage | null;
+  message: ChatMessage | GroupChatMessage | null;
   onOpenedOnce: (messageId: string) => void;
   onClose: () => void;
 };
@@ -136,7 +137,7 @@ const s = StyleSheet.create({
   },
   expiredSub: {
     color: "#94A3B8",
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 13.5,
     textAlign: "center",
   },

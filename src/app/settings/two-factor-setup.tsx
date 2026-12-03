@@ -3,7 +3,7 @@ import { BackHandler, Keyboard, Share, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { alpha } from "../../theme/theme";
-import { Text, UiPalette, fonts, usePalette } from "../../components/ui";
+import { Text, UiPalette, fonts, usePalette, secondaryFonts} from "../../components/ui";
 import AppAlert from "../../components/common/AppAlert";
 import { RecoveryCodesPanel } from "../../components/security/RecoveryCodesPanel";
 import { TwoFactorQrCard } from "../../components/security/TwoFactorQrCard";
@@ -464,7 +464,7 @@ const makeStyles = (p: UiPalette) =>
       includeFontPadding: false,
     },
     stepText: {
-      fontFamily: fonts.regular,
+      fontFamily: secondaryFonts.regular,
       fontSize: 12,
       lineHeight: 16,
       color: p.muted,

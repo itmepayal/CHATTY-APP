@@ -64,8 +64,8 @@ import {
 import {
   useChatSidebar,
   useMessagesStore,
-  useScheduledMessages,
 } from "../hooks/useMessages";
+import { useAllScheduledMessages } from "../hooks/useScheduled";
 import { useAppLock } from "../hooks/useAppLock";
 import { usePrivacyStore } from "../lib/privacy/privacyStore";
 import { useNotificationUnreadCount } from "../lib/notifications/notificationStore";
@@ -78,6 +78,16 @@ import {
   getAvatarTint,
   getContactDisplayName,
 } from "../lib/contacts/contactHelpers";
+import { StoryTray } from "../components/stories/StoryTray";
+import { StoryCreatorModal } from "../components/stories/StoryCreatorModal";
+import { StoryViewerModal } from "../components/stories/StoryViewerModal";
+import { StoryViewersSheet } from "../components/stories/StoryViewersSheet";
+import { MyStoriesSheet } from "../components/stories/MyStoriesSheet";
+import { storiesStore } from "../lib/stories/storiesStore";
+
+/* -------------------------------------------------------------------------- */
+/*  Types & constants                                                         */
+/* -------------------------------------------------------------------------- */
 
 type Segment = "chats" | "contacts" | "requests";
 const FILTER_TABS = ["All", "Unread", "Online"] as const;
@@ -93,6 +103,205 @@ type ContactMenuTarget = {
   avatarUrl: string | null;
   isOnline: boolean;
 };
+
+type BadgeTone = "primary" | "neutral" | "danger";
+
+const ARCHIVE_COLOR = "#6366F1";
+const WARNING_FG = "#D97706";
+const WARNING_BG = alpha("#F59E0B", 0.14);
+const SWIPE_BTN_WIDTH = 76;
+
+const formatBadge = (n: number) => (n > 99 ? "99+" : String(n));
+
+/* -------------------------------------------------------------------------- */
+/*  Small shared building blocks                                              */
+/* -------------------------------------------------------------------------- */
+
+const SwipeAction = memo(function SwipeAction({
+  icon,
+  label,
+  background,
+  foreground,
+  accessibilityLabel,
+  onPress,
+  s,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  label: string;
+  background: string;
+  foreground: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+  s: ReturnType<typeof makeStyles>;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      style={({ pressed }) => [
+        s.swipeBtn,
+        { backgroundColor: background },
+        pressed && s.swipeBtnPressed,
+      ]}
+    >
+      <Ionicons name={icon} size={19} color={foreground} />
+      <Text style={[s.swipeBtnText, { color: foreground }]} numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+});
+
+const StatusBanner = memo(function StatusBanner({
+  offline,
+  message,
+  retryLabel,
+  onRetry,
+  p,
+  s,
+}: {
+  offline: boolean;
+  message: string;
+  retryLabel: string;
+  onRetry: () => void;
+  p: UiPalette;
+  s: ReturnType<typeof makeStyles>;
+}) {
+  const fg = offline ? WARNING_FG : p.danger;
+  return (
+    <View style={s.bannerWrap}>
+      <View
+        style={[
+          s.banner,
+          {
+            backgroundColor: offline ? WARNING_BG : p.dangerBg,
+            borderColor: alpha(fg, 0.28),
+          },
+        ]}
+        accessibilityRole="alert"
+      >
+        <Ionicons
+          name={offline ? "cloud-offline-outline" : "alert-circle-outline"}
+          size={18}
+          color={fg}
+        />
+        <Text
+          style={[s.bannerText, { color: offline ? p.text : p.danger }]}
+          numberOfLines={2}
+        >
+          {message}
+        </Text>
+        <Pressable
+          onPress={onRetry}
+          accessibilityRole="button"
+          accessibilityLabel={retryLabel}
+          hitSlop={8}
+          style={s.retryChip}
+        >
+          <Text style={[s.retryText, { color: p.primary }]}>Retry</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+});
+
+const SegmentTab = memo(function SegmentTab({
+  label,
+  active,
+  badge,
+  tone = "primary",
+  accessibilityLabel,
+  onPress,
+  p,
+  s,
+}: {
+  label: string;
+  active: boolean;
+  badge?: number;
+  tone?: BadgeTone;
+  accessibilityLabel: string;
+  onPress: () => void;
+  p: UiPalette;
+  s: ReturnType<typeof makeStyles>;
+}) {
+  const badgeBg =
+    tone === "danger"
+      ? p.danger
+      : tone === "neutral"
+        ? alpha(p.muted, 0.24)
+        : p.primary;
+  const badgeFg = tone === "neutral" ? p.text : "#FFFFFF";
+
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: active }}
+      accessibilityLabel={accessibilityLabel}
+      style={[s.segmentBtn, active && s.segmentBtnActive]}
+    >
+      <Text style={[s.segmentText, active && s.segmentTextActive]}>
+        {label}
+      </Text>
+      {typeof badge === "number" && badge > 0 && (
+        <View style={[s.segmentBadge, { backgroundColor: badgeBg }]}>
+          <Text style={[s.segmentBadgeText, { color: badgeFg }]}>
+            {formatBadge(badge)}
+          </Text>
+        </View>
+      )}
+    </Pressable>
+  );
+});
+
+const ArchivedBanner = memo(function ArchivedBanner({
+  showArchived,
+  count,
+  onToggle,
+  p,
+  s,
+}: {
+  showArchived: boolean;
+  count: number;
+  onToggle: () => void;
+  p: UiPalette;
+  s: ReturnType<typeof makeStyles>;
+}) {
+  return (
+    <Pressable
+      onPress={onToggle}
+      accessibilityRole="button"
+      accessibilityLabel={
+        showArchived ? "Back to active chats" : `View ${count} archived chats`
+      }
+      style={({ pressed }) => [s.archivedBanner, pressed && s.archivedPressed]}
+    >
+      <View
+        style={[s.archivedIcon, { backgroundColor: alpha(p.primary, 0.12) }]}
+      >
+        <Ionicons
+          name={showArchived ? "arrow-back" : "archive-outline"}
+          size={18}
+          color={p.primary}
+        />
+      </View>
+      <Text style={[s.archivedLabel, { color: p.text }]}>
+        {showArchived ? "Back to chats" : "Archived chats"}
+      </Text>
+      <View
+        style={[s.archivedCountPill, { backgroundColor: alpha(p.muted, 0.16) }]}
+      >
+        <Text style={[s.archivedCount, { color: p.muted }]}>{count}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={16} color={p.muted} />
+    </Pressable>
+  );
+});
+
+/* -------------------------------------------------------------------------- */
+/*  Rows                                                                      */
+/* -------------------------------------------------------------------------- */
 
 const ContactDirectoryRow = memo(function ContactDirectoryRow({
   item,
@@ -133,38 +342,30 @@ const ContactDirectoryRow = memo(function ContactDirectoryRow({
 
   const renderRightActions = () => (
     <View style={s.swipeActions}>
-      <Pressable
+      <SwipeAction
+        s={s}
+        icon="create-outline"
+        label="Nickname"
+        background={p.primary}
+        foreground={p.onPrimary}
+        accessibilityLabel={`Edit nickname for ${displayName}`}
         onPress={() => {
           swipeRef.current?.close();
           onEditNickname(item);
         }}
-        accessibilityRole="button"
-        accessibilityLabel={`Edit nickname for ${displayName}`}
-        style={({ pressed }) => [
-          s.swipeBtn,
-          { backgroundColor: p.primary },
-          pressed && { opacity: 0.85 },
-        ]}
-      >
-        <Ionicons name="create-outline" size={18} color={p.onPrimary} />
-        <Text style={[s.swipeBtnText, { color: p.onPrimary }]}>Nickname</Text>
-      </Pressable>
-      <Pressable
+      />
+      <SwipeAction
+        s={s}
+        icon="trash-outline"
+        label="Remove"
+        background={p.danger}
+        foreground={p.onDanger}
+        accessibilityLabel={`Remove ${displayName} from contacts`}
         onPress={() => {
           swipeRef.current?.close();
           onConfirmRemove(item);
         }}
-        accessibilityRole="button"
-        accessibilityLabel={`Remove ${displayName} from contacts`}
-        style={({ pressed }) => [
-          s.swipeBtn,
-          { backgroundColor: p.danger },
-          pressed && { opacity: 0.85 },
-        ]}
-      >
-        <Ionicons name="trash-outline" size={18} color={p.onDanger} />
-        <Text style={[s.swipeBtnText, { color: p.onDanger }]}>Remove</Text>
-      </Pressable>
+      />
     </View>
   );
 
@@ -192,7 +393,9 @@ const ContactDirectoryRow = memo(function ContactDirectoryRow({
           title={displayName}
           onPress={() => onOpenProfile(item.id)}
           onLongPress={() => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
+              () => {},
+            );
             onOpenMenu(item);
           }}
           accessibilityHint="Tap to view contact profile, swipe left for actions, or long press for menu"
@@ -245,69 +448,49 @@ const ChatRow = memo(function ChatRow({
   const swipeRef = useRef<SwipeableMethods | null>(null);
   const displayName = getContactDisplayName(item.user, item.nickname);
   const tint = getAvatarTint(item.user.id);
-  const avatarUri = !item.user.isPhotoRestricted
-    ? item.user.avatar?.url
-    : null;
+  const avatarUri = !item.user.isPhotoRestricted ? item.user.avatar?.url : null;
   const unread = item.unread > 0;
   const preview = formatLastMessagePreview(item.lastMessage, currentUserId);
   const timeLabel = formatRelativeTime(item.lastMessage?.createdAt);
 
   const renderRightActions = () => (
     <View style={s.swipeActions}>
-      <Pressable
+      <SwipeAction
+        s={s}
+        icon={isArchived ? "arrow-up-circle-outline" : "archive-outline"}
+        label={isArchived ? "Unarchive" : "Archive"}
+        background={ARCHIVE_COLOR}
+        foreground="#FFFFFF"
+        accessibilityLabel={`${isArchived ? "Unarchive" : "Archive"} chat with ${displayName}`}
         onPress={() => {
           swipeRef.current?.close();
           onToggleArchive(item.user.id, !isArchived);
         }}
-        accessibilityRole="button"
-        accessibilityLabel={`${isArchived ? "Unarchive" : "Archive"} chat with ${displayName}`}
-        style={({ pressed }) => [
-          s.swipeBtn,
-          { backgroundColor: "#6366F1" },
-          pressed && { opacity: 0.85 },
-        ]}
-      >
-        <Ionicons
-          name={isArchived ? "arrow-up-circle-outline" : "archive-outline"}
-          size={18}
-          color="#FFFFFF"
-        />
-        <Text style={[s.swipeBtnText, { color: "#FFFFFF" }]}>
-          {isArchived ? "Unarchive" : "Archive"}
-        </Text>
-      </Pressable>
-      <Pressable
+      />
+      <SwipeAction
+        s={s}
+        icon="create-outline"
+        label="Nickname"
+        background={p.primary}
+        foreground={p.onPrimary}
+        accessibilityLabel={`Edit nickname for ${displayName}`}
         onPress={() => {
           swipeRef.current?.close();
           onEditNickname(item);
         }}
-        accessibilityRole="button"
-        accessibilityLabel={`Edit nickname for ${displayName}`}
-        style={({ pressed }) => [
-          s.swipeBtn,
-          { backgroundColor: p.primary },
-          pressed && { opacity: 0.85 },
-        ]}
-      >
-        <Ionicons name="create-outline" size={18} color={p.onPrimary} />
-        <Text style={[s.swipeBtnText, { color: p.onPrimary }]}>Nickname</Text>
-      </Pressable>
-      <Pressable
+      />
+      <SwipeAction
+        s={s}
+        icon="trash-outline"
+        label="Remove"
+        background={p.danger}
+        foreground={p.onDanger}
+        accessibilityLabel={`Remove ${displayName} from contacts`}
         onPress={() => {
           swipeRef.current?.close();
           onConfirmRemove(item);
         }}
-        accessibilityRole="button"
-        accessibilityLabel={`Remove ${displayName} from contacts`}
-        style={({ pressed }) => [
-          s.swipeBtn,
-          { backgroundColor: p.danger },
-          pressed && { opacity: 0.85 },
-        ]}
-      >
-        <Ionicons name="trash-outline" size={18} color={p.onDanger} />
-        <Text style={[s.swipeBtnText, { color: p.onDanger }]}>Remove</Text>
-      </Pressable>
+      />
     </View>
   );
 
@@ -338,7 +521,9 @@ const ChatRow = memo(function ChatRow({
           timeStrong={unread}
           onPress={() => onOpenChat(item.user.id)}
           onLongPress={() => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
+              () => {},
+            );
             onOpenMenu(item);
           }}
           accessibilityHint="Tap to open chat, swipe left for actions, or long press for menu"
@@ -362,16 +547,17 @@ const ChatRow = memo(function ChatRow({
               style={rowIconStyle}
             />
           )}
-          <PreviewText strong={unread || isTyping} accent={preview.isEncrypted || isTyping}>
-            {isTyping ? "typing..." : isLockedChat ? "Locked chat" : preview.text}
+          <PreviewText
+            strong={unread || isTyping}
+            accent={preview.isEncrypted || isTyping}
+          >
+            {isTyping ? "typing…" : isLockedChat ? "Locked chat" : preview.text}
           </PreviewText>
           <RowMeta>
             {hasDisappearing && (
               <Ionicons name="timer-outline" size={13} color={p.muted} />
             )}
-            {isPinned && (
-              <Ionicons name="pin" size={13} color={p.primary} />
-            )}
+            {isPinned && <Ionicons name="pin" size={13} color={p.primary} />}
             {isLockedChat && (
               <Ionicons name="lock-closed" size={13} color={p.muted} />
             )}
@@ -382,6 +568,10 @@ const ChatRow = memo(function ChatRow({
     </ReanimatedSwipeable>
   );
 });
+
+/* -------------------------------------------------------------------------- */
+/*  Screen                                                                    */
+/* -------------------------------------------------------------------------- */
 
 export default function Chats() {
   const router = useRouter();
@@ -413,7 +603,7 @@ export default function Chats() {
     setArchive: setChatArchived,
   } = useChatSidebar();
   const msgStoreState = useMessagesStore();
-  const { scheduled } = useScheduledMessages();
+  const { allScheduledCount } = useAllScheduledMessages();
   const {
     contacts,
     hasMore: contactsHasMore,
@@ -424,10 +614,8 @@ export default function Chats() {
     refresh: refreshContacts,
     loadMore: loadMoreContacts,
   } = useContactsList();
-  const {
-    count: apiContactsCount,
-    refresh: refreshContactsCount,
-  } = useContactsCount();
+  const { count: apiContactsCount, refresh: refreshContactsCount } =
+    useContactsCount();
   const { incomingCount, refresh: refreshRequests } = useContactRequests();
   const { removeContact } = useRemoveContact();
 
@@ -463,6 +651,9 @@ export default function Chats() {
   }, []);
 
   const q = query.trim().toLowerCase();
+  const trimmedContactQuery = contactQuery.trim();
+
+  /* ------------------------------ Data shaping ----------------------------- */
 
   const mergedChats = useMemo<EnrichedChatListItem[]>(() => {
     const byId = new Map<string, EnrichedChatListItem>();
@@ -487,7 +678,10 @@ export default function Chats() {
             lastMessage:
               (sb.lastMessage as EnrichedChatListItem["lastMessage"]) ??
               existing.lastMessage,
-            unread: typeof sb.unreadCount === "number" ? sb.unreadCount : existing.unread,
+            unread:
+              typeof sb.unreadCount === "number"
+                ? sb.unreadCount
+                : existing.unread,
           });
         }
         continue;
@@ -508,7 +702,8 @@ export default function Chats() {
           isOnlineRestricted: sb.isOnlineRestricted,
           isAboutRestricted: sb.isAboutRestricted,
         },
-        lastMessage: (sb.lastMessage as EnrichedChatListItem["lastMessage"]) ?? null,
+        lastMessage:
+          (sb.lastMessage as EnrichedChatListItem["lastMessage"]) ?? null,
         unread: typeof sb.unreadCount === "number" ? sb.unreadCount : 0,
         nickname: null,
         isOnline: false,
@@ -516,8 +711,12 @@ export default function Chats() {
     }
 
     return Array.from(byId.values()).sort((a, b) => {
-      const ta = a.lastMessage?.createdAt ? new Date(a.lastMessage.createdAt).getTime() : 0;
-      const tb = b.lastMessage?.createdAt ? new Date(b.lastMessage.createdAt).getTime() : 0;
+      const ta = a.lastMessage?.createdAt
+        ? new Date(a.lastMessage.createdAt).getTime()
+        : 0;
+      const tb = b.lastMessage?.createdAt
+        ? new Date(b.lastMessage.createdAt).getTime()
+        : 0;
       return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
     });
   }, [chats, messageSidebarChats]);
@@ -530,6 +729,11 @@ export default function Chats() {
   const onlinePeople = useMemo(
     () => mergedChats.filter((c) => c.isOnline),
     [mergedChats],
+  );
+
+  const onlineContactsCount = useMemo(
+    () => contacts.filter((c) => c.isOnline).length,
+    [contacts],
   );
 
   const sidebarMetaById = useMemo(() => {
@@ -565,6 +769,7 @@ export default function Chats() {
       else active.push(c);
     }
 
+    // Stable sort keeps recency order inside pinned / unpinned groups.
     active.sort((a, b) => {
       const ap = pinnedChatIds[a.user.id] ? 1 : 0;
       const bp = pinnedChatIds[b.user.id] ? 1 : 0;
@@ -573,22 +778,6 @@ export default function Chats() {
 
     return { visibleChats: active, archivedChats: archived };
   }, [mergedChats, tab, q, sidebarMetaById, pinnedChatIds]);
-
-  const handleToggleArchive = useCallback(
-    async (uid: string, archived: boolean) => {
-      try {
-        await setChatArchived(uid, archived);
-        toast.info(archived ? "Chat archived" : "Chat unarchived");
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to update archive");
-      }
-    },
-    [setChatArchived, toast],
-  );
-
-  const handleRefreshAllChats = useCallback(async () => {
-    await Promise.all([refresh(), refreshMessageSidebar()]);
-  }, [refresh, refreshMessageSidebar]);
 
   const contactSections = useMemo(() => {
     const cq = contactQuery.trim().toLowerCase();
@@ -623,13 +812,42 @@ export default function Chats() {
     }));
   }, [contacts, contactTab, contactQuery]);
 
+  /* -------------------------------- Handlers ------------------------------- */
+
+  const handleToggleArchive = useCallback(
+    async (uid: string, archived: boolean) => {
+      try {
+        await setChatArchived(uid, archived);
+        toast.info(archived ? "Chat archived" : "Chat unarchived");
+      } catch (err: any) {
+        toast.error(err?.message || "Failed to update archive");
+      }
+    },
+    [setChatArchived, toast],
+  );
+
+  const handleRefreshAllChats = useCallback(async () => {
+    await Promise.all([
+      refresh(),
+      refreshMessageSidebar(),
+      storiesStore.fetchFeed({ refresh: true }),
+      storiesStore.fetchMyStories({ silent: true }),
+    ]);
+  }, [refresh, refreshMessageSidebar]);
+
+  const handleRefreshContacts = useCallback(async () => {
+    await Promise.all([refreshContacts(), refreshContactsCount()]);
+  }, [refreshContacts, refreshContactsCount]);
+
   const toMenuTargetFromChat = useCallback(
     (item: EnrichedChatListItem): ContactMenuTarget => ({
       userId: item.user.id,
       fullName: item.user.fullName,
       username: item.user.username,
       nickname: item.nickname,
-      avatarUrl: !item.user.isPhotoRestricted ? item.user.avatar?.url ?? null : null,
+      avatarUrl: !item.user.isPhotoRestricted
+        ? (item.user.avatar?.url ?? null)
+        : null,
       isOnline: item.isOnline,
     }),
     [],
@@ -641,7 +859,7 @@ export default function Chats() {
       fullName: item.fullName,
       username: item.username,
       nickname: item.nickname,
-      avatarUrl: !item.isPhotoRestricted ? item.avatar?.url ?? null : null,
+      avatarUrl: !item.isPhotoRestricted ? (item.avatar?.url ?? null) : null,
       isOnline: Boolean(item.isOnline),
     }),
     [],
@@ -674,18 +892,131 @@ export default function Chats() {
     );
     try {
       await removeContact(target.userId);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+        () => {},
+      );
       toast.info(`${displayName} removed from contacts.`);
     } catch (err: any) {
       toast.error(err?.message || "Could not remove contact.");
     }
   }, [removeTarget, removeContact, toast]);
 
-  const handleRefreshContacts = useCallback(async () => {
-    await Promise.all([refreshContacts(), refreshContactsCount()]);
-  }, [refreshContacts, refreshContactsCount]);
+  // Stable row callbacks so memoized rows are not re-rendered needlessly.
+  const openChat = useCallback(
+    (uid: string) => go(`/chat/${encodeURIComponent(uid)}`),
+    [go],
+  );
+  const openContact = useCallback(
+    (uid: string) => go(`/contact/${encodeURIComponent(uid)}`),
+    [go],
+  );
+  const onChatMenu = useCallback(
+    (it: EnrichedChatListItem) => setSheetItem(toMenuTargetFromChat(it)),
+    [toMenuTargetFromChat],
+  );
+  const onChatNickname = useCallback(
+    (it: EnrichedChatListItem) => openEditNickname(toMenuTargetFromChat(it)),
+    [openEditNickname, toMenuTargetFromChat],
+  );
+  const onChatRemove = useCallback(
+    (it: EnrichedChatListItem) => handleConfirmRemove(toMenuTargetFromChat(it)),
+    [handleConfirmRemove, toMenuTargetFromChat],
+  );
+  const onChatArchive = useCallback(
+    (uid: string, next: boolean) => void handleToggleArchive(uid, next),
+    [handleToggleArchive],
+  );
+  const onContactMenu = useCallback(
+    (c: ContactUser) => setSheetItem(toMenuTargetFromContact(c)),
+    [toMenuTargetFromContact],
+  );
+  const onContactNickname = useCallback(
+    (c: ContactUser) => openEditNickname(toMenuTargetFromContact(c)),
+    [openEditNickname, toMenuTargetFromContact],
+  );
+  const onContactRemove = useCallback(
+    (c: ContactUser) => handleConfirmRemove(toMenuTargetFromContact(c)),
+    [handleConfirmRemove, toMenuTargetFromContact],
+  );
+
+  const renderChatItem = useCallback(
+    ({ item, index }: { item: EnrichedChatListItem; index: number }) => {
+      const sb = sidebarMetaById.get(item.user.id);
+      const disSec = msgStoreState.disappearingByChat[item.user.id] ?? 0;
+      return (
+        <ChatRow
+          item={item}
+          index={index}
+          currentUserId={activeUserId}
+          isLockedChat={lockedSet.has(item.user.id) || Boolean(sb?.isLocked)}
+          isArchived={Boolean(sb?.isArchived)}
+          isPinned={Boolean(pinnedChatIds[item.user.id])}
+          hasDisappearing={disSec > 0}
+          isTyping={Boolean(typingByUser[item.user.id])}
+          reduceMotion={reduceMotion}
+          p={p}
+          s={s}
+          onOpenChat={openChat}
+          onOpenMenu={onChatMenu}
+          onEditNickname={onChatNickname}
+          onToggleArchive={onChatArchive}
+          onConfirmRemove={onChatRemove}
+          onSwipeStart={handleSwipeStart}
+        />
+      );
+    },
+    [
+      sidebarMetaById,
+      msgStoreState.disappearingByChat,
+      activeUserId,
+      lockedSet,
+      pinnedChatIds,
+      typingByUser,
+      reduceMotion,
+      p,
+      s,
+      openChat,
+      onChatMenu,
+      onChatNickname,
+      onChatArchive,
+      onChatRemove,
+      handleSwipeStart,
+    ],
+  );
+
+  const renderContactItem = useCallback(
+    ({ item, index }: { item: ContactUser; index: number }) => (
+      <ContactDirectoryRow
+        item={item}
+        index={index}
+        reduceMotion={reduceMotion}
+        p={p}
+        s={s}
+        onOpenProfile={openContact}
+        onOpenMenu={onContactMenu}
+        onEditNickname={onContactNickname}
+        onConfirmRemove={onContactRemove}
+        onSwipeStart={handleSwipeStart}
+      />
+    ),
+    [
+      reduceMotion,
+      p,
+      s,
+      openContact,
+      onContactMenu,
+      onContactNickname,
+      onContactRemove,
+      handleSwipeStart,
+    ],
+  );
+
+  /* -------------------------------- Derived UI ----------------------------- */
 
   const effectiveContactCount = apiContactsCount || totalContacts;
+  const contactsLabel = `${effectiveContactCount} ${
+    effectiveContactCount === 1 ? "contact" : "contacts"
+  }`;
 
   const subtitle =
     segment === "requests"
@@ -693,12 +1024,289 @@ export default function Chats() {
         ? `${incomingCount} pending incoming`
         : "Manage requests and history"
       : segment === "contacts"
-        ? `${effectiveContactCount} ${effectiveContactCount === 1 ? "contact" : "contacts"}`
+        ? contactsLabel
         : totalUnread > 0
-          ? `${totalUnread} unread · ${effectiveContactCount} contacts`
-          : `${effectiveContactCount} ${effectiveContactCount === 1 ? "contact" : "contacts"}`;
+          ? `${totalUnread} unread · ${contactsLabel}`
+          : contactsLabel;
 
   const lockedOut = isLocked && isConfigured;
+
+  const onSegmentChats = useCallback(() => setSegment("chats"), []);
+  const onSegmentContacts = useCallback(() => {
+    setSegment("contacts");
+    void handleRefreshContacts();
+  }, [handleRefreshContacts]);
+  const onSegmentRequests = useCallback(() => {
+    setSegment("requests");
+    void refreshRequests();
+  }, [refreshRequests]);
+
+  const toggleArchived = useCallback(() => setShowArchived((v) => !v), []);
+
+  /* --------------------------------- Render -------------------------------- */
+
+  const renderContactsBody = () => {
+    if (loadingContacts && contacts.length === 0) {
+      return <ChatListSkeletons count={7} />;
+    }
+    if (contactsError && contacts.length === 0) {
+      return (
+        <View style={s.centerWrap}>
+          <EmptyState
+            icon={
+              contactsOffline ? "cloud-offline-outline" : "alert-circle-outline"
+            }
+            title={
+              contactsOffline ? "You’re offline" : "Couldn’t load contacts"
+            }
+            subtitle={contactsError}
+            action={
+              <PrimaryButton
+                label="Retry"
+                icon="refresh"
+                onPress={() => void handleRefreshContacts()}
+                style={s.ctaBtn}
+              />
+            }
+          />
+        </View>
+      );
+    }
+    return (
+      <SectionList
+        sections={contactSections}
+        keyExtractor={(item) => item.id}
+        stickySectionHeadersEnabled={false}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={listContentStyle}
+        initialNumToRender={16}
+        windowSize={7}
+        onEndReachedThreshold={0.35}
+        onEndReached={() => {
+          if (contactsHasMore && !loadingMoreContacts) {
+            void loadMoreContacts();
+          }
+        }}
+        refreshControl={
+          <RefreshControl
+            refreshing={loadingContacts && contacts.length > 0}
+            onRefresh={() => void handleRefreshContacts()}
+            tintColor={p.primary}
+            colors={[p.primary]}
+          />
+        }
+        ListHeaderComponent={
+          contactsOffline || contactsError ? (
+            <StatusBanner
+              p={p}
+              s={s}
+              offline={Boolean(contactsOffline)}
+              message={
+                contactsOffline
+                  ? "Offline — showing cached contacts."
+                  : String(contactsError)
+              }
+              retryLabel="Retry refreshing contacts"
+              onRetry={() => void handleRefreshContacts()}
+            />
+          ) : undefined
+        }
+        renderSectionHeader={({ section }) => (
+          <SectionHeader title={section.title} count={section.data.length} />
+        )}
+        renderItem={renderContactItem}
+        ItemSeparatorComponent={Separator}
+        ListFooterComponent={
+          loadingMoreContacts ? (
+            <View style={s.loadMoreWrap}>
+              <ActivityIndicator size="small" color={p.primary} />
+            </View>
+          ) : undefined
+        }
+        ListEmptyComponent={
+          <EmptyState
+            icon={trimmedContactQuery ? "search" : "people-outline"}
+            title={
+              trimmedContactQuery
+                ? `No contacts match “${trimmedContactQuery}”`
+                : contactTab === "Online"
+                  ? "No contacts online"
+                  : "No contacts yet"
+            }
+            subtitle={
+              trimmedContactQuery
+                ? "Try a different name, nickname, or @username."
+                : "Find people and send contact requests or add contacts."
+            }
+            action={
+              !trimmedContactQuery && contactTab === "All" ? (
+                <PrimaryButton
+                  label="Find people"
+                  icon="person-add"
+                  onPress={() => go("/new-chat")}
+                  style={s.ctaBtn}
+                />
+              ) : undefined
+            }
+          />
+        }
+      />
+    );
+  };
+
+  const renderChatsBody = () => {
+    if (loading && chats.length === 0) {
+      return <ChatListSkeletons count={7} />;
+    }
+    if (error && chats.length === 0) {
+      return (
+        <View style={s.centerWrap}>
+          <EmptyState
+            icon={offline ? "cloud-offline-outline" : "alert-circle-outline"}
+            title={offline ? "You’re offline" : "Couldn’t load chats"}
+            subtitle={error}
+            action={
+              <PrimaryButton
+                label="Retry"
+                icon="refresh"
+                onPress={() => void refresh()}
+                style={s.ctaBtn}
+              />
+            }
+          />
+        </View>
+      );
+    }
+    return (
+      <FlatList
+        data={showArchived ? archivedChats : visibleChats}
+        keyExtractor={(item) => item.user.id}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={listContentStyle}
+        removeClippedSubviews
+        initialNumToRender={12}
+        windowSize={7}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void handleRefreshAllChats()}
+            tintColor={p.primary}
+            colors={[p.primary]}
+          />
+        }
+        ListHeaderComponent={
+          <>
+            {(offline || error) && (
+              <StatusBanner
+                p={p}
+                s={s}
+                offline={Boolean(offline)}
+                message={
+                  offline ? "Offline — showing cached chats." : String(error)
+                }
+                retryLabel="Retry refreshing chats"
+                onRetry={() => void handleRefreshAllChats()}
+              />
+            )}
+
+            {!q && !showArchived && <StoryTray />}
+
+            {!q && tab === "All" && archivedChats.length > 0 && (
+              <ArchivedBanner
+                p={p}
+                s={s}
+                showArchived={showArchived}
+                count={archivedChats.length}
+                onToggle={toggleArchived}
+              />
+            )}
+
+            {!q &&
+              !showArchived &&
+              tab === "All" &&
+              onlinePeople.length > 0 && (
+                <StripSection title="Active now">
+                  {onlinePeople.map((c) => {
+                    const display = getContactDisplayName(c.user, c.nickname);
+                    const uri = !c.user.isPhotoRestricted
+                      ? c.user.avatar?.url
+                      : null;
+                    return (
+                      <StripItem
+                        key={c.user.id}
+                        label={display.split(" ")[0]}
+                        accessibilityLabel={`${display}, online`}
+                        onPress={() => openChat(c.user.id)}
+                        avatar={
+                          <Avatar
+                            name={display}
+                            uri={uri}
+                            tint={getAvatarTint(c.user.id)}
+                            size={46}
+                            online
+                          />
+                        }
+                      />
+                    );
+                  })}
+                </StripSection>
+              )}
+          </>
+        }
+        renderItem={renderChatItem}
+        ItemSeparatorComponent={Separator}
+        ListEmptyComponent={
+          <EmptyState
+            icon={q ? "search" : "chatbubbles-outline"}
+            title={
+              q
+                ? `No results for “${query.trim()}”`
+                : showArchived
+                  ? "No archived chats"
+                  : tab === "Unread"
+                    ? "No unread chats"
+                    : tab === "Online"
+                      ? "No contacts online"
+                      : "No conversations yet"
+            }
+            subtitle={
+              q
+                ? "Try a different name, nickname, or @username."
+                : tab === "All"
+                  ? "Find people and add contacts to start messaging."
+                  : "Switch tabs or pull down to refresh."
+            }
+            action={
+              !q && tab === "All" && !showArchived ? (
+                <PrimaryButton
+                  label="Find people"
+                  icon="person-add"
+                  onPress={() => go("/new-chat")}
+                  style={s.ctaBtn}
+                />
+              ) : undefined
+            }
+          />
+        }
+      />
+    );
+  };
+
+  const sheetDisplayName = sheetItem
+    ? getContactDisplayName(
+        { fullName: sheetItem.fullName, username: sheetItem.username },
+        sheetItem.nickname,
+      )
+    : undefined;
+  const sheetIsArchived = sheetItem
+    ? Boolean(sidebarMetaById.get(sheetItem.userId)?.isArchived)
+    : false;
 
   return (
     <Screen>
@@ -708,14 +1316,17 @@ export default function Chats() {
         scrolled={scrolled}
         actions={
           <>
-            {scheduled.length > 0 && (
-              <HeaderButton
-                icon="calendar-outline"
-                label="Scheduled messages"
-                onPress={() => go("/scheduled")}
-                badgeCount={scheduled.length}
-              />
-            )}
+            <HeaderButton
+              icon="bookmark-outline"
+              label="Saved messages"
+              onPress={() => go("/saved")}
+            />
+            <HeaderButton
+              icon="calendar-outline"
+              label="Scheduled messages"
+              onPress={() => go("/scheduled")}
+              badgeCount={allScheduledCount > 0 ? allScheduledCount : undefined}
+            />
             <HeaderButton
               icon="people-outline"
               label="New group"
@@ -730,99 +1341,49 @@ export default function Chats() {
           </>
         }
       >
-        {/* Segmented Header: Chats | Contacts | Requests */}
+        {/* Segmented control: Chats | Contacts | Requests */}
         <View style={s.segmentWrap}>
-          <View style={s.segmentTrack}>
-            <Pressable
-              onPress={() => setSegment("chats")}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: segment === "chats" }}
-              accessibilityLabel="Chats"
-              style={[s.segmentBtn, segment === "chats" && s.segmentBtnActive]}
-            >
-              <Text
-                style={[
-                  s.segmentText,
-                  segment === "chats" && s.segmentTextActive,
-                ]}
-              >
-                Chats
-              </Text>
-              {!lockedOut && totalUnread > 0 && (
-                <View style={s.segmentBadge}>
-                  <Text style={s.segmentBadgeText}>
-                    {totalUnread > 99 ? "99+" : totalUnread}
-                  </Text>
-                </View>
-              )}
-            </Pressable>
-
-            <Pressable
-              onPress={() => {
-                setSegment("contacts");
-                void handleRefreshContacts();
-              }}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: segment === "contacts" }}
+          <View style={s.segmentTrack} accessibilityRole="tablist">
+            <SegmentTab
+              p={p}
+              s={s}
+              label="Chats"
+              active={segment === "chats"}
+              badge={lockedOut ? 0 : totalUnread}
+              tone="primary"
+              accessibilityLabel={
+                totalUnread > 0 ? `Chats, ${totalUnread} unread` : "Chats"
+              }
+              onPress={onSegmentChats}
+            />
+            <SegmentTab
+              p={p}
+              s={s}
+              label="Contacts"
+              active={segment === "contacts"}
+              badge={lockedOut ? 0 : effectiveContactCount}
+              tone="neutral"
               accessibilityLabel={
                 effectiveContactCount > 0
                   ? `Contacts, ${effectiveContactCount}`
                   : "Contacts"
               }
-              style={[s.segmentBtn, segment === "contacts" && s.segmentBtnActive]}
-            >
-              <Text
-                style={[
-                  s.segmentText,
-                  segment === "contacts" && s.segmentTextActive,
-                ]}
-              >
-                Contacts
-              </Text>
-              {!lockedOut && effectiveContactCount > 0 && (
-                <View
-                  style={[
-                    s.segmentBadge,
-                    { backgroundColor: alpha(p.muted, 0.24) },
-                  ]}
-                >
-                  <Text style={[s.segmentBadgeText, { color: p.text }]}>
-                    {effectiveContactCount > 99 ? "99+" : effectiveContactCount}
-                  </Text>
-                </View>
-              )}
-            </Pressable>
-
-            <Pressable
-              onPress={() => {
-                setSegment("requests");
-                void refreshRequests();
-              }}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: segment === "requests" }}
+              onPress={onSegmentContacts}
+            />
+            <SegmentTab
+              p={p}
+              s={s}
+              label="Requests"
+              active={segment === "requests"}
+              badge={lockedOut ? 0 : incomingCount}
+              tone="danger"
               accessibilityLabel={
                 incomingCount > 0
                   ? `Requests, ${incomingCount} pending`
                   : "Requests"
               }
-              style={[s.segmentBtn, segment === "requests" && s.segmentBtnActive]}
-            >
-              <Text
-                style={[
-                  s.segmentText,
-                  segment === "requests" && s.segmentTextActive,
-                ]}
-              >
-                Requests
-              </Text>
-              {!lockedOut && incomingCount > 0 && (
-                <View style={[s.segmentBadge, { backgroundColor: p.danger }]}>
-                  <Text style={s.segmentBadgeText}>
-                    {incomingCount > 99 ? "99+" : incomingCount}
-                  </Text>
-                </View>
-              )}
-            </Pressable>
+              onPress={onSegmentRequests}
+            />
           </View>
         </View>
 
@@ -851,380 +1412,33 @@ export default function Chats() {
             <SearchBar
               value={contactQuery}
               onChangeText={setContactQuery}
-              placeholder="Filter contacts by name, nickname, or @username"
+              placeholder="Filter by name, nickname, or @username"
               label="Filter contacts"
             />
             <TabPills
               tabs={CONTACT_FILTER_TABS}
               active={contactTab}
               onChange={setContactTab}
-              badges={{
-                Online: contacts.filter((c) => c.isOnline).length,
-              }}
+              badges={{ Online: onlineContactsCount }}
             />
           </>
         )}
       </ScreenTop>
 
       {lockedOut ? (
-        <View style={s.lockedWrap}>
+        <View style={s.centerWrap}>
           <EmptyState
             icon="lock-closed-outline"
-            title="Chats Hidden"
+            title="Chats hidden"
             subtitle="Unlock Chatty to view your contacts and conversations."
           />
         </View>
       ) : segment === "requests" ? (
         <ContactRequestsView onScroll={onScroll} />
       ) : segment === "contacts" ? (
-        loadingContacts && contacts.length === 0 ? (
-          <ChatListSkeletons count={7} />
-        ) : contactsError && contacts.length === 0 ? (
-          <View style={s.lockedWrap}>
-            <EmptyState
-              icon={contactsOffline ? "cloud-offline-outline" : "alert-circle-outline"}
-              title={contactsOffline ? "You’re offline" : "Couldn’t load contacts"}
-              subtitle={contactsError}
-              action={
-                <PrimaryButton
-                  label="Retry"
-                  icon="refresh"
-                  onPress={() => void handleRefreshContacts()}
-                  style={s.ctaBtn}
-                />
-              }
-            />
-          </View>
-        ) : (
-          <SectionList
-            sections={contactSections}
-            keyExtractor={(item) => item.id}
-            stickySectionHeadersEnabled={false}
-            onScroll={onScroll}
-            scrollEventThrottle={16}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={listContentStyle}
-            initialNumToRender={16}
-            windowSize={7}
-            onEndReachedThreshold={0.35}
-            onEndReached={() => {
-              if (contactsHasMore && !loadingMoreContacts) {
-                void loadMoreContacts();
-              }
-            }}
-            refreshControl={
-              <RefreshControl
-                refreshing={loadingContacts && contacts.length > 0}
-                onRefresh={() => void handleRefreshContacts()}
-                tintColor={p.primary}
-                colors={[p.primary]}
-              />
-            }
-            ListHeaderComponent={
-              contactsOffline || contactsError ? (
-                <View style={s.bannerWrap}>
-                  <View
-                    style={[
-                      s.banner,
-                      {
-                        backgroundColor: contactsOffline
-                          ? alpha("#F59E0B", 0.14)
-                          : p.dangerBg,
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name={
-                        contactsOffline
-                          ? "cloud-offline-outline"
-                          : "alert-circle-outline"
-                      }
-                      size={16}
-                      color={contactsOffline ? "#D97706" : p.danger}
-                    />
-                    <Text
-                      style={[
-                        s.bannerText,
-                        { color: contactsOffline ? p.text : p.danger },
-                      ]}
-                      numberOfLines={2}
-                    >
-                      {contactsOffline
-                        ? "Offline — showing cached contacts."
-                        : contactsError}
-                    </Text>
-                    <Pressable
-                      onPress={() => void handleRefreshContacts()}
-                      accessibilityRole="button"
-                      accessibilityLabel="Retry refreshing contacts"
-                      style={s.retryChip}
-                    >
-                      <Text style={[s.retryText, { color: p.primary }]}>
-                        Retry
-                      </Text>
-                    </Pressable>
-                  </View>
-                </View>
-              ) : undefined
-            }
-            renderSectionHeader={({ section }) => (
-              <SectionHeader title={section.title} count={section.data.length} />
-            )}
-            renderItem={({ item, index }) => (
-              <ContactDirectoryRow
-                item={item}
-                index={index}
-                reduceMotion={reduceMotion}
-                p={p}
-                s={s}
-                onOpenProfile={(uid) => go(`/contact/${encodeURIComponent(uid)}`)}
-                onOpenMenu={(c) => setSheetItem(toMenuTargetFromContact(c))}
-                onEditNickname={(c) => openEditNickname(toMenuTargetFromContact(c))}
-                onConfirmRemove={(c) => handleConfirmRemove(toMenuTargetFromContact(c))}
-                onSwipeStart={handleSwipeStart}
-              />
-            )}
-            ItemSeparatorComponent={Separator}
-            ListFooterComponent={
-              loadingMoreContacts ? (
-                <View style={s.loadMoreWrap}>
-                  <ActivityIndicator size="small" color={p.primary} />
-                </View>
-              ) : undefined
-            }
-            ListEmptyComponent={
-              <EmptyState
-                icon={contactQuery.trim() ? "search" : "people-outline"}
-                title={
-                  contactQuery.trim()
-                    ? `No contacts match “${contactQuery.trim()}”`
-                    : contactTab === "Online"
-                      ? "No contacts online"
-                      : "No contacts yet"
-                }
-                subtitle={
-                  contactQuery.trim()
-                    ? "Try a different name, nickname, or @username."
-                    : "Find people and send contact requests or add contacts."
-                }
-                action={
-                  !contactQuery.trim() && contactTab === "All" ? (
-                    <PrimaryButton
-                      label="Find people"
-                      icon="person-add"
-                      onPress={() => go("/new-chat")}
-                      style={s.ctaBtn}
-                    />
-                  ) : undefined
-                }
-              />
-            }
-          />
-        )
-      ) : loading && chats.length === 0 ? (
-        <ChatListSkeletons count={7} />
-      ) : error && chats.length === 0 ? (
-        <View style={s.lockedWrap}>
-          <EmptyState
-            icon={offline ? "cloud-offline-outline" : "alert-circle-outline"}
-            title={offline ? "You’re offline" : "Couldn’t load chats"}
-            subtitle={error}
-            action={
-              <PrimaryButton
-                label="Retry"
-                icon="refresh"
-                onPress={() => void refresh()}
-                style={s.ctaBtn}
-              />
-            }
-          />
-        </View>
+        renderContactsBody()
       ) : (
-        <FlatList
-          data={showArchived ? archivedChats : visibleChats}
-          keyExtractor={(item) => item.user.id}
-          onScroll={onScroll}
-          scrollEventThrottle={16}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={listContentStyle}
-          removeClippedSubviews
-          initialNumToRender={12}
-          windowSize={7}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => void handleRefreshAllChats()}
-              tintColor={p.primary}
-              colors={[p.primary]}
-            />
-          }
-          ListHeaderComponent={
-            <>
-              {(offline || error) && (
-                <View style={s.bannerWrap}>
-                  <View
-                    style={[
-                      s.banner,
-                      {
-                        backgroundColor: offline
-                          ? alpha("#F59E0B", 0.14)
-                          : p.dangerBg,
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name={
-                        offline
-                          ? "cloud-offline-outline"
-                          : "alert-circle-outline"
-                      }
-                      size={16}
-                      color={offline ? "#D97706" : p.danger}
-                    />
-                    <Text
-                      style={[
-                        s.bannerText,
-                        { color: offline ? p.text : p.danger },
-                      ]}
-                      numberOfLines={2}
-                    >
-                      {offline
-                        ? "Offline — showing cached chats."
-                        : error}
-                    </Text>
-                    <Pressable
-                      onPress={() => void handleRefreshAllChats()}
-                      accessibilityRole="button"
-                      accessibilityLabel="Retry refreshing chats"
-                      style={s.retryChip}
-                    >
-                      <Text style={[s.retryText, { color: p.primary }]}>
-                        Retry
-                      </Text>
-                    </Pressable>
-                  </View>
-                </View>
-              )}
-
-              {!q && tab === "All" && archivedChats.length > 0 && (
-                <Pressable
-                  onPress={() => setShowArchived((v) => !v)}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    showArchived
-                      ? "Back to active chats"
-                      : `View ${archivedChats.length} archived chats`
-                  }
-                  style={s.archivedBanner}
-                >
-                  <View style={[s.archivedIcon, { backgroundColor: alpha(p.primary, 0.12) }]}>
-                    <Ionicons
-                      name={showArchived ? "arrow-back" : "archive-outline"}
-                      size={18}
-                      color={p.primary}
-                    />
-                  </View>
-                  <Text style={[s.archivedLabel, { color: p.text }]}>
-                    {showArchived ? "Back to Chats" : "Archived"}
-                  </Text>
-                  <Text style={[s.archivedCount, { color: p.muted }]}>
-                    {archivedChats.length}
-                  </Text>
-                  <Ionicons name="chevron-forward" size={16} color={p.muted} />
-                </Pressable>
-              )}
-
-              {!q && !showArchived && tab === "All" && onlinePeople.length > 0 && (
-                <StripSection title="Active now">
-                  {onlinePeople.map((c) => {
-                    const display = getContactDisplayName(c.user, c.nickname);
-                    const uri = !c.user.isPhotoRestricted
-                      ? c.user.avatar?.url
-                      : null;
-                    return (
-                      <StripItem
-                        key={c.user.id}
-                        label={display.split(" ")[0]}
-                        accessibilityLabel={`${display}, online`}
-                        onPress={() =>
-                          go(`/chat/${encodeURIComponent(c.user.id)}`)
-                        }
-                        avatar={
-                          <Avatar
-                            name={display}
-                            uri={uri}
-                            tint={getAvatarTint(c.user.id)}
-                            size={46}
-                            online
-                          />
-                        }
-                      />
-                    );
-                  })}
-                </StripSection>
-              )}
-            </>
-          }
-          renderItem={({ item, index }) => {
-            const sb = sidebarMetaById.get(item.user.id);
-            const disSec = msgStoreState.disappearingByChat[item.user.id] ?? 0;
-            return (
-              <ChatRow
-                item={item}
-                index={index}
-                currentUserId={activeUserId}
-                isLockedChat={lockedSet.has(item.user.id) || Boolean(sb?.isLocked)}
-                isArchived={Boolean(sb?.isArchived)}
-                isPinned={Boolean(pinnedChatIds[item.user.id])}
-                hasDisappearing={disSec > 0}
-                isTyping={Boolean(typingByUser[item.user.id])}
-                reduceMotion={reduceMotion}
-                p={p}
-                s={s}
-                onOpenChat={(uid) => go(`/chat/${encodeURIComponent(uid)}`)}
-                onOpenMenu={(it) => setSheetItem(toMenuTargetFromChat(it))}
-                onEditNickname={(it) => openEditNickname(toMenuTargetFromChat(it))}
-                onToggleArchive={(uid, next) => void handleToggleArchive(uid, next)}
-                onConfirmRemove={(it) => handleConfirmRemove(toMenuTargetFromChat(it))}
-                onSwipeStart={handleSwipeStart}
-              />
-            );
-          }}
-          ItemSeparatorComponent={Separator}
-          ListEmptyComponent={
-            <EmptyState
-              icon={q ? "search" : "chatbubbles-outline"}
-              title={
-                q
-                  ? `No results for “${query.trim()}”`
-                  : tab === "Unread"
-                    ? "No unread chats"
-                    : tab === "Online"
-                      ? "No contacts online"
-                      : "No contacts yet"
-              }
-              subtitle={
-                q
-                  ? "Try a different name, nickname, or @username."
-                  : tab === "All"
-                    ? "Find people and add contacts to start messaging."
-                    : "Switch tabs or pull down to refresh."
-              }
-              action={
-                !q && tab === "All" ? (
-                  <PrimaryButton
-                    label="Find people"
-                    icon="person-add"
-                    onPress={() => go("/new-chat")}
-                    style={s.ctaBtn}
-                  />
-                ) : undefined
-              }
-            />
-          }
-        />
+        renderChatsBody()
       )}
 
       {!lockedOut && segment !== "requests" && (
@@ -1238,14 +1452,7 @@ export default function Chats() {
       <ActionSheet
         visible={Boolean(sheetItem)}
         onClose={() => setSheetItem(null)}
-        title={
-          sheetItem
-            ? getContactDisplayName(
-                { fullName: sheetItem.fullName, username: sheetItem.username },
-                sheetItem.nickname,
-              )
-            : undefined
-        }
+        title={sheetDisplayName}
         subtitle={
           sheetItem
             ? `${sheetItem.fullName}${
@@ -1256,10 +1463,7 @@ export default function Chats() {
         avatar={
           sheetItem && (
             <Avatar
-              name={getContactDisplayName(
-                { fullName: sheetItem.fullName, username: sheetItem.username },
-                sheetItem.nickname,
-              )}
+              name={sheetDisplayName ?? sheetItem.fullName}
               uri={sheetItem.avatarUrl}
               tint={getAvatarTint(sheetItem.userId)}
               size={42}
@@ -1276,7 +1480,7 @@ export default function Chats() {
               onPress={() => {
                 const uid = sheetItem.userId;
                 setSheetItem(null);
-                go(`/chat/${encodeURIComponent(uid)}`);
+                openChat(uid);
               }}
             />
             <SheetAction
@@ -1285,7 +1489,7 @@ export default function Chats() {
               onPress={() => {
                 const uid = sheetItem.userId;
                 setSheetItem(null);
-                go(`/contact/${encodeURIComponent(uid)}`);
+                openContact(uid);
               }}
             />
             <SheetAction
@@ -1295,20 +1499,13 @@ export default function Chats() {
             />
             <SheetAction
               icon={
-                sidebarMetaById.get(sheetItem.userId)?.isArchived
-                  ? "arrow-up-circle-outline"
-                  : "archive-outline"
+                sheetIsArchived ? "arrow-up-circle-outline" : "archive-outline"
               }
-              label={
-                sidebarMetaById.get(sheetItem.userId)?.isArchived
-                  ? "Unarchive chat"
-                  : "Archive chat"
-              }
+              label={sheetIsArchived ? "Unarchive chat" : "Archive chat"}
               onPress={() => {
                 const uid = sheetItem.userId;
-                const nextArchived = !sidebarMetaById.get(uid)?.isArchived;
                 setSheetItem(null);
-                void handleToggleArchive(uid, nextArchived);
+                void handleToggleArchive(uid, !sheetIsArchived);
               }}
             />
             <SheetAction
@@ -1333,10 +1530,13 @@ export default function Chats() {
         title="Remove contact?"
         message={
           removeTarget
-            ? `Remove ${getContactDisplayName(
-                { fullName: removeTarget.fullName, username: removeTarget.username },
+            ? `${getContactDisplayName(
+                {
+                  fullName: removeTarget.fullName,
+                  username: removeTarget.username,
+                },
                 removeTarget.nickname,
-              )} from your contacts?`
+              )} will be removed from your contacts. You can add them again later.`
             : undefined
         }
         onClose={() => setRemoveTarget(null)}
@@ -1349,45 +1549,59 @@ export default function Chats() {
           },
         ]}
       />
+
+      <StoryViewerModal />
+      <StoryCreatorModal />
+      <MyStoriesSheet />
+      <StoryViewersSheet />
     </Screen>
   );
 }
 
+/* -------------------------------------------------------------------------- */
+/*  Styles                                                                    */
+/* -------------------------------------------------------------------------- */
+
 const makeStyles = (p: UiPalette) =>
   StyleSheet.create({
+    /* Segmented control */
     segmentWrap: {
       paddingHorizontal: space.screen,
-      paddingBottom: 10,
+      paddingBottom: 12,
     },
     segmentTrack: {
       flexDirection: "row",
       padding: 4,
-      borderRadius: radius.control + 2,
+      borderRadius: radius.control + 4,
       backgroundColor: p.surface,
-      borderWidth: 1,
+      borderWidth: StyleSheet.hairlineWidth,
       borderColor: p.line,
       gap: 4,
     },
     segmentBtn: {
       flex: 1,
       minHeight: 40,
-      borderRadius: radius.control - 1,
+      borderRadius: radius.control,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
       gap: 6,
+      borderWidth: 1,
+      borderColor: "transparent",
     },
     segmentBtnActive: {
       backgroundColor: p.card,
+      borderColor: p.line,
       shadowColor: "#000",
-      shadowOpacity: 0.06,
-      shadowRadius: 6,
+      shadowOpacity: 0.08,
+      shadowRadius: 8,
       shadowOffset: { width: 0, height: 2 },
       elevation: 2,
     },
     segmentText: {
       fontFamily: fonts.medium,
       fontSize: 13,
+      letterSpacing: 0.1,
       color: p.muted,
       includeFontPadding: false,
     },
@@ -1400,80 +1614,96 @@ const makeStyles = (p: UiPalette) =>
       height: 18,
       paddingHorizontal: 5,
       borderRadius: 9,
-      backgroundColor: p.primary,
       alignItems: "center",
       justifyContent: "center",
     },
     segmentBadgeText: {
       fontFamily: fonts.bold,
       fontSize: 10,
-      color: "#FFFFFF",
       includeFontPadding: false,
     },
+
+    /* Swipe actions */
     swipeActions: {
       flexDirection: "row",
       alignItems: "stretch",
     },
     swipeBtn: {
-      width: 78,
+      width: SWIPE_BTN_WIDTH,
       alignItems: "center",
       justifyContent: "center",
-      gap: 4,
+      gap: 5,
       paddingHorizontal: 6,
+    },
+    swipeBtnPressed: {
+      opacity: 0.85,
     },
     swipeBtnText: {
       fontFamily: fonts.semiBold,
       fontSize: 11,
+      letterSpacing: 0.1,
       includeFontPadding: false,
     },
-    lockedWrap: {
+
+    /* Layout helpers */
+    centerWrap: {
       flex: 1,
       justifyContent: "center",
     },
     ctaBtn: {
-      marginTop: 18,
+      marginTop: 20,
     },
+    loadMoreWrap: {
+      paddingVertical: 18,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+
+    /* Status banner */
     bannerWrap: {
       paddingHorizontal: space.screen,
-      paddingTop: 8,
+      paddingTop: 10,
+      paddingBottom: 4,
     },
     banner: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 8,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-      borderRadius: radius.control,
+      gap: 10,
+      paddingLeft: 14,
+      paddingRight: 6,
+      paddingVertical: 8,
+      borderRadius: radius.control + 2,
+      borderWidth: StyleSheet.hairlineWidth,
     },
     bannerText: {
       flex: 1,
       fontFamily: fonts.medium,
-      fontSize: 12,
-      lineHeight: 17,
+      fontSize: 12.5,
+      lineHeight: 18,
       includeFontPadding: false,
     },
     retryChip: {
       minHeight: 36,
-      paddingHorizontal: 10,
+      paddingHorizontal: 12,
       justifyContent: "center",
     },
     retryText: {
       fontFamily: fonts.semiBold,
-      fontSize: 12,
+      fontSize: 12.5,
       includeFontPadding: false,
     },
-    loadMoreWrap: {
-      paddingVertical: 16,
-      alignItems: "center",
-      justifyContent: "center",
-    },
+
+    /* Archived banner */
     archivedBanner: {
       flexDirection: "row",
       alignItems: "center",
       gap: 12,
       paddingHorizontal: space.screen,
       paddingVertical: 12,
-      minHeight: 52,
+      minHeight: 56,
+    },
+    archivedPressed: {
+      backgroundColor: alpha(p.muted, 0.08),
     },
     archivedIcon: {
       width: 38,
@@ -1488,9 +1718,17 @@ const makeStyles = (p: UiPalette) =>
       fontSize: 14,
       includeFontPadding: false,
     },
+    archivedCountPill: {
+      minWidth: 24,
+      height: 22,
+      paddingHorizontal: 8,
+      borderRadius: 11,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     archivedCount: {
       fontFamily: fonts.semiBold,
-      fontSize: 12.5,
+      fontSize: 12,
       includeFontPadding: false,
     },
   });

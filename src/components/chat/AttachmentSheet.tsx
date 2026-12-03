@@ -8,6 +8,7 @@ type Props = {
   onOpenCamera: (viewOnce?: boolean) => void;
   onCreatePoll: () => void;
   onScheduleMessage: () => void;
+  onShareLocation?: () => void;
 };
 
 export function AttachmentSheet({
@@ -17,6 +18,7 @@ export function AttachmentSheet({
   onOpenCamera,
   onCreatePoll,
   onScheduleMessage,
+  onShareLocation,
 }: Props) {
   return (
     <ActionSheet
@@ -65,6 +67,16 @@ export function AttachmentSheet({
           onScheduleMessage();
         }}
       />
+      {onShareLocation && (
+        <SheetAction
+          icon="location-outline"
+          label="Share Location"
+          onPress={() => {
+            onClose();
+            onShareLocation();
+          }}
+        />
+      )}
     </ActionSheet>
   );
 }

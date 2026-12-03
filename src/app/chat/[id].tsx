@@ -22,6 +22,7 @@ import {
   View,
 } from "react-native";
 import { Image } from "expo-image";
+import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -45,6 +46,7 @@ import { MessageActionsSheet } from "../../components/chat/MessageActionsSheet";
 import { MessageBubble } from "../../components/chat/MessageBubble";
 import { PollVotersSheet } from "../../components/chat/PollVotersSheet";
 import { ReactionDetailsSheet } from "../../components/chat/ReactionDetailsSheet";
+import { SaveMessageSheet } from "../../components/chat/SaveMessageSheet";
 import { SchedulePickerSheet } from "../../components/chat/SchedulePickerSheet";
 import { ViewOnceViewerModal } from "../../components/chat/ViewOnceViewerModal";
 import {
@@ -61,6 +63,7 @@ import {
   useConversation,
   useScheduledMessages,
 } from "../../hooks/useMessages";
+import { useSavedMessagesStore } from "../../hooks/useSavedMessages";
 import { useToast } from "../../hooks/useToast";
 import {
   getAvatarTint,
@@ -68,7 +71,10 @@ import {
 } from "../../lib/contacts/contactHelpers";
 import { chatLockManager } from "../../lib/messages/chatLockManager";
 import { messagesApi } from "../../lib/api/messages.api";
-import { messagesStore, type ChatMessage } from "../../lib/messages/messagesStore";
+import {
+  messagesStore,
+  type ChatMessage,
+} from "../../lib/messages/messagesStore";
 import { alpha } from "../../theme/theme";
 import { fonts, secondaryFonts } from "../../theme/themes";
 
@@ -113,6 +119,7 @@ export default function ConversationScreen() {
   const { chats: sidebarChats } = useChatSidebar({ autoFetch: true });
   const contactsStoreState = useContactsStore();
   const { scheduled, schedule } = useScheduledMessages(userId);
+  const savedStoreState = useSavedMessagesStore();
   const {
     query: searchQuery,
     setQuery: setSearchQuery,
@@ -132,6 +139,7 @@ export default function ConversationScreen() {
     null,
   );
   const [actionTarget, setActionTarget] = useState<ChatMessage | null>(null);
+  const [saveTarget, setSaveTarget] = useState<ChatMessage | null>(null);
   const [emojiTarget, setEmojiTarget] = useState<ChatMessage | null>(null);
   const [recentEmojis, setRecentEmojis] = useState<string[]>([
     "👍",
@@ -714,7 +722,7 @@ export default function ConversationScreen() {
             />
           </View>
         ) : (
-          <View style={{ flex: 1 }}>
+          <View style={[{ flex: 1 }, { backgroundColor: tokens.bg }]}>
             <FlatList
               ref={listRef}
               data={invertedMessages}
@@ -799,6 +807,13 @@ export default function ConversationScreen() {
 
         <Composer
           replyingTo={replyingTo}
+          replySenderName={
+            replyingTo
+              ? String(replyingTo.senderId) === String(currentUserId)
+                ? "You"
+                : peerSummary.name
+              : undefined
+          }
           editingMessage={editingMessage}
           scheduledCount={scheduled.length}
           disabled={locked || peerSummary.isBlocked}
@@ -853,7 +868,10 @@ export default function ConversationScreen() {
         }}
         onCopy={() => {
           if (actionTarget?.text) {
-            void Share.share({ message: actionTarget.text }).catch(() => {});
+            void Clipboard.setStringAsync(actionTarget.text)
+              .then(() => toast.success("Message copied"))
+              .catch(() => toast.error("Could not copy message"));
+            setActionTarget(null);
           }
         }}
         onEdit={() => setEditingMessage(actionTarget)}
@@ -866,6 +884,13 @@ export default function ConversationScreen() {
         }}
         onTogglePin={() => {
           if (actionTarget) void handleTogglePin(actionTarget.id);
+        }}
+        isSaved={Boolean(
+          actionTarget &&
+            savedStoreState.savedIdByMessageId[String(actionTarget.id)],
+        )}
+        onSaveMessage={() => {
+          if (actionTarget) setSaveTarget(actionTarget);
         }}
         onDeleteForMe={() => {
           if (actionTarget) void handleDeleteForMe(actionTarget);
@@ -959,7 +984,7 @@ export default function ConversationScreen() {
                 <Text
                   style={[
                     s.langPillText,
-                    { color: active ? "#FFFFFF" : tokens.text },
+                    { color: active ? tokens.onPrimary : tokens.text },
                   ]}
                 >
                   {lang.label}
@@ -1025,12 +1050,26 @@ export default function ConversationScreen() {
 
       <SchedulePickerSheet
         visible={scheduleSheetOpen}
+        recipientLabel={peerSummary.name}
         initialText={scheduleInitialText}
         onClose={() => setScheduleSheetOpen(false)}
-        onConfirm={async ({ text, scheduledFor }) => {
-          await schedule(userId, { text, scheduledFor });
+        onConfirm={async ({ text, scheduledFor, timezone }) => {
+          await schedule(userId, { text, scheduledFor, timezone });
           toast.success("Message scheduled");
         }}
+      />
+
+      <SaveMessageSheet
+        visible={Boolean(saveTarget)}
+        message={saveTarget}
+        messageModel="Message"
+        conversationLabel={peerSummary.name}
+        onClose={() => setSaveTarget(null)}
+        onSaved={(isUpdate) =>
+          toast.success(
+            isUpdate ? "Saved message updated" : "Message saved to Vault",
+          )
+        }
       />
 
       <ReactionDetailsSheet
@@ -1221,8 +1260,9 @@ const s = StyleSheet.create({
     paddingHorizontal: 20,
   },
   listContent: {
-    paddingTop: 12,
-    paddingBottom: 14,
+    paddingTop: 16,
+    paddingBottom: 18,
+    paddingHorizontal: 2,
     flexGrow: 1,
   },
   scrollFab: {
@@ -1265,7 +1305,7 @@ const s = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   pinnedRowText: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 13.5,
   },
   lightbox: {
@@ -1323,7 +1363,7 @@ const s = StyleSheet.create({
     justifyContent: "center",
   },
   translateResultText: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 14.5,
     lineHeight: 20,
   },

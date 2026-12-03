@@ -30,6 +30,7 @@ import {
   listContentStyle,
   space,
   usePalette,
+  secondaryFonts,
 } from "../components/ui";
 import { alpha, makeUseStyles, useTheme } from "../theme/theme";
 import { SettingsHeader } from "../components/settings/SettingHeader";
@@ -138,6 +139,26 @@ const ITEMS: SettingItem[] = [
     keywords: "disappearing messages archived link preview enter",
   },
   {
+    id: "saved",
+    label: "Saved Messages",
+    sub: "Notes, bookmarks, folders & tags",
+    group: "Preferences",
+    icon: "bookmark-outline",
+    tint: ["#FEF3C7", "#B45309"],
+    route: "/saved",
+    keywords: "saved messages vault notes bookmarks folders tags",
+  },
+  {
+    id: "scheduled",
+    label: "Scheduled Messages",
+    sub: "Manage upcoming auto-send messages",
+    group: "Preferences",
+    icon: "calendar-outline",
+    tint: ["#EDE9FE", "#6D28D9"],
+    route: "/scheduled",
+    keywords: "scheduled messages queue timer reminder send later",
+  },
+  {
     id: "help",
     label: "Help & support",
     sub: "FAQ, contact us, report a problem",
@@ -192,7 +213,7 @@ const useStyles = makeUseStyles((t) => ({
     includeFontPadding: false,
   },
   profileEmail: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 12,
     lineHeight: 17,
     color: t.colors.muted,
@@ -276,7 +297,7 @@ const useStyles = makeUseStyles((t) => ({
     includeFontPadding: false,
   },
   rowSub: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 12,
     lineHeight: 16,
     color: t.colors.muted,
@@ -319,7 +340,7 @@ const useStyles = makeUseStyles((t) => ({
     includeFontPadding: false,
   },
   version: {
-    fontFamily: fonts.regular,
+    fontFamily: secondaryFonts.regular,
     fontSize: 11,
     lineHeight: 15,
     color: t.colors.muted,

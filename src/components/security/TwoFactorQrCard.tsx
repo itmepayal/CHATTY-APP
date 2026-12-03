@@ -1,3 +1,4 @@
+import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -72,16 +73,16 @@ export function TwoFactorQrCard({
           )}
         </View>
 
-        <Text style={st.qrCaption}>{caption}</Text>
+        <SairaText style={st.qrCaption}>{caption}</SairaText>
 
         {!!groupedKey && (
           <View style={st.manualWrap}>
-            <Text style={st.or}>
+            <SairaText style={st.or}>
               Can&apos;t scan? Enter this setup key manually
-            </Text>
-            <Text selectable style={st.secret}>
+            </SairaText>
+            <SairaText selectable style={st.secret}>
               {groupedKey}
-            </Text>
+            </SairaText>
             <Pressable
               onPress={onCopyKey}
               accessibilityRole="button"
@@ -99,7 +100,7 @@ export function TwoFactorQrCard({
                 size={15}
                 color={copyStatus !== "idle" ? SUCCESS : p.primary}
               />
-              <Text
+              <SairaText
                 style={[
                   st.copyText,
                   copyStatus !== "idle" && { color: SUCCESS },
@@ -110,7 +111,7 @@ export function TwoFactorQrCard({
                   : copyStatus === "shared"
                     ? "Key shared"
                     : "Copy setup key"}
-              </Text>
+              </SairaText>
             </Pressable>
           </View>
         )}

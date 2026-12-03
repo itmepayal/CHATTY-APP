@@ -1,3 +1,4 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, { useState } from "react";
 import { Linking, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -219,12 +220,12 @@ function ContactRow({
         <Ionicons name={item.icon} size={18} color={item.tint[1]} />
       </View>
       <View style={st.rowBody}>
-        <Text style={st.rowTitle} numberOfLines={1}>
+        <SairaText style={st.rowTitle} numberOfLines={1}>
           {item.label}
-        </Text>
-        <Text style={st.rowSub} numberOfLines={1}>
+        </SairaText>
+        <SairaText style={st.rowSub} numberOfLines={1}>
           {item.sub}
-        </Text>
+        </SairaText>
       </View>
       <Ionicons name="chevron-forward" size={16} color={p.muted} />
       {!last && <View style={st.rowDivider} />}
@@ -255,7 +256,7 @@ function FaqRow({
         accessibilityLabel={item.q}
         style={({ pressed }) => [st.faqHead, pressed && st.rowPressed]}
       >
-        <Text style={st.faqQ}>{item.q}</Text>
+        <SairaText style={st.faqQ}>{item.q}</SairaText>
         <Ionicons
           name={open ? "chevron-up" : "chevron-down"}
           size={16}
@@ -264,7 +265,7 @@ function FaqRow({
       </Pressable>
       {open && (
         <View style={st.faqBody}>
-          <Text style={st.faqA}>{item.a}</Text>
+          <SairaText style={st.faqA}>{item.a}</SairaText>
         </View>
       )}
       {!last && <View style={st.faqDivider} />}
@@ -336,10 +337,10 @@ export default function HelpSupport() {
         </View>
 
         <View style={st.section}>
-          <Text style={st.hint}>Chatty v1.0.0</Text>
-          <Text style={st.hint}>
+          <SairaText style={st.hint}>Chatty v1.0.0</SairaText>
+          <SairaText style={st.hint}>
             Baat karo, bina ruke. We usually reply within 24 hours.
-          </Text>
+          </SairaText>
         </View>
       </View>
 

@@ -1,12 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Avatar, BottomSheet } from "../ui";
 import { groupsApi } from "../../lib/api/groups.api";
 import {
@@ -74,14 +68,14 @@ export function ReactionDetailsSheet({
 
   return (
     <BottomSheet visible={visible} onClose={onClose}>
-      <Text style={[s.title, { color: tokens.text }]}>Reactions</Text>
+      <SairaText style={[s.title, { color: tokens.text }]}>Reactions</SairaText>
 
       {loading ? (
         <View style={s.center}>
           <ActivityIndicator color={tokens.primary} />
         </View>
       ) : !data || data.summary.length === 0 ? (
-        <Text style={[s.empty, { color: tokens.muted }]}>No reactions yet.</Text>
+        <SairaText style={[s.empty, { color: tokens.muted }]}>No reactions yet.</SairaText>
       ) : (
         <>
           <ScrollView
@@ -101,14 +95,14 @@ export function ReactionDetailsSheet({
                 },
               ]}
             >
-              <Text
+              <SairaText
                 style={[
                   s.tabText,
                   { color: selectedEmoji === "ALL" ? tokens.primary : tokens.text },
                 ]}
               >
                 All {data.total}
-              </Text>
+              </SairaText>
             </Pressable>
             {data.summary.map((item) => {
               const active = selectedEmoji === item.emoji;
@@ -125,9 +119,9 @@ export function ReactionDetailsSheet({
                     },
                   ]}
                 >
-                  <Text style={s.tabText}>
+                  <SairaText style={s.tabText}>
                     {item.emoji} {item.count}
-                  </Text>
+                  </SairaText>
                 </Pressable>
               );
             })}
@@ -148,10 +142,10 @@ export function ReactionDetailsSheet({
                     tint={getAvatarTint(r.user.id)}
                     size={36}
                   />
-                  <Text style={[s.userName, { color: tokens.text }]} numberOfLines={1}>
+                  <SairaText style={[s.userName, { color: tokens.text }]} numberOfLines={1}>
                     {name}
-                  </Text>
-                  <Text style={s.userEmoji}>{r.emoji}</Text>
+                  </SairaText>
+                  <SairaText style={s.userEmoji}>{r.emoji}</SairaText>
                 </View>
               );
             })}

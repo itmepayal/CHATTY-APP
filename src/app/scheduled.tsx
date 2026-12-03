@@ -1,17 +1,6 @@
+import { SairaText } from "../components/ui/SairaText";
 import React, { useCallback, useMemo, useState } from "react";
-import {
-  Alert,
-  FlatList,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
@@ -605,14 +594,14 @@ export default function ScheduledMessagesScreen() {
                 size={13.5}
                 color={tokens.primary}
               />
-              <Text
+              <SairaText
                 style={[s.recipientBannerText, { color: tokens.primary }]}
                 numberOfLines={1}
               >
                 {activeTarget
                   ? `To: ${activeTarget.name}`
                   : "Select recipient or group"}
-              </Text>
+              </SairaText>
               <Ionicons
                 name="chevron-forward"
                 size={13.5}
@@ -650,20 +639,20 @@ export default function ScheduledMessagesScreen() {
                 },
               ]}
             >
-              <Text
+              <SairaText
                 style={[s.sheetPreviewContext, { color: tokens.primary }]}
                 numberOfLines={1}
               >
                 {menuEntry.contextLabel} ·{" "}
                 {formatScheduledDateLabel(new Date(menuEntry.scheduledFor))}{" "}
                 {formatScheduledTimeLabel(new Date(menuEntry.scheduledFor))}
-              </Text>
-              <Text
+              </SairaText>
+              <SairaText
                 style={[s.sheetPreviewBody, { color: tokens.text }]}
                 numberOfLines={2}
               >
                 {menuEntry.bubbleMessage.text}
-              </Text>
+              </SairaText>
             </View>
 
             {menuEntry.isPending && (
@@ -738,12 +727,12 @@ export default function ScheduledMessagesScreen() {
         visible={filterSheetOpen}
         onClose={() => setFilterSheetOpen(false)}
       >
-        <Text style={[s.sheetTitle, { color: tokens.text }]}>
+        <SairaText style={[s.sheetTitle, { color: tokens.text }]}>
           Filter Scheduled Timeline
-        </Text>
-        <Text style={[s.sheetSub, { color: tokens.muted }]}>
+        </SairaText>
+        <SairaText style={[s.sheetSub, { color: tokens.muted }]}>
           Show upcoming messages by conversation type
-        </Text>
+        </SairaText>
         <View style={{ marginTop: 12 }}>
           <TabPills
             tabs={["All", "Direct", "Groups"]}
@@ -764,9 +753,9 @@ export default function ScheduledMessagesScreen() {
           setPendingAfterRecipient(false);
         }}
       >
-        <Text style={[s.sheetTitle, { color: tokens.text }]}>
+        <SairaText style={[s.sheetTitle, { color: tokens.text }]}>
           Select Recipient
-        </Text>
+        </SairaText>
         <View style={{ marginTop: 8, marginBottom: 10 }}>
           <TabPills
             tabs={["Contacts", "Groups"]}
@@ -789,10 +778,10 @@ export default function ScheduledMessagesScreen() {
         <ScrollView style={{ maxHeight: 280, marginTop: 10 }}>
           {(recipientTab === "direct" ? directRecipients : groupRecipients)
             .length === 0 ? (
-            <Text style={[s.emptyRecipientText, { color: tokens.muted }]}>
+            <SairaText style={[s.emptyRecipientText, { color: tokens.muted }]}>
               No matching {recipientTab === "direct" ? "contacts" : "groups"}
               .
-            </Text>
+            </SairaText>
           ) : (
             (recipientTab === "direct"
               ? directRecipients
@@ -829,19 +818,19 @@ export default function ScheduledMessagesScreen() {
                     size={38}
                   />
                   <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text
+                    <SairaText
                       style={[s.recipientName, { color: tokens.text }]}
                       numberOfLines={1}
                     >
                       {item.name}
-                    </Text>
+                    </SairaText>
                     {!!item.subtitle && (
-                      <Text
+                      <SairaText
                         style={[s.recipientSub, { color: tokens.muted }]}
                         numberOfLines={1}
                       >
                         {item.subtitle}
-                      </Text>
+                      </SairaText>
                     )}
                   </View>
                   {selected && (

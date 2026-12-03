@@ -1,4 +1,5 @@
-import { FlatList, Pressable, Text, View } from "react-native";
+import { SairaText } from "../components/ui/SairaText";
+import { FlatList, Pressable, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { makeUseStyles, useTheme } from "../theme/theme";
 import { themeNames, themes } from "../theme/themes";
@@ -46,7 +47,7 @@ export default function ThemePicker() {
   return (
     <View style={styles.container}>
       <StatusBar style={isDark ? "light" : "dark"} />
-      <Text style={styles.heading}>Choose theme</Text>
+      <SairaText style={styles.heading}>Choose theme</SairaText>
 
       <FlatList
         data={themeNames}
@@ -58,7 +59,7 @@ export default function ThemePicker() {
               onPress={() => setTheme(item)}
               style={[styles.row, current === item && styles.rowActive]}
             >
-              <Text style={styles.name}>{item}</Text>
+              <SairaText style={styles.name}>{item}</SairaText>
               <View style={styles.swatches}>
                 {[th.primary, th.secondary, th.accent, th.background].map(
                   (c, i) => (

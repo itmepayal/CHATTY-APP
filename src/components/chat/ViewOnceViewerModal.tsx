@@ -1,5 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React, { useEffect } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -46,7 +47,7 @@ export function ViewOnceViewerModal({
         <View style={s.header}>
           <View style={s.badge}>
             <Ionicons name="timer-outline" size={16} color="#FFFFFF" />
-            <Text style={s.badgeText}>View Once</Text>
+            <SairaText style={s.badgeText}>View Once</SairaText>
           </View>
           <Pressable
             onPress={onClose}
@@ -69,10 +70,10 @@ export function ViewOnceViewerModal({
           ) : (
             <View style={s.expiredCard}>
               <Ionicons name="eye-off-outline" size={40} color="#CBD5E1" />
-              <Text style={s.expiredTitle}>Opened</Text>
-              <Text style={s.expiredSub}>
+              <SairaText style={s.expiredTitle}>Opened</SairaText>
+              <SairaText style={s.expiredSub}>
                 This view-once media has expired and was removed.
-              </Text>
+              </SairaText>
             </View>
           )}
         </View>

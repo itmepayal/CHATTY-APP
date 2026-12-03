@@ -1,13 +1,6 @@
+import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import {
-  FlatList,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Avatar, BottomSheet, PrimaryButton, SearchBar } from "../ui";
 import { MAX_TEXT_LENGTH } from "../../lib/api/messages.api";
@@ -210,16 +203,16 @@ export function CreateScheduledSheet({
           )}
 
           <View style={s.headerCenter}>
-            <Text style={[s.title, { color: tokens.text }]}>
+            <SairaText style={[s.title, { color: tokens.text }]}>
               {step === "recipient"
                 ? "Choose Recipient"
                 : step === "compose"
                   ? "Schedule Message"
                   : "Review & Confirm"}
-            </Text>
-            <Text style={[s.stepSub, { color: tokens.muted }]}>
+            </SairaText>
+            <SairaText style={[s.stepSub, { color: tokens.muted }]}>
               Step {step === "recipient" ? 1 : step === "compose" ? 2 : 3} of 3
-            </Text>
+            </SairaText>
           </View>
 
           <Pressable
@@ -259,14 +252,14 @@ export function CreateScheduledSheet({
                       size={15}
                       color={active ? tokens.onPrimary : tokens.textSecondary}
                     />
-                    <Text
+                    <SairaText
                       style={[
                         s.segmentText,
                         { color: active ? tokens.onPrimary : tokens.textSecondary },
                       ]}
                     >
                       {kind === "direct" ? "Direct Chats" : "Groups"}
-                    </Text>
+                    </SairaText>
                   </Pressable>
                 );
               })}
@@ -309,19 +302,19 @@ export function CreateScheduledSheet({
                     size={42}
                   />
                   <View style={{ flex: 1, marginLeft: 12 }}>
-                    <Text
+                    <SairaText
                       style={[s.recipientName, { color: tokens.text }]}
                       numberOfLines={1}
                     >
                       {item.name}
-                    </Text>
+                    </SairaText>
                     {!!item.subtitle && (
-                      <Text
+                      <SairaText
                         style={[s.recipientMeta, { color: tokens.muted }]}
                         numberOfLines={1}
                       >
                         {item.subtitle}
-                      </Text>
+                      </SairaText>
                     )}
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={tokens.muted} />
@@ -334,11 +327,11 @@ export function CreateScheduledSheet({
                     size={26}
                     color={tokens.muted}
                   />
-                  <Text style={[s.emptyMiniText, { color: tokens.muted }]}>
+                  <SairaText style={[s.emptyMiniText, { color: tokens.muted }]}>
                     {targetType === "direct"
                       ? "No matching contacts found."
                       : "No matching groups found."}
-                  </Text>
+                  </SairaText>
                 </View>
               }
             />
@@ -369,29 +362,29 @@ export function CreateScheduledSheet({
                   size={28}
                 />
                 <View style={{ flex: 1 }}>
-                  <Text style={[s.targetName, { color: tokens.text }]} numberOfLines={1}>
+                  <SairaText style={[s.targetName, { color: tokens.text }]} numberOfLines={1}>
                     {selected.name}
-                  </Text>
-                  <Text style={[s.targetKind, { color: tokens.primary }]}>
+                  </SairaText>
+                  <SairaText style={[s.targetKind, { color: tokens.primary }]}>
                     {selected.messageType === "group" ? "Group chat" : "Direct message"}
-                  </Text>
+                  </SairaText>
                 </View>
                 <Pressable onPress={() => setStep("recipient")}>
-                  <Text style={[s.changeBtn, { color: tokens.primary }]}>
+                  <SairaText style={[s.changeBtn, { color: tokens.primary }]}>
                     Change
-                  </Text>
+                  </SairaText>
                 </Pressable>
               </View>
 
               <View style={s.labelRow}>
-                <Text style={[s.sectionLbl, { color: tokens.textSecondary }]}>
+                <SairaText style={[s.sectionLbl, { color: tokens.textSecondary }]}>
                   MESSAGE CONTENT
-                </Text>
-                <Text style={[s.charCount, { color: tokens.muted }]}>
+                </SairaText>
+                <SairaText style={[s.charCount, { color: tokens.muted }]}>
                   {text.length}/{maxChars}
-                </Text>
+                </SairaText>
               </View>
-              <TextInput
+              <SairaTextInput
                 value={text}
                 onChangeText={setText}
                 placeholder="Type your scheduled message..."
@@ -408,9 +401,9 @@ export function CreateScheduledSheet({
                 ]}
               />
 
-              <Text style={[s.helperNote, { color: tokens.muted }]}>
+              <SairaText style={[s.helperNote, { color: tokens.muted }]}>
                 Text messages only — attachments are not supported on scheduled sends.
-              </Text>
+              </SairaText>
 
               <DateTimeSchedulePicker
                 tokens={tokens}
@@ -422,7 +415,7 @@ export function CreateScheduledSheet({
               />
 
               {!!error && (
-                <Text style={[s.errorText, { color: tokens.danger }]}>{error}</Text>
+                <SairaText style={[s.errorText, { color: tokens.danger }]}>{error}</SairaText>
               )}
 
               <View style={{ marginTop: 14 }}>
@@ -447,48 +440,48 @@ export function CreateScheduledSheet({
               ]}
             >
               <View style={s.reviewRow}>
-                <Text style={[s.reviewKey, { color: tokens.muted }]}>Recipient</Text>
+                <SairaText style={[s.reviewKey, { color: tokens.muted }]}>Recipient</SairaText>
                 <View style={s.reviewValRow}>
                   <Ionicons
                     name={selected.messageType === "group" ? "people-outline" : "person-outline"}
                     size={14}
                     color={tokens.primary}
                   />
-                  <Text style={[s.reviewVal, { color: tokens.text }]} numberOfLines={1}>
+                  <SairaText style={[s.reviewVal, { color: tokens.text }]} numberOfLines={1}>
                     {selected.name}
-                  </Text>
+                  </SairaText>
                 </View>
               </View>
 
               <View style={[s.divider, { backgroundColor: tokens.border }]} />
 
               <View style={s.reviewRow}>
-                <Text style={[s.reviewKey, { color: tokens.muted }]}>Delivery</Text>
-                <Text style={[s.reviewVal, { color: tokens.primary }]}>
+                <SairaText style={[s.reviewKey, { color: tokens.muted }]}>Delivery</SairaText>
+                <SairaText style={[s.reviewVal, { color: tokens.primary }]}>
                   {formatScheduledDateLabel(targetDate)} at{" "}
                   {formatScheduledTimeLabel(targetDate)}
-                </Text>
+                </SairaText>
               </View>
 
               <View style={s.reviewRow}>
-                <Text style={[s.reviewKey, { color: tokens.muted }]}>Timezone</Text>
-                <Text style={[s.reviewValSub, { color: tokens.textSecondary }]}>
+                <SairaText style={[s.reviewKey, { color: tokens.muted }]}>Timezone</SairaText>
+                <SairaText style={[s.reviewValSub, { color: tokens.textSecondary }]}>
                   {formatTimezoneSummary()}
-                </Text>
+                </SairaText>
               </View>
 
               <View style={[s.divider, { backgroundColor: tokens.border }]} />
 
-              <Text style={[s.reviewKey, { color: tokens.muted, marginBottom: 4 }]}>
+              <SairaText style={[s.reviewKey, { color: tokens.muted, marginBottom: 4 }]}>
                 Message Preview
-              </Text>
-              <Text style={[s.reviewMsg, { color: tokens.text }]}>
+              </SairaText>
+              <SairaText style={[s.reviewMsg, { color: tokens.text }]}>
                 {text.trim()}
-              </Text>
+              </SairaText>
             </View>
 
             {!!error && (
-              <Text style={[s.errorText, { color: tokens.danger }]}>{error}</Text>
+              <SairaText style={[s.errorText, { color: tokens.danger }]}>{error}</SairaText>
             )}
 
             <View style={s.reviewActions}>
@@ -500,9 +493,9 @@ export function CreateScheduledSheet({
                   { backgroundColor: tokens.inputBg, borderColor: tokens.border },
                 ]}
               >
-                <Text style={[s.secondaryBtnText, { color: tokens.text }]}>
+                <SairaText style={[s.secondaryBtnText, { color: tokens.text }]}>
                   Edit
-                </Text>
+                </SairaText>
               </Pressable>
               <View style={{ flex: 1 }}>
                 <PrimaryButton

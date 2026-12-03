@@ -1,15 +1,6 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, { useCallback, useState } from "react";
-import {
-  ActivityIndicator,
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StatusBar,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
@@ -157,14 +148,14 @@ export default function NewPassword() {
                 />
               </LinearGradient>
             </View>
-            <Text style={styles.title} accessibilityRole="header">
+            <SairaText style={styles.title} accessibilityRole="header">
               {done ? "Password updated" : "Set new password"}
-            </Text>
-            <Text style={styles.subtitle}>
+            </SairaText>
+            <SairaText style={styles.subtitle}>
               {done
                 ? "You can now log in with your new password"
                 : "Choose a strong password you haven't used before"}
-            </Text>
+            </SairaText>
           </View>
 
           <View style={styles.panel}>
@@ -229,13 +220,13 @@ export default function NewPassword() {
                       {loading ? (
                         <ActivityIndicator color={colors.white} />
                       ) : (
-                        <Text style={styles.primaryText}>Reset password</Text>
+                        <SairaText style={styles.primaryText}>Reset password</SairaText>
                       )}
                     </LinearGradient>
                   </Pressable>
 
                   <View style={styles.footer}>
-                    <Text style={styles.footerText}>Link expired? </Text>
+                    <SairaText style={styles.footerText}>Link expired? </SairaText>
                     <Pressable
                       onPress={goToForgot}
                       hitSlop={8}
@@ -243,7 +234,7 @@ export default function NewPassword() {
                       accessibilityRole="button"
                       accessibilityLabel="Request a new reset link"
                     >
-                      <Text style={styles.footerLink}>Request new link</Text>
+                      <SairaText style={styles.footerLink}>Request new link</SairaText>
                     </Pressable>
                   </View>
                 </>
@@ -259,7 +250,7 @@ export default function NewPassword() {
                     end={{ x: 1, y: 0.5 }}
                     style={styles.primaryBtn}
                   >
-                    <Text style={styles.primaryText}>Back to login</Text>
+                    <SairaText style={styles.primaryText}>Back to login</SairaText>
                   </LinearGradient>
                 </Pressable>
               )}

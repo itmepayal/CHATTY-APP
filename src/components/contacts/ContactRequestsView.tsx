@@ -1,12 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React, { memo, useCallback, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -107,22 +101,22 @@ const IncomingRow = memo(function IncomingRow({
         <Avatar name={name} uri={avatarUri} tint={tint} size={46} />
         <View style={s.cardInfo}>
           <View style={s.cardTitleRow}>
-            <Text style={s.name} numberOfLines={1}>
+            <SairaText style={s.name} numberOfLines={1}>
               {name}
-            </Text>
-            <Text style={s.time}>{formatRelativeTime(item.createdAt)}</Text>
+            </SairaText>
+            <SairaText style={s.time}>{formatRelativeTime(item.createdAt)}</SairaText>
           </View>
           {!!item.sender.username && (
-            <Text style={s.handle} numberOfLines={1}>
+            <SairaText style={s.handle} numberOfLines={1}>
               @{item.sender.username}
               {item.mutualCount > 0 ? ` · ${item.mutualCount} mutual` : ""}
-            </Text>
+            </SairaText>
           )}
           {!!item.note && (
             <View style={s.noteBox}>
-              <Text style={s.noteText} numberOfLines={2}>
+              <SairaText style={s.noteText} numberOfLines={2}>
                 “{item.note}”
-              </Text>
+              </SairaText>
             </View>
           )}
         </View>
@@ -144,7 +138,7 @@ const IncomingRow = memo(function IncomingRow({
           {rejecting ? (
             <ActivityIndicator size="small" color={p.danger} />
           ) : (
-            <Text style={s.rejectBtnText}>Reject</Text>
+            <SairaText style={s.rejectBtnText}>Reject</SairaText>
           )}
         </Pressable>
 
@@ -163,7 +157,7 @@ const IncomingRow = memo(function IncomingRow({
           {accepting ? (
             <ActivityIndicator size="small" color={p.onPrimary} />
           ) : (
-            <Text style={s.acceptBtnText}>Accept</Text>
+            <SairaText style={s.acceptBtnText}>Accept</SairaText>
           )}
         </Pressable>
       </View>
@@ -201,17 +195,17 @@ const OutgoingRow = memo(function OutgoingRow({
         >
           <Avatar name={name} uri={avatarUri} tint={tint} size={44} />
           <View style={s.cardInfo}>
-            <Text style={s.name} numberOfLines={1}>
+            <SairaText style={s.name} numberOfLines={1}>
               {name}
-            </Text>
-            <Text style={s.handle} numberOfLines={1}>
+            </SairaText>
+            <SairaText style={s.handle} numberOfLines={1}>
               {item.recipient.username ? `@${item.recipient.username} · ` : ""}
               Sent {formatRelativeTime(item.createdAt)}
-            </Text>
+            </SairaText>
             {!!item.note && (
-              <Text style={s.noteInline} numberOfLines={1}>
+              <SairaText style={s.noteInline} numberOfLines={1}>
                 Note: {item.note}
-              </Text>
+              </SairaText>
             )}
           </View>
         </Pressable>
@@ -230,7 +224,7 @@ const OutgoingRow = memo(function OutgoingRow({
           {cancelling ? (
             <ActivityIndicator size="small" color={p.danger} />
           ) : (
-            <Text style={s.cancelChipText}>Cancel</Text>
+            <SairaText style={s.cancelChipText}>Cancel</SairaText>
           )}
         </Pressable>
       </View>
@@ -274,18 +268,18 @@ const HistoryRow = memo(function HistoryRow({
     >
       <Avatar name={name} uri={avatarUri} tint={tint} size={40} />
       <View style={s.cardInfo}>
-        <Text style={s.name} numberOfLines={1}>
+        <SairaText style={s.name} numberOfLines={1}>
           {name}
-        </Text>
-        <Text style={s.handle} numberOfLines={1}>
+        </SairaText>
+        <SairaText style={s.handle} numberOfLines={1}>
           {isOutgoing ? "Sent request" : "Received request"} ·{" "}
           {formatRelativeTime(item.respondedAt || item.createdAt)}
-        </Text>
+        </SairaText>
       </View>
       <View style={[s.statusPill, { backgroundColor: statusTone.bg }]}>
-        <Text style={[s.statusPillText, { color: statusTone.text }]}>
+        <SairaText style={[s.statusPillText, { color: statusTone.text }]}>
           {statusTone.label}
-        </Text>
+        </SairaText>
       </View>
     </Pressable>
   );
@@ -467,9 +461,9 @@ export function ContactRequestsView({
               }
               style={[s.subTabBtn, active && s.subTabBtnActive]}
             >
-              <Text style={[s.subTabText, active && s.subTabTextActive]}>
+              <SairaText style={[s.subTabText, active && s.subTabTextActive]}>
                 {t.label}
-              </Text>
+              </SairaText>
               {t.count > 0 && (
                 <View
                   style={[
@@ -480,14 +474,14 @@ export function ContactRequestsView({
                     },
                   ]}
                 >
-                  <Text
+                  <SairaText
                     style={[
                       s.subTabBadgeText,
                       { color: t.key === "incoming" ? p.onPrimary : p.text },
                     ]}
                   >
                     {t.count > 99 ? "99+" : t.count}
-                  </Text>
+                  </SairaText>
                 </View>
               )}
             </Pressable>
@@ -531,23 +525,23 @@ export function ContactRequestsView({
                 {reqOffline ? (
                   <View style={[s.banner, { backgroundColor: alpha("#F59E0B", 0.14) }]}>
                     <Ionicons name="cloud-offline-outline" size={16} color="#D97706" />
-                    <Text style={[s.bannerText, { color: p.text }]}>
+                    <SairaText style={[s.bannerText, { color: p.text }]}>
                       You’re offline. Showing cached requests.
-                    </Text>
+                    </SairaText>
                   </View>
                 ) : combinedError ? (
                   <View style={[s.banner, { backgroundColor: p.dangerBg }]}>
                     <Ionicons name="alert-circle-outline" size={16} color={p.danger} />
-                    <Text style={[s.bannerText, { color: p.danger }]} numberOfLines={2}>
+                    <SairaText style={[s.bannerText, { color: p.danger }]} numberOfLines={2}>
                       {combinedError}
-                    </Text>
+                    </SairaText>
                     <Pressable
                       onPress={() => void handleRefresh()}
                       accessibilityRole="button"
                       accessibilityLabel="Retry loading requests"
                       style={s.retryChip}
                     >
-                      <Text style={[s.retryText, { color: p.primary }]}>Retry</Text>
+                      <SairaText style={[s.retryText, { color: p.primary }]}>Retry</SairaText>
                     </Pressable>
                   </View>
                 ) : null}
@@ -567,7 +561,7 @@ export function ContactRequestsView({
               );
             }
             if (item.kind === "historyDate") {
-              return <Text style={s.dateLabel}>{item.title}</Text>;
+              return <SairaText style={s.dateLabel}>{item.title}</SairaText>;
             }
             if (item.kind === "incoming") {
               return (
@@ -655,7 +649,7 @@ export function ContactRequestsView({
                   {loadingMoreHistory ? (
                     <ActivityIndicator size="small" color={p.primary} />
                   ) : (
-                    <Text style={s.loadMoreText}>Load more history</Text>
+                    <SairaText style={s.loadMoreText}>Load more history</SairaText>
                   )}
                 </Pressable>
               )}

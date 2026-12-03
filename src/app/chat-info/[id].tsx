@@ -1,12 +1,6 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, { useMemo, useState } from "react";
-import {
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -208,22 +202,22 @@ export default function ChatInfoScreen() {
               />
             </View>
 
-            <Text
+            <SairaText
               style={[s.name, { color: tokens.text }]}
               numberOfLines={2}
               ellipsizeMode="tail"
             >
               {peer.name}
-            </Text>
+            </SairaText>
 
             {!!peer.username && (
-              <Text
+              <SairaText
                 style={[s.handle, { color: tokens.muted }]}
                 numberOfLines={1}
                 ellipsizeMode="middle"
               >
                 @{peer.username}
-              </Text>
+              </SairaText>
             )}
 
             <View
@@ -247,7 +241,7 @@ export default function ChatInfoScreen() {
                   },
                 ]}
               />
-              <Text
+              <SairaText
                 style={[
                   s.presenceText,
                   {
@@ -260,13 +254,13 @@ export default function ChatInfoScreen() {
                   peer.isOnline,
                   peer.isLastSeenRestricted,
                 )}
-              </Text>
+              </SairaText>
             </View>
 
             {!!peer.bio && (
-              <Text style={[s.bio, { color: tokens.textSecondary }]}>
+              <SairaText style={[s.bio, { color: tokens.textSecondary }]}>
                 {peer.bio}
-              </Text>
+              </SairaText>
             )}
           </View>
         </View>
@@ -292,12 +286,12 @@ export default function ChatInfoScreen() {
               <Ionicons name="timer-outline" size={18} color={tokens.primary} />
             </View>
             <View style={s.sectionHeadText}>
-              <Text style={[s.sectionTitle, { color: tokens.text }]}>
+              <SairaText style={[s.sectionTitle, { color: tokens.text }]}>
                 Disappearing Messages
-              </Text>
-              <Text style={[s.sectionSub, { color: tokens.muted }]}>
+              </SairaText>
+              <SairaText style={[s.sectionSub, { color: tokens.muted }]}>
                 New messages automatically expire after the selected time
-              </Text>
+              </SairaText>
             </View>
             <View
               style={[
@@ -314,7 +308,7 @@ export default function ChatInfoScreen() {
                 },
               ]}
             >
-              <Text
+              <SairaText
                 style={[
                   s.activeBadgeText,
                   {
@@ -324,7 +318,7 @@ export default function ChatInfoScreen() {
                 ]}
               >
                 {activeDisappearOption.shortLabel}
-              </Text>
+              </SairaText>
             </View>
           </View>
 
@@ -340,18 +334,18 @@ export default function ChatInfoScreen() {
             />
           </View>
 
-          <Text style={[s.disappearHint, { color: tokens.textSecondary }]}>
+          <SairaText style={[s.disappearHint, { color: tokens.textSecondary }]}>
             {disappearAfter === 0
               ? "Off — messages remain in chat unless deleted."
               : `Active: messages automatically disappear after ${activeDisappearOption.label}.`}
-          </Text>
+          </SairaText>
         </View>
 
         {/* Unified Conversation Management Container */}
         <View style={s.groupSection}>
-          <Text style={[s.groupLabel, { color: tokens.muted }]}>
+          <SairaText style={[s.groupLabel, { color: tokens.muted }]}>
             CONVERSATION
-          </Text>
+          </SairaText>
           <SettingsGroup>
             <NavRow
               icon="calendar-outline"
@@ -418,15 +412,15 @@ export default function ChatInfoScreen() {
         visible={pinnedSheetOpen}
         onClose={() => setPinnedSheetOpen(false)}
       >
-        <Text style={[s.sheetTitle, { color: tokens.text }]}>
+        <SairaText style={[s.sheetTitle, { color: tokens.text }]}>
           Pinned Messages ({pinnedMessages.length}/3)
-        </Text>
+        </SairaText>
         {pinnedMessages.length === 0 ? (
           <View style={s.emptyPinnedWrap}>
             <Ionicons name="pin-outline" size={26} color={tokens.muted} />
-            <Text style={[s.emptyPinnedText, { color: tokens.textSecondary }]}>
+            <SairaText style={[s.emptyPinnedText, { color: tokens.textSecondary }]}>
               Long press any message in the conversation and choose Pin to keep it here.
-            </Text>
+            </SairaText>
           </View>
         ) : (
           <ScrollView style={{ maxHeight: 300 }}>
@@ -442,12 +436,12 @@ export default function ChatInfoScreen() {
                   }}
                   style={s.pinnedBody}
                 >
-                  <Text
+                  <SairaText
                     style={[s.pinnedRowText, { color: tokens.text }]}
                     numberOfLines={2}
                   >
                     {pm.text || "Attachment"}
-                  </Text>
+                  </SairaText>
                 </Pressable>
                 <Pressable
                   onPress={() => void handleUnpin(pm.id)}
@@ -459,9 +453,9 @@ export default function ChatInfoScreen() {
                     { backgroundColor: alpha(tokens.danger, 0.14) },
                   ]}
                 >
-                  <Text style={[s.unpinText, { color: tokens.danger }]}>
+                  <SairaText style={[s.unpinText, { color: tokens.danger }]}>
                     Unpin
-                  </Text>
+                  </SairaText>
                 </Pressable>
               </View>
             ))}

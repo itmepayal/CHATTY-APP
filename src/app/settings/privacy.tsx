@@ -1,3 +1,4 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, {
   useCallback,
   useEffect,
@@ -5,18 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import {
-  ActivityIndicator,
-  Animated,
-  BackHandler,
-  Easing,
-  Modal,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Switch,
-  View,
-} from "react-native";
+import { ActivityIndicator, Animated, BackHandler, Easing, Modal, Pressable, RefreshControl, StyleSheet, Switch, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -228,14 +218,14 @@ function SectionHeader({
   const p = usePalette();
   return (
     <View style={st.sectionHeader}>
-      <Text
+      <SairaText
         style={[st.sectionTitle, { color: p.text2 }]}
         accessibilityRole="header"
       >
         {title}
-      </Text>
+      </SairaText>
       {hint ? (
-        <Text style={[st.sectionHint, { color: p.muted }]}>{hint}</Text>
+        <SairaText style={[st.sectionHint, { color: p.muted }]}>{hint}</SairaText>
       ) : null}
     </View>
   );
@@ -273,7 +263,7 @@ function Section({
       <SectionHeader title={title} hint={hint} />
       <CardGroup>{children}</CardGroup>
       {footer ? (
-        <Text style={[st.sectionFooter, { color: p.muted }]}>{footer}</Text>
+        <SairaText style={[st.sectionFooter, { color: p.muted }]}>{footer}</SairaText>
       ) : null}
     </View>
   );
@@ -311,9 +301,9 @@ function BadgePill({
         },
       ]}
     >
-      <Text style={[st.badgePillTxt, { color: fg }]} numberOfLines={1}>
+      <SairaText style={[st.badgePillTxt, { color: fg }]} numberOfLines={1}>
         {label}
-      </Text>
+      </SairaText>
     </View>
   );
 }
@@ -369,12 +359,12 @@ function Row({
 
       <View style={st.rowBody}>
         <View style={st.rowLabelLine}>
-          <Text
+          <SairaText
             style={[st.rowLabel, { color: isDanger ? DANGER : p.text }]}
             numberOfLines={1}
           >
             {label}
-          </Text>
+          </SairaText>
           {labelBadge ? (
             <BadgePill label={labelBadge.label} tone={labelBadge.tone} />
           ) : null}
@@ -382,7 +372,7 @@ function Row({
         {sub || subBadge ? (
           <View style={st.rowSubLine}>
             {sub ? (
-              <Text style={[st.rowSub, { color: p.muted }]}>{sub}</Text>
+              <SairaText style={[st.rowSub, { color: p.muted }]}>{sub}</SairaText>
             ) : null}
             {subBadge ? (
               <BadgePill label={subBadge.label} tone={subBadge.tone} />
@@ -395,9 +385,9 @@ function Row({
         {badge ? (
           <BadgePill label={badge.label} tone={badge.tone} />
         ) : value ? (
-          <Text style={[st.rowValue, { color: p.text2 }]} numberOfLines={1}>
+          <SairaText style={[st.rowValue, { color: p.text2 }]} numberOfLines={1}>
             {value}
-          </Text>
+          </SairaText>
         ) : null}
         {right ??
           (onPress ? (
@@ -471,14 +461,14 @@ function ToggleRow({
       right={
         <View style={st.switchWrap}>
           {showStateText ? (
-            <Text
+            <SairaText
               style={[
                 st.switchStateTxt,
                 { color: value ? p.primary : p.muted },
               ]}
             >
               {value ? "On" : "Off"}
-            </Text>
+            </SairaText>
           ) : null}
           <Switch
             value={value}
@@ -576,12 +566,12 @@ function OptionSheet({
               <Ionicons name={icon} size={19} color={p.primary} />
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <Text style={[st.sheetTitle, { color: p.text }]} numberOfLines={1}>
+              <SairaText style={[st.sheetTitle, { color: p.text }]} numberOfLines={1}>
                 {title}
-              </Text>
-              <Text style={[st.sheetDesc, { color: p.muted }]}>
+              </SairaText>
+              <SairaText style={[st.sheetDesc, { color: p.muted }]}>
                 {description}
-              </Text>
+              </SairaText>
             </View>
             <Pressable
               onPress={onClose}
@@ -623,18 +613,18 @@ function OptionSheet({
                   ]}
                 >
                   <View style={{ flex: 1, gap: 2 }}>
-                    <Text
+                    <SairaText
                       style={[
                         st.optLabel,
                         { color: selected ? p.primary : p.text },
                       ]}
                     >
                       {opt.label}
-                    </Text>
+                    </SairaText>
                     {opt.hint ? (
-                      <Text style={[st.optHint, { color: p.muted }]}>
+                      <SairaText style={[st.optHint, { color: p.muted }]}>
                         {opt.hint}
-                      </Text>
+                      </SairaText>
                     ) : null}
                   </View>
                   <View
@@ -680,14 +670,14 @@ function OptionSheet({
                 size={17}
                 color={extra.mode === "exclude" ? DANGER : p.primary}
               />
-              <Text
+              <SairaText
                 style={[
                   st.sheetExtraTxt,
                   { color: extra.mode === "exclude" ? DANGER : p.primary },
                 ]}
               >
                 {extra.label}
-              </Text>
+              </SairaText>
               <BadgePill
                 label={
                   extra.count > 0
@@ -995,9 +985,9 @@ export default function Privacy() {
           accessibilityRole="progressbar"
         >
           <ActivityIndicator size="small" color={p.primary} />
-          <Text style={[st.syncText, { color: p.text2 }]}>
+          <SairaText style={[st.syncText, { color: p.text2 }]}>
             Syncing your privacy preferences…
-          </Text>
+          </SairaText>
         </View>
       ) : null}
 
@@ -1066,18 +1056,18 @@ export default function Privacy() {
 
             <View style={st.checkupBody}>
               <View style={st.checkupTitleRow}>
-                <Text style={[st.checkupTitle, { color: p.text }]}>
+                <SairaText style={[st.checkupTitle, { color: p.text }]}>
                   Privacy checkup
-                </Text>
+                </SairaText>
                 <BadgePill
                   label={isAppLockActive ? "Lock on" : "Quick audit"}
                   tone={isAppLockActive ? "success" : "primary"}
                 />
               </View>
-              <Text style={[st.checkupDesc, { color: p.text2 }]}>
+              <SairaText style={[st.checkupDesc, { color: p.text2 }]}>
                 Review who can reach you, what info you share, and your screen
                 lock in 4 guided steps.
-              </Text>
+              </SairaText>
             </View>
           </View>
 
@@ -1095,9 +1085,9 @@ export default function Privacy() {
                 initialLoading && { opacity: 0.55 },
               ]}
             >
-              <Text style={[st.checkupCtaTxt, { color: p.onPrimary }]}>
+              <SairaText style={[st.checkupCtaTxt, { color: p.onPrimary }]}>
                 Start checkup
-              </Text>
+              </SairaText>
               <Ionicons name="arrow-forward" size={15} color={p.onPrimary} />
             </Pressable>
           </View>
@@ -1191,9 +1181,9 @@ export default function Privacy() {
               isGroupsBusy ? (
                 <View style={st.loadingInline}>
                   <ActivityIndicator size="small" color={p.primary} />
-                  <Text style={[st.rowValue, { color: p.muted }]}>
+                  <SairaText style={[st.rowValue, { color: p.muted }]}>
                     Loading…
-                  </Text>
+                  </SairaText>
                 </View>
               ) : undefined
             }
@@ -1259,10 +1249,10 @@ export default function Privacy() {
           ) : null}
         </CardGroup>
 
-        <Text style={[st.sectionFooter, { color: p.muted }]}>
+        <SairaText style={[st.sectionFooter, { color: p.muted }]}>
           App Lock protects this device with your account PIN and optional
           Face ID or fingerprint authentication.
-        </Text>
+        </SairaText>
       </View>
 
       <View style={st.bottomSpace} />

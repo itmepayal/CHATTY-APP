@@ -1,3 +1,4 @@
+import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -151,7 +152,7 @@ export function CallButton({
           <Ionicons name={icon} size={Math.round(size * 0.4)} color={fg} />
         </Animated.View>
       </Pressable>
-      {!!label && <Text style={s.btnLabel}>{label}</Text>}
+      {!!label && <SairaText style={s.btnLabel}>{label}</SairaText>}
     </View>
   );
 }

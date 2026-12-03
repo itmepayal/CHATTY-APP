@@ -1,18 +1,6 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Animated,
-  Easing,
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, Animated, Easing, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import {
@@ -270,14 +258,14 @@ export default function ResetPassword() {
               delay={sent ? 0 : 160}
               from={12}
             >
-              <Text style={[styles.title]} accessibilityRole="header">
+              <SairaText style={[styles.title]} accessibilityRole="header">
                 {sent ? "Check your email" : "Reset password"}
-              </Text>
-              <Text style={[styles.subtitle]}>
+              </SairaText>
+              <SairaText style={[styles.subtitle]}>
                 {sent
                   ? "We've sent a password reset link to your inbox"
                   : "Enter your email and we'll send you a reset link"}
-              </Text>
+              </SairaText>
             </Reveal>
           </View>
 
@@ -344,9 +332,9 @@ export default function ResetPassword() {
                             <ActivityIndicator color={colors.white} />
                           ) : (
                             <>
-                              <Text style={[styles.primaryText]}>
+                              <SairaText style={[styles.primaryText]}>
                                 Send reset link
-                              </Text>
+                              </SairaText>
                               <Animated.View
                                 style={{
                                   transform: [
@@ -380,9 +368,9 @@ export default function ResetPassword() {
                     from={8}
                   >
                     <View style={styles.footer}>
-                      <Text style={[styles.footerText]}>
+                      <SairaText style={[styles.footerText]}>
                         Remember your password?{" "}
-                      </Text>
+                      </SairaText>
                       <Pressable
                         onPress={goToLogin}
                         hitSlop={8}
@@ -390,7 +378,7 @@ export default function ResetPassword() {
                         accessibilityRole="button"
                         accessibilityLabel="Log in"
                       >
-                        <Text style={[styles.footerLink]}>Login</Text>
+                        <SairaText style={[styles.footerLink]}>Login</SairaText>
                       </Pressable>
                     </View>
                   </Reveal>
@@ -413,16 +401,16 @@ export default function ResetPassword() {
                         />
                       </View>
                       <View style={styles.emailChipBody}>
-                        <Text style={[styles.emailChipLabel]}>Sent to</Text>
-                        <Text style={[styles.emailChipText]} numberOfLines={1}>
+                        <SairaText style={[styles.emailChipLabel]}>Sent to</SairaText>
+                        <SairaText style={[styles.emailChipText]} numberOfLines={1}>
                           {sentEmail}
-                        </Text>
+                        </SairaText>
                       </View>
                     </View>
-                    <Text style={[styles.hint]}>
+                    <SairaText style={[styles.hint]}>
                       Can't find it? Check your spam folder or try resending the
                       link.
-                    </Text>
+                    </SairaText>
                   </Reveal>
 
                   <Reveal
@@ -446,9 +434,9 @@ export default function ResetPassword() {
                           end={{ x: 1, y: 0.5 }}
                           style={[styles.primaryBtn]}
                         >
-                          <Text style={[styles.primaryText]}>
+                          <SairaText style={[styles.primaryText]}>
                             Back to login
-                          </Text>
+                          </SairaText>
                           <Animated.View
                             style={{
                               transform: [
@@ -480,9 +468,9 @@ export default function ResetPassword() {
                     from={8}
                   >
                     <View style={styles.footer}>
-                      <Text style={[styles.footerText]}>
+                      <SairaText style={[styles.footerText]}>
                         Didn't get the email?{" "}
-                      </Text>
+                      </SairaText>
                       <Pressable
                         onPress={onResend}
                         disabled={loading || cooldown > 0}
@@ -496,14 +484,14 @@ export default function ResetPassword() {
                             color={colors.primary}
                           />
                         ) : (
-                          <Text
+                          <SairaText
                             style={[
                               styles.footerLink,
                               cooldown > 0 && styles.footerLinkDisabled,
                             ]}
                           >
                             {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend"}
-                          </Text>
+                          </SairaText>
                         )}
                       </Pressable>
                     </View>

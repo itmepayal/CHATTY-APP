@@ -1,13 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useRef } from "react";
-import {
-  Animated,
-  Easing,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Animated, Easing, Modal, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { alpha, makeUseStyles, secondaryFonts, useTheme } from "../../theme/theme";
@@ -135,10 +128,10 @@ function Row({ icon, label, hint, tint, onPress, danger }: RowProps) {
         <Ionicons name={icon} size={18} color={tint} />
       </View>
       <View style={s.rowTextWrap}>
-        <Text style={[s.rowLabel, danger && { color: colors.error }]}>
+        <SairaText style={[s.rowLabel, danger && { color: colors.error }]}>
           {label}
-        </Text>
-        {!!hint && <Text style={s.rowHint}>{hint}</Text>}
+        </SairaText>
+        {!!hint && <SairaText style={s.rowHint}>{hint}</SairaText>}
       </View>
       <Ionicons name="chevron-forward" size={16} color={colors.muted} />
     </Pressable>
@@ -199,8 +192,8 @@ export default function PhotoPickerSheet({
         >
           <View style={s.grabber} />
 
-          <Text style={s.title}>Profile photo</Text>
-          <Text style={s.subtitle}>Apni profile photo select karo</Text>
+          <SairaText style={s.title}>Profile photo</SairaText>
+          <SairaText style={s.subtitle}>Apni profile photo select karo</SairaText>
 
           <View style={s.list}>
             <Row
@@ -234,7 +227,7 @@ export default function PhotoPickerSheet({
             accessibilityRole="button"
             accessibilityLabel="Cancel"
           >
-            <Text style={s.cancelText}>Cancel</Text>
+            <SairaText style={s.cancelText}>Cancel</SairaText>
           </Pressable>
         </Animated.View>
       </View>

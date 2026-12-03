@@ -1,11 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React, { useState, useEffect } from "react";
-import {
-  View,
-  Text,
-  Pressable,
-  ActivityIndicator,
-  StyleSheet,
-} from "react-native";
+import { View, Pressable, ActivityIndicator, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -77,12 +72,12 @@ export function AppLockScreen() {
           <View style={[styles.iconWrap, { backgroundColor: p.isDarkBg ? "#1E293B" : "#EFF6FF" }]}>
             <Ionicons name="lock-closed" size={32} color={p.primary} />
           </View>
-          <Text style={[styles.title, { color: p.text }]}>Chatty is Locked</Text>
-          <Text style={[styles.subtitle, { color: p.muted }]}>
+          <SairaText style={[styles.title, { color: p.text }]}>Chatty is Locked</SairaText>
+          <SairaText style={[styles.subtitle, { color: p.muted }]}>
             {isLockedOut
               ? `Too many failed attempts. Try again in ${remainingCooldownSeconds}s`
               : "Enter your 4-digit PIN to access your conversations"}
-          </Text>
+          </SairaText>
         </View>
 
         {/* Dots */}
@@ -108,7 +103,7 @@ export function AppLockScreen() {
           {verifying ? (
             <ActivityIndicator size="small" color={p.primary} />
           ) : errorMsg ? (
-            <Text style={styles.errorText}>{errorMsg}</Text>
+            <SairaText style={styles.errorText}>{errorMsg}</SairaText>
           ) : null}
         </View>
 
@@ -132,7 +127,7 @@ export function AppLockScreen() {
                     isLockedOut && { opacity: 0.4 },
                   ]}
                 >
-                  <Text style={[styles.keyText, { color: p.text }]}>{d}</Text>
+                  <SairaText style={[styles.keyText, { color: p.text }]}>{d}</SairaText>
                 </Pressable>
               ))}
             </View>
@@ -166,7 +161,7 @@ export function AppLockScreen() {
                 isLockedOut && { opacity: 0.4 },
               ]}
             >
-              <Text style={[styles.keyText, { color: p.text }]}>0</Text>
+              <SairaText style={[styles.keyText, { color: p.text }]}>0</SairaText>
             </Pressable>
 
             <Pressable
@@ -189,9 +184,9 @@ export function AppLockScreen() {
           onPress={() => setRecoveryOpen(true)}
           style={styles.recoveryLink}
         >
-          <Text style={[styles.recoveryLinkText, { color: p.primary }]}>
+          <SairaText style={[styles.recoveryLinkText, { color: p.primary }]}>
             Forgot PIN?
-          </Text>
+          </SairaText>
         </Pressable>
       </SafeAreaView>
 

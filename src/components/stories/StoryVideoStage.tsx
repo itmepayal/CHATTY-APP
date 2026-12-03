@@ -1,3 +1,4 @@
+import { SairaText } from "../ui/SairaText";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
@@ -272,9 +273,9 @@ export function StoryVideoStage({
       {status === "error" ? (
         <View style={st.errorOverlay}>
           <Ionicons name="videocam-off-outline" size={38} color="#94A3B8" />
-          <Text style={st.errorText}>
+          <SairaText style={st.errorText}>
             {errorMessage || "Unable to play this video."}
-          </Text>
+          </SairaText>
           <View style={st.errorActions}>
             {validUri ? (
               <Pressable
@@ -284,7 +285,7 @@ export function StoryVideoStage({
                 style={[st.actionBtn, { backgroundColor: p.primary }]}
               >
                 <Ionicons name="refresh" size={14} color={p.onPrimary} />
-                <Text style={[st.actionText, { color: p.onPrimary }]}>Retry</Text>
+                <SairaText style={[st.actionText, { color: p.onPrimary }]}>Retry</SairaText>
               </Pressable>
             ) : null}
 
@@ -295,7 +296,7 @@ export function StoryVideoStage({
                 accessibilityLabel="Skip to next story"
                 style={[st.actionBtn, { backgroundColor: "rgba(255,255,255,0.18)" }]}
               >
-                <Text style={[st.actionText, { color: "#FFFFFF" }]}>Next</Text>
+                <SairaText style={[st.actionText, { color: "#FFFFFF" }]}>Next</SairaText>
               </Pressable>
             ) : null}
           </View>

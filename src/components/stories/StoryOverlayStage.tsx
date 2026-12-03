@@ -1,10 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  type LayoutChangeEvent,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { type LayoutChangeEvent, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -316,10 +312,10 @@ const StoryOverlayItem = memo(function StoryOverlayItem({
       ]}
     >
       {overlay.type === "emoji" ? (
-        <Text style={st.emojiText}>{overlay.content}</Text>
+        <SairaText style={st.emojiText}>{overlay.content}</SairaText>
       ) : (
         <View style={st.textStickerPill}>
-          <Text
+          <SairaText
             style={[
               st.textStickerText,
               getOverlayFontStyle(overlay.font),
@@ -327,7 +323,7 @@ const StoryOverlayItem = memo(function StoryOverlayItem({
             ]}
           >
             {overlay.content}
-          </Text>
+          </SairaText>
         </View>
       )}
     </Animated.View>

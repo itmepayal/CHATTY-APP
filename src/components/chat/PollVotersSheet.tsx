@@ -1,5 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React, { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Avatar, BottomSheet } from "../ui";
 import { groupsApi } from "../../lib/api/groups.api";
@@ -48,9 +49,9 @@ export function PollVotersSheet({ visible, messageId, groupId, onClose }: Props)
     <BottomSheet visible={visible} onClose={onClose}>
       <View style={s.headerRow}>
         <View style={{ flex: 1 }}>
-          <Text style={[s.title, { color: tokens.text }]}>
+          <SairaText style={[s.title, { color: tokens.text }]}>
             {poll?.question || "Poll Details"}
-          </Text>
+          </SairaText>
           {poll && (
             <View style={s.metaRow}>
               <View
@@ -63,19 +64,19 @@ export function PollVotersSheet({ visible, messageId, groupId, onClose }: Props)
                   },
                 ]}
               >
-                <Text
+                <SairaText
                   style={[
                     s.statusText,
                     { color: isClosed ? tokens.muted : tokens.primary },
                   ]}
                 >
                   {isClosed ? "Closed" : "Active"}
-                </Text>
+                </SairaText>
               </View>
-              <Text style={[s.metaText, { color: tokens.muted }]}>
+              <SairaText style={[s.metaText, { color: tokens.muted }]}>
                 {poll.totalVotes || 0} {poll.totalVotes === 1 ? "vote" : "votes"}
                 {poll.isAnonymous ? " · Anonymous" : ""}
-              </Text>
+              </SairaText>
             </View>
           )}
         </View>
@@ -94,14 +95,14 @@ export function PollVotersSheet({ visible, messageId, groupId, onClose }: Props)
           <ActivityIndicator color={tokens.primary} />
         </View>
       ) : !poll ? (
-        <Text style={[s.empty, { color: tokens.muted }]}>
+        <SairaText style={[s.empty, { color: tokens.muted }]}>
           Unable to load poll details.
-        </Text>
+        </SairaText>
       ) : poll.isAnonymous ? (
         <View>
-          <Text style={[s.empty, { color: tokens.muted }]}>
+          <SairaText style={[s.empty, { color: tokens.muted }]}>
             This poll is anonymous. Individual voters are hidden.
-          </Text>
+          </SairaText>
           <ScrollView style={{ maxHeight: 280 }}>
             {poll.options.map((opt) => {
               const pct =
@@ -116,12 +117,12 @@ export function PollVotersSheet({ visible, messageId, groupId, onClose }: Props)
                   style={[s.optSection, { borderBottomColor: tokens.border }]}
                 >
                   <View style={s.optHeader}>
-                    <Text style={[s.optTitle, { color: tokens.text }]}>
+                    <SairaText style={[s.optTitle, { color: tokens.text }]}>
                       {opt.text}
-                    </Text>
-                    <Text style={[s.optCount, { color: tokens.primary }]}>
+                    </SairaText>
+                    <SairaText style={[s.optCount, { color: tokens.primary }]}>
                       {opt.voteCount} ({pct}%)
-                    </Text>
+                    </SairaText>
                   </View>
                 </View>
               );
@@ -143,15 +144,15 @@ export function PollVotersSheet({ visible, messageId, groupId, onClose }: Props)
               style={[s.optSection, { borderBottomColor: tokens.border }]}
             >
               <View style={s.optHeader}>
-                <Text style={[s.optTitle, { color: tokens.text }]}>
+                <SairaText style={[s.optTitle, { color: tokens.text }]}>
                   {opt.text}
-                </Text>
-                <Text style={[s.optCount, { color: tokens.primary }]}>
+                </SairaText>
+                <SairaText style={[s.optCount, { color: tokens.primary }]}>
                   {opt.voteCount} ({pct}%)
-                </Text>
+                </SairaText>
               </View>
               {!opt.voters || opt.voters.length === 0 ? (
-                <Text style={[s.noVotes, { color: tokens.muted }]}>No votes</Text>
+                <SairaText style={[s.noVotes, { color: tokens.muted }]}>No votes</SairaText>
               ) : (
                 opt.voters.map((v) => {
                   const name = v.fullName || v.username || "User";
@@ -163,9 +164,9 @@ export function PollVotersSheet({ visible, messageId, groupId, onClose }: Props)
                         tint={getAvatarTint(v.id)}
                         size={30}
                       />
-                      <Text style={[s.voterName, { color: tokens.textSecondary }]}>
+                      <SairaText style={[s.voterName, { color: tokens.textSecondary }]}>
                         {name}
-                      </Text>
+                      </SairaText>
                     </View>
                   );
                 })

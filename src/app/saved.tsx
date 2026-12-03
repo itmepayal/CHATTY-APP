@@ -1,3 +1,4 @@
+import { SairaText } from "../components/ui/SairaText";
 import React, {
   useCallback,
   useEffect,
@@ -5,22 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  KeyboardAvoidingView,
-  Modal,
-  NativeScrollEvent,
-  NativeSyntheticEvent,
-  Platform,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
@@ -563,16 +549,16 @@ export default function SavedMessagesScreen() {
             <Ionicons name="pin" size={14} color={tokens.primary} />
           </View>
           <View style={s.pinnedBody}>
-            <Text style={[s.pinnedTitle, { color: tokens.primary }]}>
+            <SairaText style={[s.pinnedTitle, { color: tokens.primary }]}>
               Pinned Saved Item
               {pinnedEntries.length > 1 ? ` · ${pinnedEntries.length}` : ""}
-            </Text>
-            <Text
+            </SairaText>
+            <SairaText
               style={[s.pinnedSub, { color: tokens.text }]}
               numberOfLines={1}
             >
               {latestPinned.bubbleMessage.text || "Saved attachment"}
-            </Text>
+            </SairaText>
           </View>
           <Ionicons name="chevron-forward" size={16} color={tokens.muted} />
         </Pressable>
@@ -580,7 +566,7 @@ export default function SavedMessagesScreen() {
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior="padding"
         keyboardVerticalOffset={0}
       >
         {loading && chronologicalEntries.length === 0 ? (
@@ -605,7 +591,7 @@ export default function SavedMessagesScreen() {
             <FlatList
               ref={listRef}
               data={invertedEntries}
-              inverted
+              inverted={invertedEntries.length > 0}
               keyExtractor={(entry) => String(entry.record._id)}
               renderItem={renderMessageRow}
               onScroll={handleScroll}
@@ -639,9 +625,9 @@ export default function SavedMessagesScreen() {
                     {loadingMore ? (
                       <ActivityIndicator size="small" color={tokens.primary} />
                     ) : (
-                      <Text style={[s.loadMoreText, { color: tokens.primary }]}>
+                      <SairaText style={[s.loadMoreText, { color: tokens.primary }]}>
                         Load older saved items
-                      </Text>
+                      </SairaText>
                     )}
                   </Pressable>
                 ) : undefined
@@ -650,7 +636,6 @@ export default function SavedMessagesScreen() {
               showsVerticalScrollIndicator={false}
               contentContainerStyle={s.listContent}
               ListEmptyComponent={
-                <View style={{ transform: [{ scaleY: -1 }] }}>
                   <EmptyState
                     icon="bookmark-outline"
                     title={
@@ -676,7 +661,6 @@ export default function SavedMessagesScreen() {
                       ) : undefined
                     }
                   />
-                </View>
               }
             />
 
@@ -747,18 +731,18 @@ export default function SavedMessagesScreen() {
                 },
               ]}
             >
-              <Text
+              <SairaText
                 style={[s.sheetPreviewContext, { color: tokens.primary }]}
                 numberOfLines={1}
               >
                 {actionEntry.contextLabel}
-              </Text>
-              <Text
+              </SairaText>
+              <SairaText
                 style={[s.sheetPreviewBody, { color: tokens.text }]}
                 numberOfLines={2}
               >
                 {actionEntry.bubbleMessage.text}
-              </Text>
+              </SairaText>
             </View>
 
             {actionEntry.canOpenOriginal && (
@@ -851,12 +835,12 @@ export default function SavedMessagesScreen() {
       >
         <View style={s.orgHeader}>
           <View style={{ flex: 1 }}>
-            <Text style={[s.orgTitle, { color: tokens.text }]}>
+            <SairaText style={[s.orgTitle, { color: tokens.text }]}>
               Filter & Organize
-            </Text>
-            <Text style={[s.orgSub, { color: tokens.muted }]}>
+            </SairaText>
+            <SairaText style={[s.orgSub, { color: tokens.muted }]}>
               Folders, categories and tags stay synced across devices
-            </Text>
+            </SairaText>
           </View>
           {hasActiveFilters && (
             <Pressable
@@ -866,9 +850,9 @@ export default function SavedMessagesScreen() {
               }}
               hitSlop={8}
             >
-              <Text style={[s.resetLink, { color: tokens.primary }]}>
+              <SairaText style={[s.resetLink, { color: tokens.primary }]}>
                 Reset
-              </Text>
+              </SairaText>
             </Pressable>
           )}
         </View>
@@ -877,7 +861,7 @@ export default function SavedMessagesScreen() {
           style={{ maxHeight: 420 }}
           showsVerticalScrollIndicator={false}
         >
-          <Text style={[s.orgSection, { color: tokens.muted }]}>TYPE</Text>
+          <SairaText style={[s.orgSection, { color: tokens.muted }]}>TYPE</SairaText>
           <View style={s.chipWrap}>
             {(
               [
@@ -902,14 +886,14 @@ export default function SavedMessagesScreen() {
                     },
                   ]}
                 >
-                  <Text
+                  <SairaText
                     style={[
                       s.filterChipText,
                       { color: active ? tokens.primary : tokens.text },
                     ]}
                   >
                     {opt.label}
-                  </Text>
+                  </SairaText>
                 </Pressable>
               );
             })}
@@ -932,18 +916,18 @@ export default function SavedMessagesScreen() {
                 size={13}
                 color={filters.pinnedOnly ? tokens.primary : tokens.muted}
               />
-              <Text
+              <SairaText
                 style={[
                   s.filterChipText,
                   { color: filters.pinnedOnly ? tokens.primary : tokens.text },
                 ]}
               >
                 Pinned Only
-              </Text>
+              </SairaText>
             </Pressable>
           </View>
 
-          <Text style={[s.orgSection, { color: tokens.muted }]}>CATEGORIES</Text>
+          <SairaText style={[s.orgSection, { color: tokens.muted }]}>CATEGORIES</SairaText>
           <View style={s.chipWrap}>
             {availableCategories.map((cat) => {
               const active = filters.category === cat;
@@ -961,20 +945,20 @@ export default function SavedMessagesScreen() {
                     },
                   ]}
                 >
-                  <Text
+                  <SairaText
                     style={[
                       s.filterChipText,
                       { color: active ? tokens.primary : tokens.text },
                     ]}
                   >
                     {cat}
-                  </Text>
+                  </SairaText>
                 </Pressable>
               );
             })}
           </View>
 
-          <Text style={[s.orgSection, { color: tokens.muted }]}>FOLDERS</Text>
+          <SairaText style={[s.orgSection, { color: tokens.muted }]}>FOLDERS</SairaText>
           <View style={s.chipWrap}>
             {filterFolders.map((folderName) => {
               const active = filters.folder === folderName;
@@ -992,14 +976,14 @@ export default function SavedMessagesScreen() {
                     },
                   ]}
                 >
-                  <Text
+                  <SairaText
                     style={[
                       s.filterChipText,
                       { color: active ? tokens.primary : tokens.text },
                     ]}
                   >
                     {folderName}
-                  </Text>
+                  </SairaText>
                 </Pressable>
               );
             })}
@@ -1007,7 +991,7 @@ export default function SavedMessagesScreen() {
 
           {availableTags.length > 0 && (
             <>
-              <Text style={[s.orgSection, { color: tokens.muted }]}>TAGS</Text>
+              <SairaText style={[s.orgSection, { color: tokens.muted }]}>TAGS</SairaText>
               <View style={s.chipWrap}>
                 {availableTags.map((tg) => {
                   const active = filters.tag === tg;
@@ -1025,14 +1009,14 @@ export default function SavedMessagesScreen() {
                         },
                       ]}
                     >
-                      <Text
+                      <SairaText
                         style={[
                           s.filterChipText,
                           { color: active ? tokens.primary : tokens.text },
                         ]}
                       >
                         #{tg}
-                      </Text>
+                      </SairaText>
                     </Pressable>
                   );
                 })}

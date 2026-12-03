@@ -1,3 +1,4 @@
+import { SairaText } from "../components/ui/SairaText";
 import React, {
   useCallback,
   useEffect,
@@ -5,18 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import {
-  Animated,
-  DimensionValue,
-  Easing,
-  Image,
-  Pressable,
-  ScrollView,
-  StyleProp,
-  Switch,
-  View,
-  ViewStyle,
-} from "react-native";
+import { Animated, DimensionValue, Easing, Image, Pressable, ScrollView, StyleProp, Switch, View, ViewStyle } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -487,17 +477,17 @@ function ProfileCard({
       )}
 
       <View style={st.profileBody}>
-        <Text style={st.profileName} numberOfLines={1}>
+        <SairaText style={st.profileName} numberOfLines={1}>
           {name}
-        </Text>
+        </SairaText>
         {username ? (
-          <Text style={st.profileUser} numberOfLines={1}>
+          <SairaText style={st.profileUser} numberOfLines={1}>
             @{username}
-          </Text>
+          </SairaText>
         ) : null}
-        <Text style={st.profileEmail} numberOfLines={1}>
+        <SairaText style={st.profileEmail} numberOfLines={1}>
           {email}
-        </Text>
+        </SairaText>
       </View>
       <Ionicons name="chevron-forward" size={18} color={p.muted} />
     </Pressable>
@@ -523,12 +513,12 @@ function SettingRow({ item, last, on, onOpen, onToggle }: RowProps) {
         <Ionicons name={item.icon} size={18} color={item.tint[1]} />
       </View>
       <View style={st.rowBody}>
-        <Text style={st.rowTitle} numberOfLines={1}>
+        <SairaText style={st.rowTitle} numberOfLines={1}>
           {item.label}
-        </Text>
-        <Text style={st.rowSub} numberOfLines={1}>
+        </SairaText>
+        <SairaText style={st.rowSub} numberOfLines={1}>
           {item.sub}
-        </Text>
+        </SairaText>
       </View>
     </>
   );
@@ -571,7 +561,7 @@ function SettingRow({ item, last, on, onOpen, onToggle }: RowProps) {
         {item.valueLoading ? (
           <Bone width={42} height={12} radius={6} style={{ marginRight: 8 }} />
         ) : item.value ? (
-          <Text style={st.rowValue}>{item.value}</Text>
+          <SairaText style={st.rowValue}>{item.value}</SairaText>
         ) : null}
         <Ionicons name="chevron-forward" size={16} color={p.muted} />
       </View>
@@ -732,7 +722,7 @@ export default function Settings() {
         ) : (
           sections.map((sec) => (
             <View key={sec.title}>
-              <Text style={st.sectionLabel}>{sec.title}</Text>
+              <SairaText style={st.sectionLabel}>{sec.title}</SairaText>
               <View style={st.card}>
                 {sec.data.map((item, i) => (
                   <SettingRow
@@ -768,12 +758,12 @@ export default function Settings() {
                 <View style={st.logoutIcon}>
                   <Ionicons name="log-out-outline" size={18} color={p.danger} />
                 </View>
-                <Text style={st.logoutText}>Log out</Text>
+                <SairaText style={st.logoutText}>Log out</SairaText>
                 <Ionicons name="chevron-forward" size={16} color={p.danger} />
               </Pressable>
             </View>
 
-            <Text style={st.version}>Chatty v1.0.0</Text>
+            <SairaText style={st.version}>Chatty v1.0.0</SairaText>
           </>
         )}
       </ScrollView>

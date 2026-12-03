@@ -1,3 +1,4 @@
+import { SairaText, SairaTextInput } from "../../components/ui/SairaText";
 import React, {
   useCallback,
   useEffect,
@@ -5,17 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import {
-  ActivityIndicator,
-  Animated,
-  Easing,
-  Image,
-  Keyboard,
-  Pressable,
-  TextInput,
-  TextInputProps,
-  View,
-} from "react-native";
+import { ActivityIndicator, Animated, Easing, Image, Keyboard, Pressable, TextInput, TextInputProps, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -501,7 +492,7 @@ function Row({
 }: RowProps) {
   const st = useStyles();
   const { colors } = useTheme();
-  const ref = useRef<TextInput>(null);
+  const ref = useRef<React.ElementRef<typeof TextInput>>(null);
   const [focused, setFocused] = useState(false);
   const on = focused && editable;
 
@@ -512,7 +503,7 @@ function Row({
       style={[st.row, !last && st.rowDivider, on && st.rowFocused]}
     >
       <View style={st.labelCol}>
-        <Text
+        <SairaText
           style={[
             st.label,
             on && st.labelFocused,
@@ -521,7 +512,7 @@ function Row({
           numberOfLines={1}
         >
           {label}
-        </Text>
+        </SairaText>
         {verified ? (
           <Ionicons name="shield-checkmark" size={12} color={colors.primary} />
         ) : null}
@@ -529,7 +520,7 @@ function Row({
 
       <View style={st.valueCol}>
         <View style={st.inputRowWrap}>
-          <TextInput
+          <SairaTextInput
             ref={ref}
             {...rest}
             editable={editable}
@@ -556,9 +547,9 @@ function Row({
         </View>
 
         {error ? (
-          <Text style={st.fieldError}>{error}</Text>
+          <SairaText style={st.fieldError}>{error}</SairaText>
         ) : hint ? (
-          <Text style={st.hint}>{hint}</Text>
+          <SairaText style={st.hint}>{hint}</SairaText>
         ) : null}
       </View>
     </Pressable>
@@ -798,7 +789,7 @@ export default function Profile() {
             size={32}
             color={colors.muted}
           />
-          <Text style={st.error}>{loadErr}</Text>
+          <SairaText style={st.error}>{loadErr}</SairaText>
           <ActionButton label="Try again" variant="ghost" onPress={load} />
         </View>
       ) : (
@@ -856,12 +847,12 @@ export default function Profile() {
               </Pressable>
             </View>
 
-            <Text style={st.sumName} numberOfLines={1}>
+            <SairaText style={st.sumName} numberOfLines={1}>
               {displayName}
-            </Text>
-            <Text style={st.sumUser} numberOfLines={1}>
+            </SairaText>
+            <SairaText style={st.sumUser} numberOfLines={1}>
               {profile?.username ? `@${profile.username}` : "No username yet"}
-            </Text>
+            </SairaText>
 
             <View style={st.linkRow}>
               <Pressable
@@ -870,7 +861,7 @@ export default function Profile() {
                 accessibilityRole="button"
                 style={st.link}
               >
-                <Text style={st.linkText}>Change photo</Text>
+                <SairaText style={st.linkText}>Change photo</SairaText>
               </Pressable>
               {avatarUrl ? (
                 <Pressable
@@ -880,7 +871,7 @@ export default function Profile() {
                   accessibilityLabel="Remove photo"
                   style={st.link}
                 >
-                  <Text style={[st.linkText, st.linkDanger]}>Remove</Text>
+                  <SairaText style={[st.linkText, st.linkDanger]}>Remove</SairaText>
                 </Pressable>
               ) : null}
             </View>
@@ -888,24 +879,24 @@ export default function Profile() {
             {dirty ? (
               <View style={st.dirtyRow}>
                 <View style={st.dirtyDot} />
-                <Text style={st.dirtyText}>Unsaved changes</Text>
+                <SairaText style={st.dirtyText}>Unsaved changes</SairaText>
               </View>
             ) : null}
 
             {avatarErr ? (
-              <Text style={[st.error, { marginTop: 10 }]}>{avatarErr}</Text>
+              <SairaText style={[st.error, { marginTop: 10 }]}>{avatarErr}</SairaText>
             ) : null}
           </View>
 
           {/* ── Slim completion ── */}
           <View style={st.slim}>
             <View style={st.slimHead}>
-              <Text style={st.slimTitle}>
+              <SairaText style={st.slimTitle}>
                 {completion.percent === 100
                   ? "Profile complete"
                   : "Profile strength"}
-              </Text>
-              <Text style={st.slimPct}>{completion.percent}%</Text>
+              </SairaText>
+              <SairaText style={st.slimPct}>{completion.percent}%</SairaText>
             </View>
             <View style={st.track}>
               <Animated.View
@@ -921,10 +912,10 @@ export default function Profile() {
               />
             </View>
             {completion.missing.length ? (
-              <Text style={st.slimHint}>
+              <SairaText style={st.slimHint}>
                 Add: {missingText}
                 {missingMore > 0 ? ` +${missingMore} more` : ""}
-              </Text>
+              </SairaText>
             ) : null}
           </View>
 
@@ -968,7 +959,7 @@ export default function Profile() {
               {/* Gender: label left, segmented right */}
               <View style={[st.row, st.rowCenter]}>
                 <View style={st.labelCol}>
-                  <Text style={st.label}>Gender</Text>
+                  <SairaText style={st.label}>Gender</SairaText>
                 </View>
                 <View style={st.seg}>
                   {GENDERS.map((g) => {
@@ -983,9 +974,9 @@ export default function Profile() {
                         accessibilityState={{ selected: active }}
                         style={[st.segItem, active && st.segItemActive]}
                       >
-                        <Text style={[st.segText, active && st.segTextActive]}>
+                        <SairaText style={[st.segText, active && st.segTextActive]}>
                           {g}
-                        </Text>
+                        </SairaText>
                       </Pressable>
                     );
                   })}
@@ -1049,7 +1040,7 @@ export default function Profile() {
             <SectionTitle title="About" icon="document-text-outline" />
             <View style={st.group}>
               <View style={st.bioWrap}>
-                <TextInput
+                <SairaTextInput
                   value={form.bio}
                   onChangeText={(t) => set("bio")(t.slice(0, BIO_MAX))}
                   multiline
@@ -1074,20 +1065,20 @@ export default function Profile() {
                       ]}
                     />
                   </View>
-                  <Text style={st.bioCount}>
+                  <SairaText style={st.bioCount}>
                     {form.bio.length}/{BIO_MAX}
-                  </Text>
+                  </SairaText>
                 </View>
               </View>
             </View>
           </View>
 
-          {apiErr ? <Text style={st.error}>{apiErr}</Text> : null}
+          {apiErr ? <SairaText style={st.error}>{apiErr}</SairaText> : null}
 
-          <Text style={st.note}>
+          <SairaText style={st.note}>
             {joined ? `${joined} · ` : ""}
             Clear an optional field and save to remove it.
-          </Text>
+          </SairaText>
         </Animated.View>
       )}
 

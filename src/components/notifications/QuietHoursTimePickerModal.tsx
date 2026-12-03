@@ -1,3 +1,4 @@
+import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useState } from "react";
 import { Modal, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -80,10 +81,10 @@ export function QuietHoursTimePickerModal({
           onPress={(e) => e.stopPropagation?.()}
         >
           <View style={st.header}>
-            <Text style={[st.title, { color: p.text }]}>{title}</Text>
-            <Text style={[st.sub, { color: p.muted }]}>
+            <SairaText style={[st.title, { color: p.text }]}>{title}</SairaText>
+            <SairaText style={[st.sub, { color: p.muted }]}>
               {formatScheduleTime(currentHHMM)} ({currentHHMM})
-            </Text>
+            </SairaText>
           </View>
 
           <View style={st.stepperRow}>
@@ -96,9 +97,9 @@ export function QuietHoursTimePickerModal({
               >
                 <Ionicons name="chevron-up" size={20} color={p.text} />
               </Pressable>
-              <Text style={[st.digit, { color: p.text }]}>
+              <SairaText style={[st.digit, { color: p.text }]}>
                 {String(displayHour12).padStart(2, "0")}
-              </Text>
+              </SairaText>
               <Pressable
                 onPress={() => shiftHour(-1)}
                 accessibilityRole="button"
@@ -109,7 +110,7 @@ export function QuietHoursTimePickerModal({
               </Pressable>
             </View>
 
-            <Text style={[st.colon, { color: p.muted }]}>:</Text>
+            <SairaText style={[st.colon, { color: p.muted }]}>:</SairaText>
 
             <View style={st.col}>
               <Pressable
@@ -120,9 +121,9 @@ export function QuietHoursTimePickerModal({
               >
                 <Ionicons name="chevron-up" size={20} color={p.text} />
               </Pressable>
-              <Text style={[st.digit, { color: p.text }]}>
+              <SairaText style={[st.digit, { color: p.text }]}>
                 {String(minute).padStart(2, "0")}
-              </Text>
+              </SairaText>
               <Pressable
                 onPress={() => shiftMinute(-15)}
                 accessibilityRole="button"
@@ -145,9 +146,9 @@ export function QuietHoursTimePickerModal({
                 },
               ]}
             >
-              <Text style={[st.periodText, { color: p.primary }]}>
+              <SairaText style={[st.periodText, { color: p.primary }]}>
                 {isPM ? "PM" : "AM"}
-              </Text>
+              </SairaText>
             </Pressable>
           </View>
 
@@ -171,14 +172,14 @@ export function QuietHoursTimePickerModal({
                     },
                   ]}
                 >
-                  <Text
+                  <SairaText
                     style={[
                       st.presetText,
                       { color: selected ? p.onPrimary : p.text2 },
                     ]}
                   >
                     {formatScheduleTime(preset)}
-                  </Text>
+                  </SairaText>
                 </Pressable>
               );
             })}

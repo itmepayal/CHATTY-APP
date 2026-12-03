@@ -1,3 +1,4 @@
+import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useState } from "react";
 import { Alert, Image, Modal, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -134,13 +135,13 @@ export default function VideoRecorderModal({
             {phase !== "ready" ? (
               <View style={v.timerPill}>
                 {phase === "recording" && <View style={v.recDot} />}
-                <Text style={v.timerText}>{fmtDur(secs)}</Text>
+                <SairaText style={v.timerText}>{fmtDur(secs)}</SairaText>
               </View>
             ) : (
               <View style={v.timerPill}>
-                <Text style={v.timerText}>
+                <SairaText style={v.timerText}>
                   {front ? "Front camera" : "Back camera"}
-                </Text>
+                </SairaText>
               </View>
             )}
 
@@ -167,7 +168,7 @@ export default function VideoRecorderModal({
         >
           {phase === "review" ? (
             <>
-              <Text style={v.hint}>Video bhejne se pehle check kar lo</Text>
+              <SairaText style={v.hint}>Video bhejne se pehle check kar lo</SairaText>
               <View style={v.reviewRow}>
                 <Pressable
                   onPress={retake}
@@ -176,7 +177,7 @@ export default function VideoRecorderModal({
                   style={v.retakeBtn}
                 >
                   <Ionicons name="refresh" size={18} color="#fff" />
-                  <Text style={v.retakeText}>Retake</Text>
+                  <SairaText style={v.retakeText}>Retake</SairaText>
                 </Pressable>
 
                 <Pressable
@@ -186,17 +187,17 @@ export default function VideoRecorderModal({
                   style={v.sendBtn}
                 >
                   <Ionicons name="send" size={17} color="#fff" />
-                  <Text style={v.sendText}>Send</Text>
+                  <SairaText style={v.sendText}>Send</SairaText>
                 </Pressable>
               </View>
             </>
           ) : (
             <>
-              <Text style={v.hint}>
+              <SairaText style={v.hint}>
                 {phase === "recording"
                   ? "Recording… rokne ke liye tap karo"
                   : `Record karne ke liye tap karo · max ${MAX_SECONDS}s`}
-              </Text>
+              </SairaText>
               <View style={v.controls}>
                 <View style={v.side} />
 

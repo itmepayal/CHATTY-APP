@@ -1,15 +1,6 @@
+import { SairaText } from "../components/ui/SairaText";
 import React, { useCallback, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  BackHandler,
-  FlatList,
-  Modal,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, BackHandler, FlatList, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -206,12 +197,12 @@ export default function Notifications() {
         </Pressable>
 
         <View style={st.headerTitleWrap}>
-          <Text style={st.headerTitle} accessibilityRole="header">
+          <SairaText style={st.headerTitle} accessibilityRole="header">
             Notifications
-          </Text>
-          <Text style={st.headerSub}>
+          </SairaText>
+          <SairaText style={st.headerSub}>
             {unreadCount > 0 ? `${unreadCount} unread` : "All caught up"}
-          </Text>
+          </SairaText>
         </View>
 
         <Pressable
@@ -235,7 +226,7 @@ export default function Notifications() {
               color={p.primary}
             />
           )}
-          <Text style={st.markAllText}>Read all</Text>
+          <SairaText style={st.markAllText}>Read all</SairaText>
         </Pressable>
 
         <Pressable
@@ -273,21 +264,21 @@ export default function Notifications() {
                 accessibilityState={{ selected: active }}
                 style={[st.filterChip, active && st.filterChipActive]}
               >
-                <Text style={[st.filterText, active && st.filterTextActive]}>
+                <SairaText style={[st.filterText, active && st.filterTextActive]}>
                   {cat.label}
-                </Text>
+                </SairaText>
                 {badgeText ? (
                   <View
                     style={[st.filterBadge, active && st.filterBadgeActive]}
                   >
-                    <Text
+                    <SairaText
                       style={[
                         st.filterBadgeText,
                         active && st.filterBadgeTextActive,
                       ]}
                     >
                       {badgeText}
-                    </Text>
+                    </SairaText>
                   </View>
                 ) : null}
               </Pressable>
@@ -305,9 +296,9 @@ export default function Notifications() {
               size={12}
               color={unreadOnly ? p.onPrimary : p.primary}
             />
-            <Text style={[st.filterText, unreadOnly && st.filterTextActive]}>
+            <SairaText style={[st.filterText, unreadOnly && st.filterTextActive]}>
               Unread only
-            </Text>
+            </SairaText>
           </Pressable>
         </ScrollView>
       </View>
@@ -331,8 +322,8 @@ export default function Notifications() {
           >
             <Ionicons name="cloud-offline-outline" size={28} color={DANGER} />
           </View>
-          <Text style={st.stateTitle}>Couldn&apos;t load notifications</Text>
-          <Text style={st.stateDesc}>{error}</Text>
+          <SairaText style={st.stateTitle}>Couldn&apos;t load notifications</SairaText>
+          <SairaText style={st.stateDesc}>{error}</SairaText>
           <View style={st.stateAction}>
             <ActionButton
               label="Retry"
@@ -355,14 +346,14 @@ export default function Notifications() {
               color={p.primary}
             />
           </View>
-          <Text style={st.stateTitle}>
+          <SairaText style={st.stateTitle}>
             {isFiltered ? "No matching notifications" : "You're all caught up"}
-          </Text>
-          <Text style={st.stateDesc}>
+          </SairaText>
+          <SairaText style={st.stateDesc}>
             {isFiltered
               ? "Try switching filters to view other notifications."
               : "New messages, security alerts, and updates will appear here."}
-          </Text>
+          </SairaText>
           {isFiltered ? (
             <View style={st.stateAction}>
               <ActionButton
@@ -405,7 +396,7 @@ export default function Notifications() {
             loadingMore ? (
               <View style={st.footerLoader}>
                 <ActivityIndicator size="small" color={p.primary} />
-                <Text style={st.footerLoaderText}>Loading more...</Text>
+                <SairaText style={st.footerLoaderText}>Loading more...</SairaText>
               </View>
             ) : undefined
           }
@@ -421,9 +412,9 @@ export default function Notifications() {
       >
         <Pressable style={st.sheetBackdrop} onPress={() => setItemMenu(null)}>
           <View style={st.sheetCard}>
-            <Text style={st.sheetTitle} numberOfLines={2}>
+            <SairaText style={st.sheetTitle} numberOfLines={2}>
               {itemMenu?.title ?? "Notification options"}
-            </Text>
+            </SairaText>
 
             {itemMenu && !itemMenu.isRead ? (
               <Pressable
@@ -441,7 +432,7 @@ export default function Notifications() {
                   size={20}
                   color={p.primary}
                 />
-                <Text style={st.sheetActionText}>Mark as read</Text>
+                <SairaText style={st.sheetActionText}>Mark as read</SairaText>
               </Pressable>
             ) : itemMenu ? (
               <Pressable
@@ -459,7 +450,7 @@ export default function Notifications() {
                   size={20}
                   color={p.primary}
                 />
-                <Text style={st.sheetActionText}>Mark as unread</Text>
+                <SairaText style={st.sheetActionText}>Mark as unread</SairaText>
               </Pressable>
             ) : null}
 
@@ -475,9 +466,9 @@ export default function Notifications() {
                 }}
               >
                 <Ionicons name="trash-outline" size={20} color={DANGER} />
-                <Text style={[st.sheetActionText, { color: DANGER }]}>
+                <SairaText style={[st.sheetActionText, { color: DANGER }]}>
                   Delete notification
-                </Text>
+                </SairaText>
               </Pressable>
             ) : null}
 
@@ -486,7 +477,7 @@ export default function Notifications() {
               accessibilityRole="button"
               onPress={() => setItemMenu(null)}
             >
-              <Text style={st.sheetCancelText}>Cancel</Text>
+              <SairaText style={st.sheetCancelText}>Cancel</SairaText>
             </Pressable>
           </View>
         </Pressable>
@@ -504,7 +495,7 @@ export default function Notifications() {
           onPress={() => setOptionsMenuOpen(false)}
         >
           <View style={st.sheetCard}>
-            <Text style={st.sheetTitle}>Notification options</Text>
+            <SairaText style={st.sheetTitle}>Notification options</SairaText>
 
             <Pressable
               style={st.sheetAction}
@@ -519,11 +510,11 @@ export default function Notifications() {
                 size={20}
                 color={p.primary}
               />
-              <Text style={st.sheetActionText}>
+              <SairaText style={st.sheetActionText}>
                 {selectedCategory === "all"
                   ? "Mark all as read"
                   : `Mark ${getCategoryLabel(selectedCategory).toLowerCase()} as read`}
-              </Text>
+              </SairaText>
             </Pressable>
 
             <Pressable
@@ -535,11 +526,11 @@ export default function Notifications() {
               }}
             >
               <Ionicons name="sparkles-outline" size={20} color={p.text} />
-              <Text style={st.sheetActionText}>
+              <SairaText style={st.sheetActionText}>
                 {selectedCategory === "all"
                   ? "Clear read notifications"
                   : `Clear read ${getCategoryLabel(selectedCategory).toLowerCase()}`}
-              </Text>
+              </SairaText>
             </Pressable>
 
             <Pressable
@@ -551,11 +542,11 @@ export default function Notifications() {
               }}
             >
               <Ionicons name="trash-outline" size={20} color={DANGER} />
-              <Text style={[st.sheetActionText, { color: DANGER }]}>
+              <SairaText style={[st.sheetActionText, { color: DANGER }]}>
                 {selectedCategory === "all"
                   ? "Clear all notifications"
                   : `Clear all ${getCategoryLabel(selectedCategory).toLowerCase()}`}
-              </Text>
+              </SairaText>
             </Pressable>
 
             <Pressable
@@ -563,7 +554,7 @@ export default function Notifications() {
               accessibilityRole="button"
               onPress={() => setOptionsMenuOpen(false)}
             >
-              <Text style={st.sheetCancelText}>Cancel</Text>
+              <SairaText style={st.sheetCancelText}>Cancel</SairaText>
             </Pressable>
           </View>
         </Pressable>

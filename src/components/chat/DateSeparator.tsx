@@ -1,5 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React, { memo } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { alpha } from "../../theme/theme";
 import { secondaryFonts } from "../../theme/themes";
 import type { ChatTokens } from "./chatTokens";
@@ -25,7 +26,7 @@ export const DateSeparator = memo(function DateSeparator({
           },
         ]}
       >
-        <Text style={[s.text, { color: tokens.textSecondary }]}>{label}</Text>
+        <SairaText style={[s.text, { color: tokens.textSecondary }]}>{label}</SairaText>
       </View>
     </View>
   );

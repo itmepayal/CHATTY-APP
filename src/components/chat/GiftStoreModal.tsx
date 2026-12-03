@@ -1,17 +1,6 @@
+import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useEffect, useState, useMemo } from "react";
-import {
-  View,
-  Modal,
-  StyleSheet,
-  Pressable,
-  ScrollView,
-  FlatList,
-  TextInput,
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-} from "react-native";
+import { View, Modal, StyleSheet, Pressable, ScrollView, FlatList, TextInput, ActivityIndicator, Alert, KeyboardAvoidingView, Platform } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { Text, fonts, colors, MUTED, SURFACE, LINE, BG, secondaryFonts} from "../ui";
@@ -208,10 +197,10 @@ export default function GiftStoreModal({
         {/* Header */}
         <View style={styles.header}>
           <View>
-            <Text style={styles.title}>Gift Marketplace</Text>
-            <Text style={styles.subtitle}>
+            <SairaText style={styles.title}>Gift Marketplace</SairaText>
+            <SairaText style={styles.subtitle}>
               Send to {isGroup ? "Group" : recipientName} • 500+ Unique Gifts
-            </Text>
+            </SairaText>
           </View>
           <Pressable
             onPress={onClose}
@@ -227,10 +216,10 @@ export default function GiftStoreModal({
         {/* Wallet Banner */}
         <View style={styles.walletBar}>
           <View style={styles.walletLeft}>
-            <Text style={styles.walletCoinIcon}>🪙</Text>
+            <SairaText style={styles.walletCoinIcon}>🪙</SairaText>
             <View>
-              <Text style={styles.walletLabel}>My Coin Balance</Text>
-              <Text style={styles.walletValue}>{walletBalance} Coins</Text>
+              <SairaText style={styles.walletLabel}>My Coin Balance</SairaText>
+              <SairaText style={styles.walletValue}>{walletBalance} Coins</SairaText>
             </View>
           </View>
 
@@ -243,7 +232,7 @@ export default function GiftStoreModal({
               {claimingBonus ? (
                 <ActivityIndicator size="small" color="#fff" />
               ) : (
-                <Text style={styles.bonusBtnText}>+100 Daily Bonus 🎁</Text>
+                <SairaText style={styles.bonusBtnText}>+100 Daily Bonus 🎁</SairaText>
               )}
             </Pressable>
           )}
@@ -252,7 +241,7 @@ export default function GiftStoreModal({
         {/* Search Input */}
         <View style={styles.searchContainer}>
           <Ionicons name="search" size={18} color={MUTED} />
-          <TextInput
+          <SairaTextInput
             value={search}
             onChangeText={setSearch}
             placeholder="Search 500+ gifts (e.g. rose, lambo, ring)..."
@@ -281,14 +270,14 @@ export default function GiftStoreModal({
                   onPress={() => setActiveCategory(cat.id)}
                   style={[styles.categoryChip, active && styles.categoryChipActive]}
                 >
-                  <Text
+                  <SairaText
                     style={[
                       styles.categoryChipText,
                       active && styles.categoryChipTextActive,
                     ]}
                   >
                     {cat.name}
-                  </Text>
+                  </SairaText>
                 </Pressable>
               );
             })}
@@ -299,7 +288,7 @@ export default function GiftStoreModal({
         {loading ? (
           <View style={styles.loaderCenter}>
             <ActivityIndicator size="large" color={colors.primary} />
-            <Text style={styles.loaderText}>Loading 500+ gifts catalog...</Text>
+            <SairaText style={styles.loaderText}>Loading 500+ gifts catalog...</SairaText>
           </View>
         ) : (
           <FlatList
@@ -325,12 +314,12 @@ export default function GiftStoreModal({
                       contentFit="contain"
                     />
                   </View>
-                  <Text style={styles.itemName} numberOfLines={1}>
+                  <SairaText style={styles.itemName} numberOfLines={1}>
                     {item.name}
-                  </Text>
+                  </SairaText>
                   <View style={styles.itemPriceRow}>
-                    <Text style={styles.itemCoinIcon}>🪙</Text>
-                    <Text style={styles.itemPriceText}>{item.coinPrice}</Text>
+                    <SairaText style={styles.itemCoinIcon}>🪙</SairaText>
+                    <SairaText style={styles.itemPriceText}>{item.coinPrice}</SairaText>
                   </View>
                 </Pressable>
               );
@@ -338,7 +327,7 @@ export default function GiftStoreModal({
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
                 <Ionicons name="gift-outline" size={48} color={MUTED} />
-                <Text style={styles.emptyText}>No gifts found</Text>
+                <SairaText style={styles.emptyText}>No gifts found</SairaText>
               </View>
             }
           />
@@ -354,17 +343,17 @@ export default function GiftStoreModal({
                 contentFit="contain"
               />
               <View style={{ flex: 1, marginLeft: 10 }}>
-                <Text style={styles.selectedName}>{selectedGift.name}</Text>
-                <Text style={styles.selectedPrice}>
+                <SairaText style={styles.selectedName}>{selectedGift.name}</SairaText>
+                <SairaText style={styles.selectedPrice}>
                   🪙 {selectedGift.coinPrice} Coins • {selectedGift.rarity?.toUpperCase() || "GIFT"}
-                </Text>
+                </SairaText>
               </View>
               <Pressable onPress={() => setSelectedGift(null)} hitSlop={8}>
                 <Ionicons name="close" size={20} color={MUTED} />
               </Pressable>
             </View>
 
-            <TextInput
+            <SairaTextInput
               value={giftNote}
               onChangeText={setGiftNote}
               placeholder="Add a sweet message note (optional)..."
@@ -384,11 +373,11 @@ export default function GiftStoreModal({
               {sending ? (
                 <ActivityIndicator size="small" color="#fff" />
               ) : (
-                <Text style={styles.sendBtnText}>
+                <SairaText style={styles.sendBtnText}>
                   {walletBalance < selectedGift.coinPrice
                     ? "Insufficient Coins (Need " + selectedGift.coinPrice + ")"
                     : `Send Gift • 🪙 ${selectedGift.coinPrice} Coins`}
-                </Text>
+                </SairaText>
               )}
             </Pressable>
           </View>

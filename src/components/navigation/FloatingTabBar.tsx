@@ -1,13 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useRef, useState } from "react";
-import {
-  Animated,
-  Keyboard,
-  LayoutChangeEvent,
-  Platform,
-  Pressable,
-  Text,
-  View,
-} from "react-native";
+import { Animated, Keyboard, LayoutChangeEvent, Platform, Pressable, View } from "react-native";
 import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -189,17 +182,17 @@ function TabItem({
           />
           {badge != null && (
             <View style={styles.badge}>
-              <Text style={styles.badgeText}>{badge}</Text>
+              <SairaText style={styles.badgeText}>{badge}</SairaText>
             </View>
           )}
         </Animated.View>
 
-        <Text
+        <SairaText
           numberOfLines={1}
           style={[styles.label, focused && styles.labelActive]}
         >
           {cfg?.title ?? routeName}
-        </Text>
+        </SairaText>
       </Animated.View>
     </Pressable>
   );

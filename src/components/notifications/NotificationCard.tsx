@@ -1,3 +1,4 @@
+import { SairaText } from "../ui/SairaText";
 import React, { memo } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -78,12 +79,12 @@ function NotificationCardBase({
 
       <View style={st.body}>
         <View style={st.topRow}>
-          <Text
+          <SairaText
             style={[st.title, unread && st.titleUnread]}
             numberOfLines={2}
           >
             {item.title}
-          </Text>
+          </SairaText>
 
           <Pressable
             onPress={() => onOpenActions(item)}
@@ -109,24 +110,24 @@ function NotificationCardBase({
         </View>
 
         {!!item.body && (
-          <Text style={st.desc} numberOfLines={3}>
+          <SairaText style={st.desc} numberOfLines={3}>
             {item.body}
-          </Text>
+          </SairaText>
         )}
 
         <View style={st.metaRow}>
           <View style={st.catPill}>
-            <Text style={st.catText}>{categoryLabel}</Text>
+            <SairaText style={st.catText}>{categoryLabel}</SairaText>
           </View>
           {item.sender?.fullName ? (
-            <Text style={st.senderText} numberOfLines={1}>
+            <SairaText style={st.senderText} numberOfLines={1}>
               {item.sender.fullName}
-            </Text>
+            </SairaText>
           ) : null}
           {!!timeLabel && (
-            <Text style={[st.time, unread && { color: p.primary }]}>
+            <SairaText style={[st.time, unread && { color: p.primary }]}>
               {timeLabel}
-            </Text>
+            </SairaText>
           )}
         </View>
       </View>

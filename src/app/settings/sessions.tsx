@@ -1,3 +1,4 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, {
   useCallback,
   useEffect,
@@ -272,8 +273,8 @@ export default function Sessions() {
             >
               <Ionicons name={emptyErrorCopy.icon} size={26} color={DANGER} />
             </View>
-            <Text style={st.stateTitle}>{emptyErrorCopy.title}</Text>
-            <Text style={st.stateBody}>{emptyErrorCopy.body}</Text>
+            <SairaText style={st.stateTitle}>{emptyErrorCopy.title}</SairaText>
+            <SairaText style={st.stateBody}>{emptyErrorCopy.body}</SairaText>
             <View style={st.stateActionWrap}>
               <ActionButton
                 label={emptyErrorCopy.actionLabel}
@@ -291,10 +292,10 @@ export default function Sessions() {
                 color={SUCCESS}
               />
             </View>
-            <Text style={st.stateTitle}>No active sessions</Text>
-            <Text style={st.stateBody}>
+            <SairaText style={st.stateTitle}>No active sessions</SairaText>
+            <SairaText style={st.stateBody}>
               No active sessions were returned for your account.
-            </Text>
+            </SairaText>
           </View>
         ) : (
           <>
@@ -317,9 +318,9 @@ export default function Sessions() {
                     size={18}
                     color={p.muted}
                   />
-                  <Text style={st.unidentifiedText}>
+                  <SairaText style={st.unidentifiedText}>
                     Current device could not be identified.
-                  </Text>
+                  </SairaText>
                 </View>
               )}
             </View>
@@ -339,10 +340,10 @@ export default function Sessions() {
                       color={SUCCESS}
                     />
                   </View>
-                  <Text style={st.stateTitle}>All clear</Text>
-                  <Text style={st.stateBody}>
+                  <SairaText style={st.stateTitle}>All clear</SairaText>
+                  <SairaText style={st.stateBody}>
                     You&apos;re signed in only on this device
-                  </Text>
+                  </SairaText>
                 </View>
               ) : (
                 <View style={st.list}>

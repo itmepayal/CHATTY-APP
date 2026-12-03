@@ -1,3 +1,4 @@
+import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -105,7 +106,7 @@ export function VoiceRecorderBar({ onCancel, onSend }: RecorderProps) {
             paused && { backgroundColor: MUTED },
           ]}
         />
-        <Text style={r.timer}>{fmtDur(seconds)}</Text>
+        <SairaText style={r.timer}>{fmtDur(seconds)}</SairaText>
 
         <View style={r.wave}>
           {live.map((v, i) => (
@@ -226,9 +227,9 @@ export function VoicePlayer({ duration, bars, mine }: PlayerProps) {
             />
           ))}
         </View>
-        <Text style={[p.time, mine && { color: "rgba(255,255,255,0.8)" }]}>
+        <SairaText style={[p.time, mine && { color: "rgba(255,255,255,0.8)" }]}>
           {fmtDur(shown)}
-        </Text>
+        </SairaText>
       </View>
     </View>
   );

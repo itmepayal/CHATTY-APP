@@ -1,16 +1,6 @@
+import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  FlatList,
-  Image,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { alpha } from "../../theme/theme";
@@ -138,12 +128,12 @@ export function ContactExclusionModal({
             <Ionicons name="people-outline" size={19} color={accentColor} />
           </View>
           <View style={st.headerText}>
-            <Text style={[st.title, { color: p.text }]} numberOfLines={1}>
+            <SairaText style={[st.title, { color: p.text }]} numberOfLines={1}>
               {title}
-            </Text>
-            <Text style={[st.sub, { color: p.muted }]} numberOfLines={2}>
+            </SairaText>
+            <SairaText style={[st.sub, { color: p.muted }]} numberOfLines={2}>
               {description}
-            </Text>
+            </SairaText>
           </View>
           <Pressable
             onPress={onClose}
@@ -180,7 +170,7 @@ export function ContactExclusionModal({
                 size={16}
                 color={searchFocused ? p.primary : p.muted}
               />
-              <TextInput
+              <SairaTextInput
                 value={searchQuery}
                 onChangeText={setSearchQuery}
                 onFocus={() => setSearchFocused(true)}
@@ -216,7 +206,7 @@ export function ContactExclusionModal({
                   },
                 ]}
               >
-                <Text
+                <SairaText
                   style={[
                     st.countText,
                     { color: selected.size > 0 ? accentColor : p.text2 },
@@ -224,7 +214,7 @@ export function ContactExclusionModal({
                 >
                   {selected.size} {isExclude ? "excluded" : "included"} of{" "}
                   {contacts.length}
-                </Text>
+                </SairaText>
               </View>
 
               <View style={st.metaBtns}>
@@ -243,9 +233,9 @@ export function ContactExclusionModal({
                     pressed && { opacity: 0.7 },
                   ]}
                 >
-                  <Text style={[st.metaAction, { color: p.text2 }]}>
+                  <SairaText style={[st.metaAction, { color: p.text2 }]}>
                     Clear all
-                  </Text>
+                  </SairaText>
                 </Pressable>
                 <Pressable
                   onPress={selectAll}
@@ -262,9 +252,9 @@ export function ContactExclusionModal({
                     pressed && { opacity: 0.7 },
                   ]}
                 >
-                  <Text style={[st.metaAction, { color: p.primary }]}>
+                  <SairaText style={[st.metaAction, { color: p.primary }]}>
                     Select all
-                  </Text>
+                  </SairaText>
                 </Pressable>
               </View>
             </View>
@@ -286,23 +276,23 @@ export function ContactExclusionModal({
             ) : loadingContacts && !contactsLoaded ? (
               <View style={st.centerBox}>
                 <ActivityIndicator size="small" color={p.primary} />
-                <Text style={[st.sub, { color: p.muted }]}>
+                <SairaText style={[st.sub, { color: p.muted }]}>
                   Loading contacts…
-                </Text>
+                </SairaText>
               </View>
             ) : filteredContacts.length === 0 ? (
               <View style={st.centerBox}>
                 <View style={[st.emptyIcon, { backgroundColor: p.surface }]}>
                   <Ionicons name="people-outline" size={26} color={p.muted} />
                 </View>
-                <Text style={[st.emptyTitle, { color: p.text }]}>
+                <SairaText style={[st.emptyTitle, { color: p.text }]}>
                   No contacts found
-                </Text>
-                <Text style={[st.sub, { color: p.muted, textAlign: "center" }]}>
+                </SairaText>
+                <SairaText style={[st.sub, { color: p.muted, textAlign: "center" }]}>
                   {searchQuery
                     ? "Try a different search term"
                     : "Add contacts to customize privacy"}
-                </Text>
+                </SairaText>
               </View>
             ) : (
               <FlatList
@@ -348,31 +338,31 @@ export function ContactExclusionModal({
                             },
                           ]}
                         >
-                          <Text
+                          <SairaText
                             style={[
                               st.avatarInitial,
                               { color: isSelected ? accentColor : p.primary },
                             ]}
                           >
                             {item.fullName.charAt(0).toUpperCase()}
-                          </Text>
+                          </SairaText>
                         </View>
                       )}
 
                       <View style={st.rowInfo}>
-                        <Text
+                        <SairaText
                           style={[st.rowName, { color: p.text }]}
                           numberOfLines={1}
                         >
                           {item.fullName}
-                        </Text>
+                        </SairaText>
                         {item.username ? (
-                          <Text
+                          <SairaText
                             style={[st.rowHandle, { color: p.muted }]}
                             numberOfLines={1}
                           >
                             @{item.username}
-                          </Text>
+                          </SairaText>
                         ) : null}
                       </View>
 

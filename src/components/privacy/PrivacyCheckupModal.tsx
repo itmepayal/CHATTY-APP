@@ -1,13 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useState } from "react";
-import {
-  ActivityIndicator,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  View,
-} from "react-native";
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { alpha } from "../../theme/theme";
@@ -79,7 +72,7 @@ function CheckupSegment({
               pressed && !selected && { opacity: 0.72 },
             ]}
           >
-            <Text
+            <SairaText
               style={[
                 st.segTxt,
                 { color: selected ? p.onPrimary : p.text2 },
@@ -87,7 +80,7 @@ function CheckupSegment({
               numberOfLines={1}
             >
               {opt.label}
-            </Text>
+            </SairaText>
           </Pressable>
         );
       })}
@@ -175,24 +168,24 @@ export function PrivacyCheckupModal({
           </View>
           <View style={st.headerText}>
             <View style={st.titleRow}>
-              <Text style={[st.title, { color: p.text }]}>Privacy Checkup</Text>
+              <SairaText style={[st.title, { color: p.text }]}>Privacy Checkup</SairaText>
               <View
                 style={[
                   st.stepBadge,
                   { backgroundColor: alpha(p.primary, 0.14) },
                 ]}
               >
-                <Text style={[st.stepBadgeTxt, { color: p.primary }]}>
+                <SairaText style={[st.stepBadgeTxt, { color: p.primary }]}>
                   {stepBadgeLabel}
-                </Text>
+                </SairaText>
               </View>
               {saving ? (
                 <ActivityIndicator size="small" color={p.primary} />
               ) : null}
             </View>
-            <Text style={[st.sub, { color: p.muted }]}>
+            <SairaText style={[st.sub, { color: p.muted }]}>
               Review and strengthen your security posture
-            </Text>
+            </SairaText>
           </View>
           <Pressable
             onPress={onClose}
@@ -234,12 +227,12 @@ export function PrivacyCheckupModal({
               <Ionicons name={stepMeta.icon} size={18} color={p.primary} />
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <Text style={[st.stepTitle, { color: p.text }]}>
+              <SairaText style={[st.stepTitle, { color: p.text }]}>
                 {stepMeta.title}
-              </Text>
-              <Text style={[st.sub, { color: p.muted }]}>
+              </SairaText>
+              <SairaText style={[st.sub, { color: p.muted }]}>
                 {stepMeta.subtitle}
-              </Text>
+              </SairaText>
             </View>
           </View>
 
@@ -263,12 +256,12 @@ export function PrivacyCheckupModal({
                 <Ionicons name="ban-outline" size={18} color={DANGER} />
               </View>
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <Text style={[st.rowTitle, { color: p.text }]}>
+                <SairaText style={[st.rowTitle, { color: p.text }]}>
                   Blocked Contacts ({blockedCount})
-                </Text>
-                <Text style={[st.sub, { color: p.muted }]}>
+                </SairaText>
+                <SairaText style={[st.sub, { color: p.muted }]}>
                   Manage accounts you have blocked from messaging or calling you.
-                </Text>
+                </SairaText>
               </View>
               <Ionicons name="chevron-forward" size={18} color={p.muted} />
             </Pressable>
@@ -306,9 +299,9 @@ export function PrivacyCheckupModal({
                   <View style={st.infoTop}>
                     <View style={st.infoLabelRow}>
                       <Ionicons name={item.icon} size={16} color={p.primary} />
-                      <Text style={[st.rowTitle, { color: p.text }]}>
+                      <SairaText style={[st.rowTitle, { color: p.text }]}>
                         {item.label}
-                      </Text>
+                      </SairaText>
                     </View>
                     <View
                       style={[
@@ -316,9 +309,9 @@ export function PrivacyCheckupModal({
                         { backgroundColor: alpha(p.primary, 0.12) },
                       ]}
                     >
-                      <Text style={[st.valTag, { color: p.primary }]}>
+                      <SairaText style={[st.valTag, { color: p.primary }]}>
                         {VIS_DISPLAY[item.val] ?? item.val}
-                      </Text>
+                      </SairaText>
                     </View>
                   </View>
                   <CheckupSegment
@@ -355,12 +348,12 @@ export function PrivacyCheckupModal({
                   />
                 </View>
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <Text style={[st.rowTitle, { color: p.text }]}>
+                  <SairaText style={[st.rowTitle, { color: p.text }]}>
                     Read Receipts
-                  </Text>
-                  <Text style={[st.sub, { color: p.muted }]}>
+                  </SairaText>
+                  <SairaText style={[st.sub, { color: p.muted }]}>
                     Shows blue double checkmarks when messages are seen.
-                  </Text>
+                  </SairaText>
                 </View>
                 <Switch
                   value={Boolean(privacy.readReceipts)}
@@ -395,12 +388,12 @@ export function PrivacyCheckupModal({
                   />
                 </View>
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <Text style={[st.rowTitle, { color: p.text }]}>
+                  <SairaText style={[st.rowTitle, { color: p.text }]}>
                     Typing Indicator
-                  </Text>
-                  <Text style={[st.sub, { color: p.muted }]}>
+                  </SairaText>
+                  <SairaText style={[st.sub, { color: p.muted }]}>
                     Broadcasts when you are typing inside a conversation.
-                  </Text>
+                  </SairaText>
                 </View>
                 <Switch
                   value={Boolean(privacy.typingIndicator)}
@@ -459,9 +452,9 @@ export function PrivacyCheckupModal({
                 </View>
               </View>
               <View style={st.titleRow}>
-                <Text style={[st.rowTitle, { color: p.text }]}>
+                <SairaText style={[st.rowTitle, { color: p.text }]}>
                   App Lock &amp; PIN
-                </Text>
+                </SairaText>
                 <View
                   style={[
                     st.valPill,
@@ -472,21 +465,21 @@ export function PrivacyCheckupModal({
                     },
                   ]}
                 >
-                  <Text
+                  <SairaText
                     style={[
                       st.valTag,
                       { color: isDeviceAppLockEnabled ? SUCCESS : p.muted },
                     ]}
                   >
                     {isDeviceAppLockEnabled ? "Enabled" : "Not enabled"}
-                  </Text>
+                  </SairaText>
                 </View>
               </View>
-              <Text style={[st.sub, { color: p.muted, textAlign: "center" }]}>
+              <SairaText style={[st.sub, { color: p.muted, textAlign: "center" }]}>
                 {isDeviceAppLockEnabled
                   ? "App Lock is currently enabled. You will be asked for your PIN when reopening Chatty."
                   : "Protect your conversations from unauthorized access when leaving your device unattended."}
-              </Text>
+              </SairaText>
               <ActionButton
                 label={
                   isDeviceAppLockEnabled

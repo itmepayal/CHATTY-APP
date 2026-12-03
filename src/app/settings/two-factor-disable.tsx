@@ -1,3 +1,4 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Keyboard, StyleSheet, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -185,10 +186,10 @@ export default function TwoFactorDisable() {
             error={errCode}
             disabled={loading}
           />
-          <Text style={st.hint}>
+          <SairaText style={st.hint}>
             Enter the current 6-digit code from your authenticator app. Recovery
             codes can&apos;t be used here.
-          </Text>
+          </SairaText>
         </View>
       </View>
 

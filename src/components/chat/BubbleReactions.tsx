@@ -1,5 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React, { memo, useMemo } from "react";
-import { I18nManager, Pressable, StyleSheet, Text, View } from "react-native";
+import { I18nManager, Pressable, StyleSheet, View } from "react-native";
 import type { MessageReaction } from "../../lib/api/messages.api";
 import { alpha } from "../../theme/theme";
 import { fonts } from "../../theme/themes";
@@ -74,16 +75,16 @@ export const BubbleReactions = memo(function BubbleReactions({
             pressed && { opacity: 0.75 },
           ]}
         >
-          <Text style={s.emoji}>{g.emoji}</Text>
+          <SairaText style={s.emoji}>{g.emoji}</SairaText>
           {g.count > 1 && (
-            <Text
+            <SairaText
               style={[
                 s.count,
                 { color: g.mine ? tokens.primary : tokens.textSecondary },
               ]}
             >
               {g.count}
-            </Text>
+            </SairaText>
           )}
         </Pressable>
       ))}

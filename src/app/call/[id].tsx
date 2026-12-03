@@ -1,12 +1,6 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, { useEffect, useRef, useState } from "react";
-import {
-  Animated,
-  Easing,
-  Pressable,
-  StatusBar,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Animated, Easing, Pressable, StatusBar, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -128,7 +122,7 @@ export default function CallDetail() {
             size={11}
             color="rgba(255,255,255,0.7)"
           />
-          <Text style={s.encText}>End-to-end encrypted</Text>
+          <SairaText style={s.encText}>End-to-end encrypted</SairaText>
         </View>
         <Pressable
           onPress={() => setHeld((h) => !h)}
@@ -159,17 +153,17 @@ export default function CallDetail() {
           </View>
         </View>
 
-        <Text style={s.name} numberOfLines={1}>
+        <SairaText style={s.name} numberOfLines={1}>
           {contact.name}
-        </Text>
+        </SairaText>
         <View style={s.statusPill}>
           {phase === "connected" && !held && <View style={s.liveDot} />}
-          <Text style={s.status}>{status}</Text>
+          <SairaText style={s.status}>{status}</SairaText>
         </View>
         {muted && phase === "connected" && (
           <View style={s.mutedChip}>
             <Ionicons name="mic-off" size={12} color="#FCA5A5" />
-            <Text style={s.mutedText}>You are muted</Text>
+            <SairaText style={s.mutedText}>You are muted</SairaText>
           </View>
         )}
       </View>

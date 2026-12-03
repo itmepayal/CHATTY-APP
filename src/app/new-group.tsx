@@ -1,16 +1,6 @@
+import { SairaText } from "../components/ui/SairaText";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  BackHandler,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  SectionList,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, Alert, BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, SectionList, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
@@ -245,9 +235,9 @@ export default function NewGroup() {
                   <Ionicons name="camera" size={14} color="#FFFFFF" />
                 </View>
               </Pressable>
-              <Text style={local.heroText} numberOfLines={1}>
+              <SairaText style={local.heroText} numberOfLines={1}>
                 {name.trim() || "Your new group"}
-              </Text>
+              </SairaText>
             </View>
 
             <View style={local.nameWrap}>

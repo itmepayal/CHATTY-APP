@@ -1,11 +1,6 @@
+import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import {
   IconName,
@@ -197,7 +192,7 @@ export default function AiAssistSheet({
         <View style={s.titleIcon}>
           <Ionicons name="sparkles" size={15} color={colors.primary} />
         </View>
-        <Text style={s.title}>AI Assist</Text>
+        <SairaText style={s.title}>AI Assist</SairaText>
       </View>
 
       {/* Mode tabs */}
@@ -218,18 +213,18 @@ export default function AiAssistSheet({
                 size={15}
                 color={on ? "#fff" : colors.primary}
               />
-              <Text style={[s.tabText, on && { color: "#fff" }]}>
+              <SairaText style={[s.tabText, on && { color: "#fff" }]}>
                 {m.short}
-              </Text>
+              </SairaText>
             </Pressable>
           );
         })}
       </View>
-      <Text style={s.hint}>{current.hint}</Text>
+      <SairaText style={s.hint}>{current.hint}</SairaText>
 
       {/* Input */}
       <View style={s.inputBox}>
-        <TextInput
+        <SairaTextInput
           value={input}
           onChangeText={(v) => {
             setInput(v);
@@ -268,7 +263,7 @@ export default function AiAssistSheet({
       {/* Tone chips (rewrite only) */}
       {mode === "rewrite" && (
         <View style={{ marginTop: 10 }}>
-          <Text style={s.label}>Tone</Text>
+          <SairaText style={s.label}>Tone</SairaText>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -289,10 +284,10 @@ export default function AiAssistSheet({
                   accessibilityState={{ selected: on }}
                   style={[s.chip, on && s.chipOn]}
                 >
-                  <Text style={s.chipEmoji}>{t.emoji}</Text>
-                  <Text style={[s.chipText, on && { color: colors.primary }]}>
+                  <SairaText style={s.chipEmoji}>{t.emoji}</SairaText>
+                  <SairaText style={[s.chipText, on && { color: colors.primary }]}>
                     {t.label}
-                  </Text>
+                  </SairaText>
                 </Pressable>
               );
             })}
@@ -317,21 +312,21 @@ export default function AiAssistSheet({
         ) : (
           <Ionicons name="sparkles" size={16} color="#fff" />
         )}
-        <Text style={s.runText}>{loading ? "Thinking…" : current.cta}</Text>
+        <SairaText style={s.runText}>{loading ? "Thinking…" : current.cta}</SairaText>
       </Pressable>
 
       {/* Error */}
       {!!error && (
         <View style={s.errorBox}>
           <Ionicons name="alert-circle" size={18} color="#DC2626" />
-          <Text style={s.errorText}>{error}</Text>
+          <SairaText style={s.errorText}>{error}</SairaText>
           <Pressable
             onPress={run}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel="Retry"
           >
-            <Text style={s.retry}>Retry</Text>
+            <SairaText style={s.retry}>Retry</SairaText>
           </Pressable>
         </View>
       )}
@@ -345,7 +340,7 @@ export default function AiAssistSheet({
               size={14}
               color={unchanged ? "#059669" : colors.primary}
             />
-            <Text style={[s.resultLabel, unchanged && { color: "#059669" }]}>
+            <SairaText style={[s.resultLabel, unchanged && { color: "#059669" }]}>
               {unchanged
                 ? "Sab theek hai, koi change nahi chahiye"
                 : mode === "correct"
@@ -353,12 +348,12 @@ export default function AiAssistSheet({
                   : mode === "rewrite"
                     ? `Rewritten · ${TONES.find((t) => t.key === tone)?.label}`
                     : "English"}
-            </Text>
+            </SairaText>
           </View>
 
-          <Text style={s.resultText} selectable>
+          <SairaText style={s.resultText} selectable>
             {result}
-          </Text>
+          </SairaText>
 
           <View style={s.resultActions}>
             <Pressable
@@ -368,7 +363,7 @@ export default function AiAssistSheet({
               style={s.ghostBtn}
             >
               <Ionicons name="refresh" size={15} color={colors.primary} />
-              <Text style={s.ghostText}>Try again</Text>
+              <SairaText style={s.ghostText}>Try again</SairaText>
             </Pressable>
 
             {!!onCopy && (
@@ -383,7 +378,7 @@ export default function AiAssistSheet({
                   size={15}
                   color={colors.primary}
                 />
-                <Text style={s.ghostText}>Copy</Text>
+                <SairaText style={s.ghostText}>Copy</SairaText>
               </Pressable>
             )}
 
@@ -394,7 +389,7 @@ export default function AiAssistSheet({
               style={s.useBtn}
             >
               <Ionicons name="checkmark" size={16} color="#fff" />
-              <Text style={s.useText}>Use this</Text>
+              <SairaText style={s.useText}>Use this</SairaText>
             </Pressable>
           </View>
         </View>

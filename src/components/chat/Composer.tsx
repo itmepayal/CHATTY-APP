@@ -1,13 +1,6 @@
+import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Keyboard,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Keyboard, Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { BottomSheet } from "../ui";
@@ -18,6 +11,7 @@ import type { ChatMessage } from "../../lib/messages/messagesStore";
 import { alpha } from "../../theme/theme";
 import { fonts, secondaryFonts } from "../../theme/themes";
 import { useChatTokens } from "./chatTokens";
+import { getTextDirection } from "../ui/textDirection";
 
 type Props = {
   replyingTo: ChatMessage | GroupChatMessage | null;
@@ -79,6 +73,8 @@ export function Composer({
   const tokens = useChatTokens();
   const [text, setText] = useState("");
   const [focused, setFocused] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [inputContentHeight, setInputContentHeight] = useState(24);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const [recentEmojis, setRecentEmojis] = useState([
@@ -91,6 +87,15 @@ export function Composer({
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTypingSentRef = useRef(0);
+
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardDidShow", () => setKeyboardVisible(true));
+    const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboardVisible(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (editingMessage) {
@@ -117,6 +122,7 @@ export function Composer({
   const handleChangeText = useCallback(
     (next: string) => {
       setText(next);
+      if (!next) setInputContentHeight(24);
       if (!onTypingChange || editingMessage) return;
       const now = Date.now();
       if (next.trim().length > 0 && now - lastTypingSentRef.current > 1800) {
@@ -198,16 +204,16 @@ export function Composer({
         {
           backgroundColor: tokens.composerBg,
           borderTopColor: tokens.headerBorder,
-          paddingBottom: Math.max(bottomInset, 10),
+          paddingBottom: keyboardVisible ? 10 : Math.max(bottomInset, 10),
         },
       ]}
     >
       {disabled && !!disabledReason ? (
         <View style={[s.disabledBar, { backgroundColor: tokens.composerInputBg }]}>
           <Ionicons name="lock-closed-outline" size={15} color={tokens.muted} />
-          <Text style={[s.disabledText, { color: tokens.muted }]}>
+          <SairaText style={[s.disabledText, { color: tokens.muted }]}>
             {disabledReason}
-          </Text>
+          </SairaText>
         </View>
       ) : (
         <>
@@ -228,19 +234,19 @@ export function Composer({
                 style={{ marginRight: 8 }}
               />
               <View style={s.bannerBody}>
-                <Text style={[s.bannerTitle, { color: tokens.primary }]}>
+                <SairaText style={[s.bannerTitle, { color: tokens.primary }]}>
                   {editingMessage
                     ? editTitle || "Editing message"
                     : `Replying to ${replySenderName || "message"}`}
-                </Text>
-                <Text
+                </SairaText>
+                <SairaText
                   style={[s.bannerSub, { color: tokens.textSecondary }]}
                   numberOfLines={1}
                 >
                   {editingMessage
                     ? editingMessage.text
                     : replyingTo?.text || "Attachment"}
-                </Text>
+                </SairaText>
               </View>
               <Pressable
                 onPress={editingMessage ? onCancelEdit : onClearReply}
@@ -270,10 +276,10 @@ export function Composer({
               ]}
             >
               <Ionicons name="time-outline" size={13.5} color={tokens.primary} />
-              <Text style={[s.scheduledText, { color: tokens.primary }]}>
+              <SairaText style={[s.scheduledText, { color: tokens.primary }]}>
                 {scheduledCount} scheduled{" "}
                 {scheduledCount === 1 ? "message" : "messages"}
-              </Text>
+              </SairaText>
               <Ionicons
                 name="chevron-forward"
                 size={13.5}
@@ -314,7 +320,7 @@ export function Composer({
                 },
               ]}
             >
-              <TextInput
+              <SairaTextInput
                 ref={inputRef}
                 value={text}
                 onChangeText={handleChangeText}
@@ -323,6 +329,15 @@ export function Composer({
                 onSelectionChange={(event) =>
                   setSelection(event.nativeEvent.selection)
                 }
+                onContentSizeChange={(event) => {
+                  const nextHeight = Math.min(
+                    104,
+                    Math.max(24, event.nativeEvent.contentSize.height),
+                  );
+                  setInputContentHeight((current) =>
+                    Math.abs(current - nextHeight) < 1 ? current : nextHeight,
+                  );
+                }}
                 selection={selection}
                 placeholder={
                   editingMessage
@@ -332,7 +347,17 @@ export function Composer({
                 placeholderTextColor={tokens.muted}
                 multiline
                 maxLength={MAX_TEXT_LENGTH}
-                style={[s.input, { color: tokens.text }]}
+                style={[
+                  s.input,
+                  {
+                    color: tokens.text,
+                    height: inputContentHeight,
+                    textAlign: getTextDirection(text) === "rtl" ? "right" : "left",
+                    writingDirection: getTextDirection(text),
+                    textAlignVertical:
+                      inputContentHeight > 24 ? "top" : "center",
+                  },
+                ]}
                 accessibilityLabel="Message input"
               />
               <Pressable
@@ -436,6 +461,7 @@ const s = StyleSheet.create({
     lineHeight: 20,
     padding: 0,
     margin: 0,
+    includeFontPadding: false,
   },
   emojiButton: {
     width: 30,

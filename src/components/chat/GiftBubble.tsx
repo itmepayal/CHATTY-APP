@@ -1,3 +1,4 @@
+import { SairaText } from "../ui/SairaText";
 import React from "react";
 import { View, StyleSheet, Pressable } from "react-native";
 import { Image } from "expo-image";
@@ -81,15 +82,15 @@ export default function GiftBubble({
     >
       <View style={styles.topRow}>
         <View style={[styles.rarityBadge, { backgroundColor: theme.badgeBg }]}>
-          <Text style={styles.rarityText}>
+          <SairaText style={styles.rarityText}>
             {gift.badge ? `${gift.badge} ` : ""}
             {rarity.toUpperCase()}
-          </Text>
+          </SairaText>
         </View>
 
         <View style={styles.coinBadge}>
-          <Text style={styles.coinIcon}>🪙</Text>
-          <Text style={styles.coinText}>{gift.coinPrice}</Text>
+          <SairaText style={styles.coinIcon}>🪙</SairaText>
+          <SairaText style={styles.coinText}>{gift.coinPrice}</SairaText>
         </View>
       </View>
 
@@ -102,35 +103,35 @@ export default function GiftBubble({
         />
       </View>
 
-      <Text
+      <SairaText
         style={[styles.giftName, mine ? styles.mineText : styles.theirsText]}
         numberOfLines={1}
       >
         {gift.name}
-      </Text>
+      </SairaText>
 
       {!!note && (
         <View style={styles.noteContainer}>
-          <Text
+          <SairaText
             style={[
               styles.noteText,
               mine ? styles.mineNoteText : styles.theirsNoteText,
             ]}
           >
             "{note}"
-          </Text>
+          </SairaText>
         </View>
       )}
 
       <View style={styles.footerRow}>
-        <Text
+        <SairaText
           style={[
             styles.actionLabel,
             mine ? styles.mineSubText : styles.theirsSubText,
           ]}
         >
           {mine ? "You sent a virtual gift" : "Sent you a virtual gift"}
-        </Text>
+        </SairaText>
       </View>
     </Pressable>
   );

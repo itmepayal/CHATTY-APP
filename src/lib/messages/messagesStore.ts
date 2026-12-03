@@ -470,6 +470,7 @@ function mergeConversationLists(
     const normalized: ChatMessage = {
       ...rawMsg,
       id: String(raw.id || raw._id || ""),
+      isForwarded: rawMsg.isForwarded ?? localExisting?.isForwarded ?? false,
       status: (raw.status as ClientMessageStatus) || "sent",
       ...(useLocalPlaintext
         ? {
@@ -590,6 +591,7 @@ function upsertMessageInChat(chatId: string, incoming: ChatMessage) {
           (incoming.clientId && m.clientId === incoming.clientId)
             ? {
                 ...incoming,
+                isForwarded: incoming.isForwarded ?? m.isForwarded ?? false,
                 _optimistic: false,
                 uploadProgress: undefined,
                 sendError: null,

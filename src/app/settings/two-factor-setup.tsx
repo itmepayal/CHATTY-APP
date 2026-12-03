@@ -1,3 +1,4 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Keyboard, Share, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -178,10 +179,10 @@ export default function TwoFactorSetup() {
         <Ionicons name={icon} size={18} color={p.primary} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={st.stepTitle}>{title}</Text>
-        <Text style={st.stepText}>{text}</Text>
+        <SairaText style={st.stepTitle}>{title}</SairaText>
+        <SairaText style={st.stepText}>{text}</SairaText>
       </View>
-      <Text style={st.stepIndex}>{n}</Text>
+      <SairaText style={st.stepIndex}>{n}</SairaText>
     </View>
   );
 

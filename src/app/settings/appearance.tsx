@@ -1,3 +1,4 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, {
   useCallback,
   useEffect,
@@ -5,17 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import {
-  Animated,
-  LayoutAnimation,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  UIManager,
-  View,
-  useWindowDimensions,
-} from "react-native";
+import { Animated, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, UIManager, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
@@ -248,19 +239,19 @@ function ThemeCard({
 
         <View style={s.cardFoot}>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text
+            <SairaText
               style={[s.cardName, selected && { fontFamily: fonts.semiBold }]}
               numberOfLines={1}
             >
               {cap(name)}
-            </Text>
+            </SairaText>
             <View style={s.cardModeRow}>
               <Ionicons
                 name={dark ? "moon" : "sunny"}
                 size={10}
                 color={p.muted}
               />
-              <Text style={s.cardMode}>{dark ? "Dark" : "Light"}</Text>
+              <SairaText style={s.cardMode}>{dark ? "Dark" : "Light"}</SairaText>
             </View>
           </View>
           <View style={s.checkOff}>
@@ -332,7 +323,7 @@ function Preview({ a, s }: { a: Appearance; s: Styles }) {
             <View
               style={[s.pAvatar, { backgroundColor: alpha(c.primary, 0.18) }]}
             >
-              <Text style={[s.pAvatarText, { color: c.primary }]}>J</Text>
+              <SairaText style={[s.pAvatarText, { color: c.primary }]}>J</SairaText>
               <View
                 style={[
                   s.pOnline,
@@ -341,10 +332,10 @@ function Preview({ a, s }: { a: Appearance; s: Styles }) {
               />
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={[s.pName, { color: c.text }]} numberOfLines={1}>
+              <SairaText style={[s.pName, { color: c.text }]} numberOfLines={1}>
                 John Duo
-              </Text>
-              <Text style={[s.pStatus, { color: c.online }]}>Online</Text>
+              </SairaText>
+              <SairaText style={[s.pStatus, { color: c.online }]}>Online</SairaText>
             </View>
             <Ionicons name="call-outline" size={14} color={c.muted} />
             <Ionicons name="ellipsis-vertical" size={14} color={c.muted} />
@@ -355,7 +346,7 @@ function Preview({ a, s }: { a: Appearance; s: Styles }) {
             <View
               style={[s.pDayChip, { backgroundColor: alpha(c.muted, 0.16) }]}
             >
-              <Text style={[s.pDayText, { color: c.muted }]}>Today</Text>
+              <SairaText style={[s.pDayText, { color: c.muted }]}>Today</SairaText>
             </View>
 
             {MESSAGES.map((m) => {
@@ -371,7 +362,7 @@ function Preview({ a, s }: { a: Appearance; s: Styles }) {
                     m.mine ? mineStyle : theirsStyle,
                   ]}
                 >
-                  <Text
+                  <SairaText
                     style={{
                       fontFamily: secondaryFonts.regular,
                       fontSize: fs,
@@ -380,17 +371,17 @@ function Preview({ a, s }: { a: Appearance; s: Styles }) {
                     }}
                   >
                     {m.text}
-                  </Text>
+                  </SairaText>
                   {time && (
                     <View style={s.pMeta}>
-                      <Text
+                      <SairaText
                         style={[
                           s.pMetaText,
                           { color: m.mine ? alpha(onSent, 0.75) : c.muted },
                         ]}
                       >
                         {time}
-                      </Text>
+                      </SairaText>
                       {m.mine && (
                         <Ionicons
                           name="checkmark-done"
@@ -408,12 +399,12 @@ function Preview({ a, s }: { a: Appearance; s: Styles }) {
           {/* Composer */}
           <View style={[s.pComposer, { borderTopColor: c.border }]}>
             <View style={[s.pInput, { backgroundColor: alpha(c.muted, 0.14) }]}>
-              <Text
+              <SairaText
                 style={[s.pInputText, { color: c.muted }]}
                 numberOfLines={1}
               >
                 Type a message
-              </Text>
+              </SairaText>
               <Ionicons name="attach-outline" size={14} color={c.muted} />
             </View>
             <View style={[s.pSend, { backgroundColor: c.primary }]}>
@@ -546,9 +537,9 @@ export default function AppearanceScreen() {
             }
             style={({ pressed }) => [s.moreBtn, pressed && { opacity: 0.7 }]}
           >
-            <Text style={s.moreText}>
+            <SairaText style={s.moreText}>
               {expanded ? "Show less" : `Show all ${filtered.length} themes`}
-            </Text>
+            </SairaText>
             <Ionicons
               name={expanded ? "chevron-up" : "chevron-down"}
               size={14}

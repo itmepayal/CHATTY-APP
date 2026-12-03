@@ -1,10 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React, { memo } from "react";
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import {
@@ -52,7 +48,7 @@ export const StoryTray = memo(function StoryTray() {
       ]}
     >
       <View style={s.headerRow}>
-        <Text style={[s.heading, { color: p.text2 }]}>Stories</Text>
+        <SairaText style={[s.heading, { color: p.muted }]}>Stories</SairaText>
         <View style={s.headerActions}>
           {hasOwnStories && (
             <Pressable
@@ -63,9 +59,9 @@ export const StoryTray = memo(function StoryTray() {
               style={[s.managePill, { backgroundColor: alpha(p.primary, 0.1) }]}
             >
               <Ionicons name="albums-outline" size={12} color={p.primary} />
-              <Text style={[s.manageText, { color: p.primary }]}>
+              <SairaText style={[s.manageText, { color: p.primary }]}>
                 Your Stories ({myStoryCount})
-              </Text>
+              </SairaText>
             </Pressable>
           )}
           <Pressable
@@ -76,7 +72,7 @@ export const StoryTray = memo(function StoryTray() {
             style={[s.managePill, { backgroundColor: alpha(p.primary, 0.1) }]}
           >
             <Ionicons name="add" size={13} color={p.primary} />
-            <Text style={[s.manageText, { color: p.primary }]}>Add</Text>
+            <SairaText style={[s.manageText, { color: p.primary }]}>Add</SairaText>
           </Pressable>
         </View>
       </View>
@@ -175,9 +171,9 @@ export const StoryTray = memo(function StoryTray() {
                 </Pressable>
               )}
             </Pressable>
-            <Text style={[s.label, { color: p.text }]} numberOfLines={1}>
+            <SairaText style={[s.label, { color: p.text }]} numberOfLines={1}>
               {hasOwnStories ? "Your Story" : "Add Story"}
-            </Text>
+            </SairaText>
           </View>
 
           {/* Contacts / Feed Stories */}
@@ -238,18 +234,18 @@ export const StoryTray = memo(function StoryTray() {
                           },
                         ]}
                       >
-                        <Text
+                        <SairaText
                           style={[
                             s.countBadgeText,
                             { color: group.hasUnseen ? "#FFFFFF" : p.text2 },
                           ]}
                         >
                           {group.stories.length}
-                        </Text>
+                        </SairaText>
                       </View>
                     )}
                   </Pressable>
-                  <Text
+                  <SairaText
                     style={[
                       s.label,
                       {
@@ -262,7 +258,7 @@ export const StoryTray = memo(function StoryTray() {
                     numberOfLines={1}
                   >
                     {firstWord}
-                  </Text>
+                  </SairaText>
                 </View>
               );
             })}
@@ -287,8 +283,9 @@ const s = StyleSheet.create({
   },
   heading: {
     fontFamily: fonts.semiBold,
-    fontSize: 12,
-    letterSpacing: 0.6,
+    fontSize: 10,
+    lineHeight: 14,
+    letterSpacing: 0.9,
     textTransform: "uppercase",
     includeFontPadding: false,
   },

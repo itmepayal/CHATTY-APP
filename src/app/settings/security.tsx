@@ -1,3 +1,4 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -502,9 +503,9 @@ export default function Security() {
             ]}
           >
             <ActivityIndicator size="small" color={p.primary} />
-            <Text style={[localStyles.skeletonText, { color: p.muted }]}>
+            <SairaText style={[localStyles.skeletonText, { color: p.muted }]}>
               Checking two-factor protection status...
-            </Text>
+            </SairaText>
           </View>
         ) : twoFA !== null ? (
           <IntroCard
@@ -596,9 +597,9 @@ export default function Security() {
                       { backgroundColor: alpha(SUCCESS, 0.14) },
                     ]}
                   >
-                    <Text style={[localStyles.activeText, { color: SUCCESS }]}>
+                    <SairaText style={[localStyles.activeText, { color: SUCCESS }]}>
                       Active
-                    </Text>
+                    </SairaText>
                   </View>
                 }
               />
@@ -695,9 +696,9 @@ export default function Security() {
                   { backgroundColor: alpha(e2eeToneColor, 0.14) },
                 ]}
               >
-                <Text style={[localStyles.activeText, { color: e2eeToneColor }]}>
+                <SairaText style={[localStyles.activeText, { color: e2eeToneColor }]}>
                   {e2eeDisplay.label}
-                </Text>
+                </SairaText>
               </View>
             }
           />
@@ -804,9 +805,9 @@ export default function Security() {
               { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.line },
             ]}
           >
-            <Text style={[localStyles.detailsToggleText, { color: p.muted }]}>
+            <SairaText style={[localStyles.detailsToggleText, { color: p.muted }]}>
               Details
-            </Text>
+            </SairaText>
             <Ionicons
               name={detailsExpanded ? "chevron-up" : "chevron-down"}
               size={16}
@@ -815,24 +816,24 @@ export default function Security() {
           </Pressable>
           {detailsExpanded && (
             <View style={[localStyles.detailsBody, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.line }]}>
-              <Text style={[localStyles.detailsLine, { color: p.muted }]}>
+              <SairaText style={[localStyles.detailsLine, { color: p.muted }]}>
                 Status: {e2eeDisplay.label} ({e2eeStatus})
-              </Text>
+              </SairaText>
               {!!e2eeDiag && (
                 <>
-                  <Text style={[localStyles.detailsLine, { color: p.muted }]}>
+                  <SairaText style={[localStyles.detailsLine, { color: p.muted }]}>
                     Device ID: {e2eeDiag.deviceId.slice(0, 8)}…
-                  </Text>
-                  <Text style={[localStyles.detailsLine, { color: p.muted }]}>
+                  </SairaText>
+                  <SairaText style={[localStyles.detailsLine, { color: p.muted }]}>
                     Local key: {e2eeDiag.localFingerprint} · Server key: {e2eeDiag.serverFingerprint} ({e2eeDiag.keysMatch ? "Match" : "Mismatch"})
-                  </Text>
+                  </SairaText>
                 </>
               )}
               {!!technicalError && (
-                <Text style={[localStyles.detailsLine, { color: DANGER }]}>
+                <SairaText style={[localStyles.detailsLine, { color: DANGER }]}>
                   {e2eeDiag?.lastErrorCode ? `[${e2eeDiag.lastErrorCode}] ` : ""}
                   {technicalError}
-                </Text>
+                </SairaText>
               )}
             </View>
           )}
@@ -859,14 +860,14 @@ export default function Security() {
                 sub={e2eeDiag?.serverFingerprint || "Not registered"}
                 right={
                   e2eeDiag ? (
-                    <Text
+                    <SairaText
                       style={[
                         localStyles.activeText,
                         { color: e2eeDiag.keysMatch ? SUCCESS : WARN },
                       ]}
                     >
                       {e2eeDiag.keysMatch ? "Match" : "Mismatch"}
-                    </Text>
+                    </SairaText>
                   ) : undefined
                 }
               />

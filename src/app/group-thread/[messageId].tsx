@@ -1,14 +1,6 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  FlatList,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -161,7 +153,6 @@ export default function GroupThreadScreen() {
         style={[
           s.header,
           {
-            paddingTop: insets.top + 4,
             backgroundColor: tokens.card,
             borderBottomColor: tokens.border,
           },
@@ -173,22 +164,22 @@ export default function GroupThreadScreen() {
           onPress={() => router.back()}
         />
         <View style={s.headerBody}>
-          <Text style={[s.headerTitle, { color: tokens.text }]}>
+          <SairaText style={[s.headerTitle, { color: tokens.text }]}>
             Group Thread
-          </Text>
-          <Text style={[s.headerSub, { color: tokens.muted }]}>
+          </SairaText>
+          <SairaText style={[s.headerSub, { color: tokens.muted }]}>
             {activeThread?.totalReplies ?? replies.length}{" "}
             {(activeThread?.totalReplies ?? replies.length) === 1
               ? "reply"
               : "replies"}
-          </Text>
+          </SairaText>
         </View>
         <View style={{ width: 40 }} />
       </View>
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior="padding"
       >
         {parent && (
           <View
@@ -200,19 +191,24 @@ export default function GroupThreadScreen() {
               },
             ]}
           >
-            <View style={s.parentRow}>
-              <Ionicons
-                name="chatbox-ellipses-outline"
-                size={16}
-                color={tokens.primary}
-              />
-              <Text style={[s.parentLabel, { color: tokens.primary }]}>
-                {resolveSenderName(parent)}
-              </Text>
+            <View
+              style={[s.parentAccent, { backgroundColor: tokens.primary }]}
+            />
+            <View style={s.parentContent}>
+              <View style={s.parentRow}>
+                <Ionicons
+                  name="chatbox-ellipses-outline"
+                  size={16}
+                  color={tokens.primary}
+                />
+                <SairaText style={[s.parentLabel, { color: tokens.primary }]}>
+                  {resolveSenderName(parent)}
+                </SairaText>
+              </View>
+              <SairaText style={[s.parentText, { color: tokens.text }]} numberOfLines={3}>
+                {parent.text || "Attachment"}
+              </SairaText>
             </View>
-            <Text style={[s.parentText, { color: tokens.text }]} numberOfLines={3}>
-              {parent.text || "Attachment"}
-            </Text>
           </View>
         )}
 
@@ -297,9 +293,9 @@ export default function GroupThreadScreen() {
                   {activeThread?.loadingMore ? (
                     <ActivityIndicator size="small" color={tokens.primary} />
                   ) : (
-                    <Text style={[s.loadMoreText, { color: tokens.primary }]}>
+                    <SairaText style={[s.loadMoreText, { color: tokens.primary }]}>
                       Load more replies
-                    </Text>
+                    </SairaText>
                   )}
                 </Pressable>
               ) : undefined
@@ -343,8 +339,8 @@ const s = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 10,
-    paddingBottom: 10,
+    height: 56,
+    paddingHorizontal: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   headerBody: {
@@ -360,9 +356,19 @@ const s = StyleSheet.create({
     fontSize: 12,
   },
   parentCard: {
-    paddingHorizontal: 14,
+    flexDirection: "row",
+    alignItems: "stretch",
+    paddingHorizontal: 12,
     paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 10,
+  },
+  parentAccent: {
+    width: 3,
+    borderRadius: 2,
+  },
+  parentContent: {
+    flex: 1,
     gap: 4,
   },
   parentRow: {

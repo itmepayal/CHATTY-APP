@@ -1,14 +1,7 @@
+import { SairaText } from "../components/ui/SairaText";
 import "../lib/polyfills/crypto";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Animated,
-  Keyboard,
-  LayoutChangeEvent,
-  Platform,
-  Pressable,
-  Text,
-  View,
-} from "react-native";
+import { Animated, Keyboard, LayoutChangeEvent, Platform, Pressable, View } from "react-native";
 import { Tabs, useRouter, useSegments } from "expo-router";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import * as Linking from "expo-linking";
@@ -18,7 +11,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFonts } from "expo-font";
 import { ThemeProvider, makeUseStyles, useTheme } from "../theme/theme";
 import { APP_FONT_ASSETS } from "../theme/fontAssets";
-import { usePalette } from "../components/ui";
+import { BrandedLoadingScreen } from "../components/ui/BrandedLoadingScreen";
 import { authApi } from "../lib/api/auth.api";
 import { setUnauthorizedHandler } from "../lib/api/client";
 import { extractResetTokenFromDeepLink } from "../lib/navigation/deepLinks";
@@ -119,7 +112,6 @@ const ALLOW_WHEN_AUTHED_PUBLIC_PATHS = [
 function AuthGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const segments = useSegments();
-  const p = usePalette();
   const [authed, setAuthed] = useState<boolean | null>(authState.get());
   const handledUrlRef = useRef<string | null>(null);
 
@@ -227,9 +219,10 @@ function AuthGate({ children }: { children: React.ReactNode }) {
             left: 0,
             right: 0,
             bottom: 0,
-            backgroundColor: p.bg,
           }}
-        />
+        >
+          <BrandedLoadingScreen />
+        </View>
       )}
       {authed === true ? <AppLockScreen /> : null}
       {authed === true ? <ChatUnlockModal /> : null}
@@ -393,17 +386,17 @@ function TabItem({
           />
           {badge != null && (
             <View style={styles.badge}>
-              <Text style={styles.badgeText}>{badge}</Text>
+              <SairaText style={styles.badgeText}>{badge}</SairaText>
             </View>
           )}
         </Animated.View>
 
-        <Text
+        <SairaText
           numberOfLines={1}
           style={[styles.label, focused && styles.labelActive]}
         >
           {cfg?.title ?? routeName}
-        </Text>
+        </SairaText>
       </Animated.View>
     </Pressable>
   );

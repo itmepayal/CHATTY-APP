@@ -1,13 +1,6 @@
+import { SairaText } from "../components/ui/SairaText";
 import React, { memo, useCallback, useMemo, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  RefreshControl,
-  SectionList,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, SectionList, StyleSheet, View } from "react-native";
 import ReanimatedSwipeable, {
   type SwipeableMethods,
 } from "react-native-gesture-handler/ReanimatedSwipeable";
@@ -146,9 +139,9 @@ const SwipeAction = memo(function SwipeAction({
       ]}
     >
       <Ionicons name={icon} size={19} color={foreground} />
-      <Text style={[s.swipeBtnText, { color: foreground }]} numberOfLines={1}>
+      <SairaText style={[s.swipeBtnText, { color: foreground }]} numberOfLines={1}>
         {label}
-      </Text>
+      </SairaText>
     </Pressable>
   );
 });
@@ -186,12 +179,12 @@ const StatusBanner = memo(function StatusBanner({
           size={18}
           color={fg}
         />
-        <Text
+        <SairaText
           style={[s.bannerText, { color: offline ? p.text : p.danger }]}
           numberOfLines={2}
         >
           {message}
-        </Text>
+        </SairaText>
         <Pressable
           onPress={onRetry}
           accessibilityRole="button"
@@ -199,7 +192,7 @@ const StatusBanner = memo(function StatusBanner({
           hitSlop={8}
           style={s.retryChip}
         >
-          <Text style={[s.retryText, { color: p.primary }]}>Retry</Text>
+          <SairaText style={[s.retryText, { color: p.primary }]}>Retry</SairaText>
         </Pressable>
       </View>
     </View>
@@ -241,14 +234,14 @@ const SegmentTab = memo(function SegmentTab({
       accessibilityLabel={accessibilityLabel}
       style={[s.segmentBtn, active && s.segmentBtnActive]}
     >
-      <Text style={[s.segmentText, active && s.segmentTextActive]}>
+      <SairaText style={[s.segmentText, active && s.segmentTextActive]}>
         {label}
-      </Text>
+      </SairaText>
       {typeof badge === "number" && badge > 0 && (
         <View style={[s.segmentBadge, { backgroundColor: badgeBg }]}>
-          <Text style={[s.segmentBadgeText, { color: badgeFg }]}>
+          <SairaText style={[s.segmentBadgeText, { color: badgeFg }]}>
             {formatBadge(badge)}
-          </Text>
+          </SairaText>
         </View>
       )}
     </Pressable>
@@ -286,13 +279,13 @@ const ArchivedBanner = memo(function ArchivedBanner({
           color={p.primary}
         />
       </View>
-      <Text style={[s.archivedLabel, { color: p.text }]}>
+      <SairaText style={[s.archivedLabel, { color: p.text }]}>
         {showArchived ? "Back to chats" : "Archived chats"}
-      </Text>
+      </SairaText>
       <View
         style={[s.archivedCountPill, { backgroundColor: alpha(p.muted, 0.16) }]}
       >
-        <Text style={[s.archivedCount, { color: p.muted }]}>{count}</Text>
+        <SairaText style={[s.archivedCount, { color: p.muted }]}>{count}</SairaText>
       </View>
       <Ionicons name="chevron-forward" size={16} color={p.muted} />
     </Pressable>
@@ -1231,31 +1224,37 @@ export default function Chats() {
               !showArchived &&
               tab === "All" &&
               onlinePeople.length > 0 && (
-                <StripSection title="Active now">
-                  {onlinePeople.map((c) => {
-                    const display = getContactDisplayName(c.user, c.nickname);
-                    const uri = !c.user.isPhotoRestricted
-                      ? c.user.avatar?.url
-                      : null;
-                    return (
-                      <StripItem
-                        key={c.user.id}
-                        label={display.split(" ")[0]}
-                        accessibilityLabel={`${display}, online`}
-                        onPress={() => openChat(c.user.id)}
-                        avatar={
-                          <Avatar
-                            name={display}
-                            uri={uri}
-                            tint={getAvatarTint(c.user.id)}
-                            size={46}
-                            online
-                          />
-                        }
-                      />
-                    );
-                  })}
-                </StripSection>
+                <View style={s.activeNowDivider}>
+                  <StripSection
+                    title="Active now"
+                    sectionStyle={s.activeNowSection}
+                  >
+                    {onlinePeople.map((c) => {
+                      const display = getContactDisplayName(c.user, c.nickname);
+                      const uri = !c.user.isPhotoRestricted
+                        ? c.user.avatar?.url
+                        : null;
+                      return (
+                        <StripItem
+                          key={c.user.id}
+                          label={display.split(" ")[0]}
+                          labelStyle={s.activeNowName}
+                          accessibilityLabel={`${display}, online`}
+                          onPress={() => openChat(c.user.id)}
+                          avatar={
+                            <Avatar
+                              name={display}
+                              uri={uri}
+                              tint={getAvatarTint(c.user.id)}
+                              size={46}
+                              online
+                            />
+                          }
+                        />
+                      );
+                    })}
+                  </StripSection>
+                </View>
               )}
           </>
         }
@@ -1564,6 +1563,13 @@ export default function Chats() {
 
 const makeStyles = (p: UiPalette) =>
   StyleSheet.create({
+    activeNowDivider: {
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: p.line,
+      paddingBottom: 12,
+    },
+    activeNowSection: { paddingTop: 14 },
+    activeNowName: { marginTop: 6, lineHeight: 16 },
     /* Segmented control */
     segmentWrap: {
       paddingHorizontal: space.screen,

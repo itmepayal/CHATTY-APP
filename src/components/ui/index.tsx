@@ -1,3 +1,4 @@
+import { SairaTextInput } from "./SairaText";
 import React, {
   useCallback,
   useEffect,
@@ -703,7 +704,7 @@ export function SearchBar({
   return (
     <View style={[s.search, focused && s.searchFocused, style]}>
       <Ionicons name="search" size={17} color={focused ? p.primary : p.muted} />
-      <TextInput
+      <SairaTextInput
         value={value}
         onChangeText={onChangeText}
         onFocus={() => setFocused(true)}
@@ -819,15 +820,17 @@ export const Separator = () => {
 export function StripSection({
   title,
   right,
+  sectionStyle,
   children,
 }: {
   title: string;
   right?: React.ReactNode;
+  sectionStyle?: StyleProp<ViewStyle>;
   children: React.ReactNode;
 }) {
   const s = useStyles();
   return (
-    <View style={s.strip}>
+    <View style={[s.strip, sectionStyle]}>
       <View style={s.stripHeading}>
         <Text style={s.sectionTitle}>{title}</Text>
         {right}
@@ -846,11 +849,13 @@ export function StripSection({
 export function StripItem({
   avatar,
   label,
+  labelStyle,
   onPress,
   accessibilityLabel,
 }: {
   avatar: React.ReactNode;
   label: string;
+  labelStyle?: StyleProp<TextStyle>;
   onPress: () => void;
   accessibilityLabel: string;
 }) {
@@ -863,7 +868,7 @@ export function StripItem({
       style={s.stripItem}
     >
       {avatar}
-      <Text style={s.stripName} numberOfLines={1}>
+      <Text style={[s.stripName, labelStyle]} numberOfLines={1}>
         {label}
       </Text>
     </Pressable>
@@ -1209,7 +1214,7 @@ export function Field(props: TextInputProps) {
   const s = useStyles();
   const p = usePalette();
   return (
-    <TextInput
+    <SairaTextInput
       placeholderTextColor={p.muted}
       {...props}
       style={[s.field, props.style]}

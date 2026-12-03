@@ -1,18 +1,6 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, { useCallback, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Animated,
-  Easing,
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, Animated, Easing, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import {
@@ -274,12 +262,12 @@ export default function Login() {
               </LinearGradient>
             </Animated.View>
 
-            <Text style={[styles.title]} accessibilityRole="header">
+            <SairaText style={[styles.title]} accessibilityRole="header">
               Welcome back 👋
-            </Text>
-            <Text style={[styles.subtitle]}>
+            </SairaText>
+            <SairaText style={[styles.subtitle]}>
               Sign in to continue to your Chatty account
-            </Text>
+            </SairaText>
           </Reveal>
 
           <Reveal reduce={reduce} delay={200} from={60} style={styles.panel}>
@@ -358,7 +346,7 @@ export default function Login() {
                         <ActivityIndicator color={colors.white} />
                       ) : (
                         <>
-                          <Text style={[styles.primaryText]}>Log in</Text>
+                          <SairaText style={[styles.primaryText]}>Log in</SairaText>
                           <Animated.View
                             style={{
                               transform: [
@@ -388,7 +376,7 @@ export default function Login() {
               <Reveal reduce={reduce} delay={500} from={10}>
                 <View style={styles.dividerRow}>
                   <View style={styles.dividerLine} />
-                  <Text style={[styles.or]}>or continue with</Text>
+                  <SairaText style={[styles.or]}>or continue with</SairaText>
                   <View style={styles.dividerLine} />
                 </View>
               </Reveal>
@@ -405,15 +393,15 @@ export default function Login() {
                   ]}
                 >
                   <GoogleIcon size={18} />
-                  <Text style={[styles.socialText]}>Continue with Google</Text>
+                  <SairaText style={[styles.socialText]}>Continue with Google</SairaText>
                 </Pressable>
               </Reveal>
 
               <Reveal reduce={reduce} delay={620} from={8}>
                 <View style={styles.footer}>
-                  <Text style={[styles.footerText]}>
+                  <SairaText style={[styles.footerText]}>
                     Don't have an account?{" "}
-                  </Text>
+                  </SairaText>
                   <Pressable
                     onPress={() => router.replace("/auth/register")}
                     hitSlop={8}
@@ -421,7 +409,7 @@ export default function Login() {
                     accessibilityRole="button"
                     accessibilityLabel="Register"
                   >
-                    <Text style={[styles.footerLink]}>Register</Text>
+                    <SairaText style={[styles.footerLink]}>Register</SairaText>
                   </Pressable>
                 </View>
               </Reveal>

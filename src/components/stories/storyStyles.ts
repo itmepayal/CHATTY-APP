@@ -100,10 +100,10 @@ export const STORY_TEXT_SIZES: Record<StoryTextSize, { fontSize: number; lineHei
 
 export const STORY_FONTS: Record<StoryFont, { label: string; style: TextStyle }> = {
   sans: { label: "Saira", style: { fontFamily: fonts.bold } },
-  serif: { label: "Body", style: { fontFamily: secondaryFonts.bold } },
-  mono: { label: "Mono", style: { fontFamily: "monospace" } },
-  cursive: { label: "Script", style: { fontFamily: fonts.semiBold, fontStyle: "italic" } },
-  handwriting: { label: "Hand", style: { fontFamily: secondaryFonts.semiBold, fontStyle: "italic" } },
+  serif: { label: "Saira Bold", style: { fontFamily: secondaryFonts.bold } },
+  mono: { label: "Saira Spaced", style: { fontFamily: fonts.medium, letterSpacing: 1.5 } },
+  cursive: { label: "Saira Italic", style: { fontFamily: fonts.semiBold, fontStyle: "italic" } },
+  handwriting: { label: "Saira Slanted", style: { fontFamily: secondaryFonts.semiBold, fontStyle: "italic", letterSpacing: 0.3 } },
 };
 
 export const STORY_QUICK_REACTIONS = [

@@ -1,3 +1,4 @@
+import { SairaText } from "../ui/SairaText";
 import React, { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -264,12 +265,12 @@ export default function EmojiPicker({
     <View>
       {/* Typed text preview */}
       <View style={s.previewRow}>
-        <Text
+        <SairaText
           style={[s.previewText, !preview && { color: MUTED }]}
           numberOfLines={1}
         >
           {preview || "Emoji chuno, message me add ho jayega"}
-        </Text>
+        </SairaText>
         <Pressable
           onPress={onBackspace}
           hitSlop={8}
@@ -323,7 +324,7 @@ export default function EmojiPicker({
               pressed && { backgroundColor: SURFACE },
             ]}
           >
-            <Text style={s.emoji}>{e}</Text>
+            <SairaText style={s.emoji}>{e}</SairaText>
           </Pressable>
         ))}
       </ScrollView>

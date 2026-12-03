@@ -1,5 +1,6 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, { useCallback, useMemo, useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -107,10 +108,10 @@ export default function ForwardMessageScreen() {
           onPress={() => router.back()}
         />
         <View style={s.headerBody}>
-          <Text style={[s.title, { color: tokens.text }]}>Forward To</Text>
-          <Text style={[s.sub, { color: tokens.muted }]}>
+          <SairaText style={[s.title, { color: tokens.text }]}>Forward To</SairaText>
+          <SairaText style={[s.sub, { color: tokens.muted }]}>
             Select up to {MAX_FORWARD_TARGETS} contacts ({selectedIds.length}/{MAX_FORWARD_TARGETS})
-          </Text>
+          </SairaText>
         </View>
       </View>
 
@@ -149,12 +150,12 @@ export default function ForwardMessageScreen() {
                 online={Boolean(item.isOnline)}
               />
               <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={[s.name, { color: tokens.text }]} numberOfLines={1}>
+                <SairaText style={[s.name, { color: tokens.text }]} numberOfLines={1}>
                   {display}
-                </Text>
-                <Text style={[s.handle, { color: tokens.muted }]} numberOfLines={1}>
+                </SairaText>
+                <SairaText style={[s.handle, { color: tokens.muted }]} numberOfLines={1}>
                   @{item.username}
-                </Text>
+                </SairaText>
               </View>
               <Ionicons
                 name={picked ? "checkmark-circle" : "ellipse-outline"}

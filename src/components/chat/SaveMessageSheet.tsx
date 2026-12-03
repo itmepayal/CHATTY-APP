@@ -1,12 +1,6 @@
+import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { BottomSheet, PrimaryButton } from "../ui";
 import {
@@ -188,13 +182,13 @@ export function SaveMessageSheet({
         <View style={s.content}>
           <View style={s.headerRow}>
             <View style={{ flex: 1 }}>
-              <Text style={[s.title, { color: tokens.text }]}>
+              <SairaText style={[s.title, { color: tokens.text }]}>
                 {existingRecord ? "Update Saved Message" : "Save Message"}
-              </Text>
+              </SairaText>
               {!!conversationLabel && (
-                <Text style={[s.sub, { color: tokens.muted }]} numberOfLines={1}>
+                <SairaText style={[s.sub, { color: tokens.muted }]} numberOfLines={1}>
                   From: {conversationLabel}
-                </Text>
+                </SairaText>
               )}
             </View>
             <Pressable
@@ -220,9 +214,9 @@ export function SaveMessageSheet({
               ]}
             >
               <Ionicons name="bookmark" size={14} color={tokens.primary} />
-              <Text style={[s.noticeText, { color: tokens.primary }]}>
+              <SairaText style={[s.noticeText, { color: tokens.primary }]}>
                 Already in Saved Messages — changes update your saved copy.
-              </Text>
+              </SairaText>
             </View>
           )}
 
@@ -238,16 +232,16 @@ export function SaveMessageSheet({
                 size={12}
                 color={tokens.primary}
               />
-              <Text style={[s.previewMetaText, { color: tokens.textSecondary }]}>
+              <SairaText style={[s.previewMetaText, { color: tokens.textSecondary }]}>
                 {messageModel === "GroupMessage" ? "Group message" : "Direct message"}
-              </Text>
+              </SairaText>
             </View>
-            <Text style={[s.previewText, { color: tokens.text }]} numberOfLines={3}>
+            <SairaText style={[s.previewText, { color: tokens.text }]} numberOfLines={3}>
               {previewBody}
-            </Text>
+            </SairaText>
           </View>
 
-          <Text style={[s.label, { color: tokens.textSecondary }]}>CATEGORY</Text>
+          <SairaText style={[s.label, { color: tokens.textSecondary }]}>CATEGORY</SairaText>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -269,21 +263,21 @@ export function SaveMessageSheet({
                     },
                   ]}
                 >
-                  <Text
+                  <SairaText
                     style={[
                       s.chipText,
                       { color: active ? tokens.onPrimary : tokens.text },
                     ]}
                   >
                     {cat}
-                  </Text>
+                  </SairaText>
                 </Pressable>
               );
             })}
           </ScrollView>
 
-          <Text style={[s.label, { color: tokens.textSecondary }]}>FOLDER</Text>
-          <TextInput
+          <SairaText style={[s.label, { color: tokens.textSecondary }]}>FOLDER</SairaText>
+          <SairaTextInput
             value={folder}
             onChangeText={setFolder}
             placeholder="General"
@@ -324,22 +318,22 @@ export function SaveMessageSheet({
                     size={12}
                     color={active ? tokens.primary : tokens.muted}
                   />
-                  <Text
+                  <SairaText
                     style={[
                       s.miniChipText,
                       { color: active ? tokens.primary : tokens.textSecondary },
                     ]}
                   >
                     {f}
-                  </Text>
+                  </SairaText>
                 </Pressable>
               );
             })}
           </ScrollView>
 
-          <Text style={[s.label, { color: tokens.textSecondary }]}>TAGS</Text>
+          <SairaText style={[s.label, { color: tokens.textSecondary }]}>TAGS</SairaText>
           <View style={s.tagInputRow}>
-            <TextInput
+            <SairaTextInput
               value={tagDraft}
               onChangeText={(t) => {
                 if (t.endsWith(",")) {
@@ -366,7 +360,7 @@ export function SaveMessageSheet({
               onPress={() => addTag(tagDraft)}
               style={[s.addTagBtn, { backgroundColor: alpha(tokens.primary, 0.14) }]}
             >
-              <Text style={[s.addTagText, { color: tokens.primary }]}>Add</Text>
+              <SairaText style={[s.addTagText, { color: tokens.primary }]}>Add</SairaText>
             </Pressable>
           </View>
 
@@ -384,9 +378,9 @@ export function SaveMessageSheet({
                     },
                   ]}
                 >
-                  <Text style={[s.selectedTagText, { color: tokens.primary }]}>
+                  <SairaText style={[s.selectedTagText, { color: tokens.primary }]}>
                     #{t}
-                  </Text>
+                  </SairaText>
                   <Ionicons name="close" size={12} color={tokens.primary} />
                 </Pressable>
               ))}
@@ -408,23 +402,23 @@ export function SaveMessageSheet({
                     { backgroundColor: tokens.card, borderColor: tokens.border },
                   ]}
                 >
-                  <Text style={[s.miniChipText, { color: tokens.textSecondary }]}>
+                  <SairaText style={[s.miniChipText, { color: tokens.textSecondary }]}>
                     + #{t}
-                  </Text>
+                  </SairaText>
                 </Pressable>
               ))}
             </ScrollView>
           )}
 
           <View style={s.labelRow}>
-            <Text style={[s.label, { color: tokens.textSecondary }]}>
+            <SairaText style={[s.label, { color: tokens.textSecondary }]}>
               PERSONAL NOTE (OPTIONAL)
-            </Text>
-            <Text style={[s.countText, { color: tokens.muted }]}>
+            </SairaText>
+            <SairaText style={[s.countText, { color: tokens.muted }]}>
               {note.length}/{SAVED_NOTE_MAX_LENGTH}
-            </Text>
+            </SairaText>
           </View>
-          <TextInput
+          <SairaTextInput
             value={note}
             onChangeText={setNote}
             placeholder="Add context or why you saved this..."
@@ -442,7 +436,7 @@ export function SaveMessageSheet({
           />
 
           {!!error && (
-            <Text style={[s.errorText, { color: tokens.danger }]}>{error}</Text>
+            <SairaText style={[s.errorText, { color: tokens.danger }]}>{error}</SairaText>
           )}
 
           <View style={{ marginTop: 14 }}>

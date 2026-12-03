@@ -1,3 +1,4 @@
+import { SairaText } from "../ui/SairaText";
 import React from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -40,7 +41,7 @@ function MetaItem({
   return (
     <View style={metaStyles.row}>
       <Ionicons name={icon} size={14} color={iconColor} />
-      <Text
+      <SairaText
         numberOfLines={1}
         style={[
           metaStyles.text,
@@ -54,7 +55,7 @@ function MetaItem({
         ]}
       >
         {text}
-      </Text>
+      </SairaText>
     </View>
   );
 }
@@ -115,19 +116,19 @@ export function SessionCard({
         </View>
 
         <View style={st.info}>
-          <Text style={st.name} numberOfLines={2}>
+          <SairaText style={st.name} numberOfLines={2}>
             {s.title}
-          </Text>
+          </SairaText>
           {!!secondaryLine && (
-            <Text style={st.meta} numberOfLines={1}>
+            <SairaText style={st.meta} numberOfLines={1}>
               {secondaryLine}
-            </Text>
+            </SairaText>
           )}
         </View>
 
         {s.current ? (
           <View style={st.badge}>
-            <Text style={st.badgeText}>This device</Text>
+            <SairaText style={st.badgeText}>This device</SairaText>
           </View>
         ) : null}
       </View>
@@ -191,9 +192,9 @@ export function SessionCard({
         ) : (
           <Ionicons name="log-out-outline" size={16} color={DANGER} />
         )}
-        <Text style={st.signOutText}>
+        <SairaText style={st.signOutText}>
           {revokingThis ? "Signing out..." : "Sign out this device"}
-        </Text>
+        </SairaText>
       </Pressable>
     </View>
   );

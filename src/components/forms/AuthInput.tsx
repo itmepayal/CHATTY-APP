@@ -1,13 +1,6 @@
+import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { forwardRef, memo, useState } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  TextInputProps,
-  Platform,
-} from "react-native";
+import { View, TextInput, TouchableOpacity, StyleSheet, TextInputProps, Platform } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { alpha, makeUseStyles, useTheme } from "../../theme/theme";
 
@@ -66,14 +59,14 @@ const AuthInput = forwardRef<AuthInputRef, Props>(function AuthInput(
   return (
     <View style={styles.wrap}>
       <View style={styles.labelRow}>
-        <Text style={styles.label}>{label}</Text>
+        <SairaText style={styles.label}>{label}</SairaText>
 
         {errorInline ? (
           <View style={styles.errorInline}>
             <Ionicons name="alert-circle" size={11} color={colors.error} />
-            <Text style={styles.errorText} numberOfLines={1}>
+            <SairaText style={styles.errorText} numberOfLines={1}>
               {error}
-            </Text>
+            </SairaText>
           </View>
         ) : rightLabel ? (
           <TouchableOpacity
@@ -81,7 +74,7 @@ const AuthInput = forwardRef<AuthInputRef, Props>(function AuthInput(
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessibilityRole="button"
           >
-            <Text style={styles.right}>{rightLabel}</Text>
+            <SairaText style={styles.right}>{rightLabel}</SairaText>
           </TouchableOpacity>
         ) : null}
       </View>
@@ -103,7 +96,7 @@ const AuthInput = forwardRef<AuthInputRef, Props>(function AuthInput(
           />
         ) : null}
 
-        <TextInput
+        <SairaTextInput
           ref={ref}
           style={styles.input}
           placeholderTextColor={colors.mutedText}
@@ -153,9 +146,9 @@ const AuthInput = forwardRef<AuthInputRef, Props>(function AuthInput(
       {errorBelow ? (
         <View style={styles.errorBelow}>
           <Ionicons name="alert-circle" size={11} color={colors.error} />
-          <Text style={styles.errorText} numberOfLines={1}>
+          <SairaText style={styles.errorText} numberOfLines={1}>
             {error}
-          </Text>
+          </SairaText>
         </View>
       ) : null}
     </View>

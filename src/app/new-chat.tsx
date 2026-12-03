@@ -1,14 +1,6 @@
+import { SairaText } from "../components/ui/SairaText";
 import React, { memo, useCallback, useEffect, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  BackHandler,
-  FlatList,
-  Pressable,
-  RefreshControl,
-  SectionList,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, BackHandler, FlatList, Pressable, RefreshControl, SectionList, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -146,23 +138,23 @@ const SearchResultRow = memo(function SearchResultRow({
 
       <Avatar name={item.fullName} uri={item.avatar?.url} tint={tint} size={46} />
       <View style={s.searchInfo}>
-        <Text style={s.searchName} numberOfLines={1}>
+        <SairaText style={s.searchName} numberOfLines={1}>
           {item.fullName}
-        </Text>
-        <Text style={s.searchSub} numberOfLines={1}>
+        </SairaText>
+        <SairaText style={s.searchSub} numberOfLines={1}>
           @{item.username}
           {typeof item.mutualCount === "number" && item.mutualCount > 0
             ? ` · ${item.mutualCount} mutual`
             : ""}
-        </Text>
+        </SairaText>
       </View>
 
       {bulkMode ? (
         !selectable ? (
           <View style={s.pillMuted}>
-            <Text style={s.pillMutedText}>
+            <SairaText style={s.pillMutedText}>
               {rel === "connected" ? "In contacts" : "Blocked"}
-            </Text>
+            </SairaText>
           </View>
         ) : null
       ) : rel === "connected" ? (
@@ -172,7 +164,7 @@ const SearchResultRow = memo(function SearchResultRow({
           accessibilityLabel={`In contacts, message ${item.fullName}`}
           style={s.pillSecondary}
         >
-          <Text style={s.pillSecondaryText}>In Contacts</Text>
+          <SairaText style={s.pillSecondaryText}>In Contacts</SairaText>
         </Pressable>
       ) : rel === "request_sent" ? (
         <Pressable
@@ -185,7 +177,7 @@ const SearchResultRow = memo(function SearchResultRow({
           {cancelling ? (
             <ActivityIndicator size="small" color={p.text2} />
           ) : (
-            <Text style={s.pillMutedText}>Request Sent</Text>
+            <SairaText style={s.pillMutedText}>Request Sent</SairaText>
           )}
         </Pressable>
       ) : rel === "incoming_request" ? (
@@ -200,7 +192,7 @@ const SearchResultRow = memo(function SearchResultRow({
             {rejecting ? (
               <ActivityIndicator size="small" color={p.danger} />
             ) : (
-              <Text style={[s.pillMutedText, { color: p.danger }]}>Reject</Text>
+              <SairaText style={[s.pillMutedText, { color: p.danger }]}>Reject</SairaText>
             )}
           </Pressable>
           <Pressable
@@ -213,13 +205,13 @@ const SearchResultRow = memo(function SearchResultRow({
             {accepting ? (
               <ActivityIndicator size="small" color={p.onPrimary} />
             ) : (
-              <Text style={s.pillPrimaryText}>Accept</Text>
+              <SairaText style={s.pillPrimaryText}>Accept</SairaText>
             )}
           </Pressable>
         </View>
       ) : rel === "blocked" ? (
         <View style={s.pillMuted}>
-          <Text style={[s.pillMutedText, { color: p.danger }]}>Blocked</Text>
+          <SairaText style={[s.pillMutedText, { color: p.danger }]}>Blocked</SairaText>
         </View>
       ) : (
         <Pressable
@@ -232,7 +224,7 @@ const SearchResultRow = memo(function SearchResultRow({
           {sending ? (
             <ActivityIndicator size="small" color={p.onPrimary} />
           ) : (
-            <Text style={s.pillPrimaryText}>Add</Text>
+            <SairaText style={s.pillPrimaryText}>Add</SairaText>
           )}
         </Pressable>
       )}
@@ -596,9 +588,9 @@ export default function NewChat() {
                       }
                       style={s.bulkToggleBtn}
                     >
-                      <Text style={[s.bulkToggleText, { color: p.primary }]}>
+                      <SairaText style={[s.bulkToggleText, { color: p.primary }]}>
                         {bulkMode ? "Cancel" : "Select"}
-                      </Text>
+                      </SairaText>
                     </Pressable>
                   )}
                 </View>
@@ -644,18 +636,18 @@ export default function NewChat() {
                 ]}
               >
                 <View style={s.bulkMeta}>
-                  <Text style={s.bulkCountText}>
+                  <SairaText style={s.bulkCountText}>
                     {selectedCount} selected
-                  </Text>
+                  </SairaText>
                   {selectedCount > 0 && (
                     <Pressable
                       onPress={() => setSelectedMap({})}
                       accessibilityRole="button"
                       accessibilityLabel="Clear selection"
                     >
-                      <Text style={[s.bulkClearText, { color: p.primary }]}>
+                      <SairaText style={[s.bulkClearText, { color: p.primary }]}>
                         Clear
-                      </Text>
+                      </SairaText>
                     </Pressable>
                   )}
                 </View>
@@ -674,11 +666,11 @@ export default function NewChat() {
                   {bulkPending ? (
                     <ActivityIndicator size="small" color={p.onPrimary} />
                   ) : (
-                    <Text style={s.bulkAddBtnText}>
+                    <SairaText style={s.bulkAddBtnText}>
                       {selectedCount > 0
                         ? `Add ${selectedCount} contact${selectedCount === 1 ? "" : "s"}`
                         : "Select users"}
-                    </Text>
+                    </SairaText>
                   )}
                 </Pressable>
               </View>

@@ -1,11 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React, { useMemo, useRef, useState } from "react";
-import {
-  LayoutChangeEvent,
-  PanResponder,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { LayoutChangeEvent, PanResponder, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { alpha } from "../../theme/theme";
 import { Text, fonts, usePalette } from "../ui";
@@ -92,14 +87,14 @@ export function NotificationVolumeSlider({
   return (
     <View style={[st.wrap, disabled && { opacity: 0.45 }]}>
       <View style={st.headerRow}>
-        <Text style={[st.label, { color: p.text2 }]}>Volume level</Text>
+        <SairaText style={[st.label, { color: p.text2 }]}>Volume level</SairaText>
         <View
           style={[
             st.badge,
             { backgroundColor: alpha(p.primary, 0.12) },
           ]}
         >
-          <Text style={[st.badgeText, { color: p.primary }]}>{pct}%</Text>
+          <SairaText style={[st.badgeText, { color: p.primary }]}>{pct}%</SairaText>
         </View>
       </View>
 

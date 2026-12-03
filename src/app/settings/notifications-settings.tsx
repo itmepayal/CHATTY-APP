@@ -1,3 +1,4 @@
+import { SairaText, SairaTextInput } from "../../components/ui/SairaText";
 import React, {
   useCallback,
   useEffect,
@@ -5,22 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import {
-  ActivityIndicator,
-  AppState,
-  BackHandler,
-  Image,
-  Modal,
-  Platform,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Switch,
-  TextInput,
-  View,
-  type StyleProp,
-  type ViewStyle,
-} from "react-native";
+import { ActivityIndicator, AppState, BackHandler, Image, Modal, Platform, Pressable, RefreshControl, StyleSheet, Switch, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { alpha } from "../../theme/theme";
@@ -225,19 +211,19 @@ function Group({
     <View style={st.group}>
       <View style={st.groupHeader}>
         <View style={st.groupHeaderTop}>
-          <Text style={[st.groupTitle, { color: p.text }]}>{title}</Text>
+          <SairaText style={[st.groupTitle, { color: p.text }]}>{title}</SairaText>
           {hint ? (
             <View
               style={[st.hintPill, { backgroundColor: alpha(hintColor, 0.12) }]}
             >
-              <Text style={[st.hintPillText, { color: hintColor }]}>
+              <SairaText style={[st.hintPillText, { color: hintColor }]}>
                 {hint}
-              </Text>
+              </SairaText>
             </View>
           ) : null}
         </View>
         {description ? (
-          <Text style={[st.groupDesc, { color: p.muted }]}>{description}</Text>
+          <SairaText style={[st.groupDesc, { color: p.muted }]}>{description}</SairaText>
         ) : null}
       </View>
       {children}
@@ -269,9 +255,9 @@ function SwitchRow({
     <View style={[st.row, disabled && { opacity: 0.5 }]}>
       <IconTile name={icon} color={color} muted={mutedIcon} />
       <View style={st.rowBody}>
-        <Text style={[st.rowLabel, { color: p.text }]}>{label}</Text>
+        <SairaText style={[st.rowLabel, { color: p.text }]}>{label}</SairaText>
         {sub ? (
-          <Text style={[st.rowSub, { color: p.muted }]}>{sub}</Text>
+          <SairaText style={[st.rowSub, { color: p.muted }]}>{sub}</SairaText>
         ) : null}
       </View>
       <Switch
@@ -319,15 +305,15 @@ function SelectRow({
     >
       <IconTile name={icon} color={color} />
       <View style={st.rowBody}>
-        <Text style={[st.rowLabel, { color: p.text }]}>{label}</Text>
+        <SairaText style={[st.rowLabel, { color: p.text }]}>{label}</SairaText>
         {sub ? (
-          <Text style={[st.rowSub, { color: p.muted }]}>{sub}</Text>
+          <SairaText style={[st.rowSub, { color: p.muted }]}>{sub}</SairaText>
         ) : null}
       </View>
       <View style={st.selectValueWrap}>
-        <Text style={[st.selectValue, { color: p.text2 }]} numberOfLines={1}>
+        <SairaText style={[st.selectValue, { color: p.text2 }]} numberOfLines={1}>
           {value}
-        </Text>
+        </SairaText>
         <Ionicons name="chevron-forward" size={16} color={p.muted} />
       </View>
     </Pressable>
@@ -365,9 +351,9 @@ function Chip({
         pressed && { opacity: 0.8 },
       ]}
     >
-      <Text style={[st.chipText, { color: selected ? p.onPrimary : p.text2 }]}>
+      <SairaText style={[st.chipText, { color: selected ? p.onPrimary : p.text2 }]}>
         {label}
-      </Text>
+      </SairaText>
     </Pressable>
   );
 }
@@ -398,15 +384,15 @@ function StatusTile({
     >
       <Ionicons name={icon} size={16} color={color} />
       <View style={st.flexShrink}>
-        <Text
+        <SairaText
           style={[st.statusTileLabel, { color: p.muted }]}
           numberOfLines={1}
         >
           {label}
-        </Text>
-        <Text style={[st.statusTileValue, { color: p.text }]} numberOfLines={1}>
+        </SairaText>
+        <SairaText style={[st.statusTileValue, { color: p.text }]} numberOfLines={1}>
           {value}
-        </Text>
+        </SairaText>
       </View>
     </View>
   );
@@ -460,9 +446,9 @@ function QuietTimeline({
       </View>
       <View style={st.tlLabels}>
         {TIMELINE_LABELS.map((l, i) => (
-          <Text key={`${l}-${i}`} style={[st.tlLabel, { color: p.muted }]}>
+          <SairaText key={`${l}-${i}`} style={[st.tlLabel, { color: p.muted }]}>
             {l}
-          </Text>
+          </SairaText>
         ))}
       </View>
     </View>
@@ -920,9 +906,9 @@ export default function NotificationsSettings() {
         <>
           <Card style={st.loadingCard}>
             <ActivityIndicator size="small" color={p.primary} />
-            <Text style={[st.loadingText, { color: p.muted }]}>
+            <SairaText style={[st.loadingText, { color: p.muted }]}>
               Loading notification preferences…
-            </Text>
+            </SairaText>
           </Card>
           <Gap />
         </>
@@ -975,26 +961,26 @@ export default function NotificationsSettings() {
               ]}
             >
               {testPreviewBanner.showAvatarInitial ? (
-                <Text style={[st.toastInitial, { color: p.primary }]}>
+                <SairaText style={[st.toastInitial, { color: p.primary }]}>
                   {testPreviewBanner.title.charAt(0).toUpperCase()}
-                </Text>
+                </SairaText>
               ) : (
                 <Ionicons name="notifications" size={16} color={p.primary} />
               )}
             </View>
             <View style={st.flexShrink}>
-              <Text
+              <SairaText
                 style={[st.toastTitle, { color: p.text }]}
                 numberOfLines={1}
               >
                 {testPreviewBanner.title}
-              </Text>
-              <Text
+              </SairaText>
+              <SairaText
                 style={[st.toastBody, { color: p.text2 }]}
                 numberOfLines={2}
               >
                 {testPreviewBanner.body}
-              </Text>
+              </SairaText>
             </View>
             <Pressable
               onPress={() => setTestPreviewBanner(null)}
@@ -1022,14 +1008,14 @@ export default function NotificationsSettings() {
             size={50}
           />
           <View style={st.rowBody}>
-            <Text style={[st.heroTitle, { color: p.text }]}>
+            <SairaText style={[st.heroTitle, { color: p.text }]}>
               {masterActive
                 ? "Notifications are on"
                 : "Notifications are paused"}
-            </Text>
-            <Text style={[st.rowSub, { color: p.muted }]}>
+            </SairaText>
+            <SairaText style={[st.rowSub, { color: p.muted }]}>
               Turn all incoming message alerts on or off across your devices.
-            </Text>
+            </SairaText>
           </View>
           <Switch
             value={masterActive}
@@ -1082,11 +1068,11 @@ export default function NotificationsSettings() {
               size={15}
               color={p.primary}
             />
-            <Text style={[st.infoText, { color: p.text2 }]}>
+            <SairaText style={[st.infoText, { color: p.text2 }]}>
               {masterActive
                 ? "Notifications are active across all channels."
                 : "All notifications are paused. Critical security alerts are always delivered."}
-            </Text>
+            </SairaText>
           </View>
 
           <View style={st.buttonRow}>
@@ -1273,16 +1259,16 @@ export default function NotificationsSettings() {
             style={[st.block, { opacity: settings.soundEnabled ? 1 : 0.5 }]}
           >
             <View style={st.blockHeader}>
-              <Text style={[st.rowLabel, { color: p.text }]}>Volume</Text>
+              <SairaText style={[st.rowLabel, { color: p.text }]}>Volume</SairaText>
               <View
                 style={[
                   st.valuePill,
                   { backgroundColor: alpha(p.primary, 0.12) },
                 ]}
               >
-                <Text style={[st.valuePillText, { color: p.primary }]}>
+                <SairaText style={[st.valuePillText, { color: p.primary }]}>
                   {volumePercent}%
-                </Text>
+                </SairaText>
               </View>
             </View>
 
@@ -1371,12 +1357,12 @@ export default function NotificationsSettings() {
           <View style={st.testRow}>
             <IconTile name="flask-outline" color={ACCENT.sky} />
             <View style={st.rowBody}>
-              <Text style={[st.rowLabel, { color: p.text }]}>
+              <SairaText style={[st.rowLabel, { color: p.text }]}>
                 Sound & alert test
-              </Text>
-              <Text style={[st.rowSub, { color: p.muted }]}>
+              </SairaText>
+              <SairaText style={[st.rowSub, { color: p.muted }]}>
                 Triggers a sample chime, vibration and in-app popup.
-              </Text>
+              </SairaText>
             </View>
           </View>
           <View style={st.testAction}>
@@ -1509,7 +1495,7 @@ export default function NotificationsSettings() {
                           : p.primary
                     }
                   />
-                  <Text style={[st.rowSub, { color: p.text2, flex: 1 }]}>
+                  <SairaText style={[st.rowSub, { color: p.text2, flex: 1 }]}>
                     {permissionState === "granted"
                       ? "Device notification permission is granted."
                       : permissionState === "blocked" ||
@@ -1518,7 +1504,7 @@ export default function NotificationsSettings() {
                         : permissionState === "system_managed"
                           ? "iOS manages notification authorization in Settings → Chatty → Notifications."
                           : "Android notification permission has not been granted yet."}
-                  </Text>
+                  </SairaText>
                 </View>
                 <View style={st.buttonRow}>
                   {(permissionState === "prompt" ||
@@ -1602,12 +1588,12 @@ export default function NotificationsSettings() {
                     ) : null}
                   </View>
                   <View style={st.rowBody}>
-                    <Text style={[st.rowLabel, { color: p.text }]}>
+                    <SairaText style={[st.rowLabel, { color: p.text }]}>
                       {opt.title}
-                    </Text>
-                    <Text style={[st.rowSub, { color: p.muted }]}>
+                    </SairaText>
+                    <SairaText style={[st.rowSub, { color: p.muted }]}>
                       {opt.desc}
-                    </Text>
+                    </SairaText>
                   </View>
                 </View>
 
@@ -1629,28 +1615,28 @@ export default function NotificationsSettings() {
                   </View>
                   <View style={st.flexShrink}>
                     <View style={st.sampleTop}>
-                      <Text
+                      <SairaText
                         style={[st.sampleApp, { color: p.muted }]}
                         numberOfLines={1}
                       >
                         Chatty
-                      </Text>
-                      <Text style={[st.sampleNow, { color: p.muted }]}>
+                      </SairaText>
+                      <SairaText style={[st.sampleNow, { color: p.muted }]}>
                         now
-                      </Text>
+                      </SairaText>
                     </View>
-                    <Text
+                    <SairaText
                       style={[st.sampleSender, { color: p.text }]}
                       numberOfLines={1}
                     >
                       {previewSample.title}
-                    </Text>
-                    <Text
+                    </SairaText>
+                    <SairaText
                       style={[st.sampleBody, { color: p.text2 }]}
                       numberOfLines={1}
                     >
                       {previewSample.body}
-                    </Text>
+                    </SairaText>
                   </View>
                 </View>
               </Pressable>
@@ -1684,9 +1670,9 @@ export default function NotificationsSettings() {
                 <View style={st.blockHeader}>
                   <View style={st.inlineRow}>
                     <Ionicons name="time-outline" size={15} color={p.primary} />
-                    <Text style={[st.rowLabel, { color: p.text }]}>
+                    <SairaText style={[st.rowLabel, { color: p.text }]}>
                       Mute duration
-                    </Text>
+                    </SairaText>
                   </View>
                   {preferences.dndUntil ? (
                     <View
@@ -1695,13 +1681,13 @@ export default function NotificationsSettings() {
                         { backgroundColor: alpha(p.primary, 0.12) },
                       ]}
                     >
-                      <Text style={[st.valuePillText, { color: p.primary }]}>
+                      <SairaText style={[st.valuePillText, { color: p.primary }]}>
                         Until{" "}
                         {new Date(preferences.dndUntil).toLocaleTimeString([], {
                           hour: "2-digit",
                           minute: "2-digit",
                         })}
-                      </Text>
+                      </SairaText>
                     </View>
                   ) : null}
                 </View>
@@ -1771,13 +1757,13 @@ export default function NotificationsSettings() {
                         size={13}
                         color={p.primary}
                       />
-                      <Text style={[st.timeLabel, { color: p.muted }]}>
+                      <SairaText style={[st.timeLabel, { color: p.muted }]}>
                         Starts
-                      </Text>
+                      </SairaText>
                     </View>
-                    <Text style={[st.timeValue, { color: p.text }]}>
+                    <SairaText style={[st.timeValue, { color: p.text }]}>
                       {formatScheduleTime(preferences.quietHoursStart)}
-                    </Text>
+                    </SairaText>
                   </Pressable>
 
                   <View style={st.timeArrow}>
@@ -1801,13 +1787,13 @@ export default function NotificationsSettings() {
                         size={13}
                         color={p.primary}
                       />
-                      <Text style={[st.timeLabel, { color: p.muted }]}>
+                      <SairaText style={[st.timeLabel, { color: p.muted }]}>
                         Ends
-                      </Text>
+                      </SairaText>
                     </View>
-                    <Text style={[st.timeValue, { color: p.text }]}>
+                    <SairaText style={[st.timeValue, { color: p.text }]}>
                       {formatScheduleTime(preferences.quietHoursEnd)}
-                    </Text>
+                    </SairaText>
                   </Pressable>
                 </View>
 
@@ -1816,15 +1802,15 @@ export default function NotificationsSettings() {
                   end={preferences.quietHoursEnd}
                 />
 
-                <Text style={[st.rowSub, { color: p.muted }]}>
+                <SairaText style={[st.rowSub, { color: p.muted }]}>
                   Overnight windows are supported, for example 10:00 PM to 8:00
                   AM.
-                </Text>
+                </SairaText>
 
                 <View style={st.daySection}>
-                  <Text style={[st.rowLabel, { color: p.text }]}>
+                  <SairaText style={[st.rowLabel, { color: p.text }]}>
                     Active days
-                  </Text>
+                  </SairaText>
                   <View style={st.dayRow}>
                     {QUIET_HOURS_DAY_OPTIONS.map((d) => (
                       <Chip
@@ -1842,9 +1828,9 @@ export default function NotificationsSettings() {
                 <View style={[st.tzRow, { borderTopColor: p.line }]}>
                   <View style={st.inlineRow}>
                     <Ionicons name="globe-outline" size={13} color={p.muted} />
-                    <Text style={[st.tzText, { color: p.muted }]}>
+                    <SairaText style={[st.tzText, { color: p.muted }]}>
                       {preferences.quietHoursTimezone || "UTC"}
-                    </Text>
+                    </SairaText>
                   </View>
                   <View style={st.inlineRow}>
                     <Ionicons
@@ -1852,9 +1838,9 @@ export default function NotificationsSettings() {
                       size={13}
                       color={p.primary}
                     />
-                    <Text style={[st.tzText, { color: p.primary }]}>
+                    <SairaText style={[st.tzText, { color: p.primary }]}>
                       Security alerts always delivered
-                    </Text>
+                    </SairaText>
                   </View>
                 </View>
               </View>
@@ -1880,7 +1866,7 @@ export default function NotificationsSettings() {
                 ]}
               >
                 <Ionicons name="search-outline" size={16} color={p.muted} />
-                <TextInput
+                <SairaTextInput
                   value={mutedSearch}
                   onChangeText={setMutedSearch}
                   placeholder="Search by name or ID"
@@ -1920,9 +1906,9 @@ export default function NotificationsSettings() {
             {loadingMuted && mutedItems.length === 0 ? (
               <View style={st.emptyState}>
                 <ActivityIndicator size="small" color={p.primary} />
-                <Text style={[st.rowSub, { color: p.muted }]}>
+                <SairaText style={[st.rowSub, { color: p.muted }]}>
                   Loading muted conversations…
-                </Text>
+                </SairaText>
               </View>
             ) : totalMutedCount === 0 ? (
               <View style={st.emptyState}>
@@ -1931,24 +1917,24 @@ export default function NotificationsSettings() {
                   color={p.primary}
                   size={52}
                 />
-                <Text style={[st.rowLabel, { color: p.text }]}>
+                <SairaText style={[st.rowLabel, { color: p.text }]}>
                   No muted conversations
-                </Text>
-                <Text
+                </SairaText>
+                <SairaText
                   style={[st.rowSub, { color: p.muted, textAlign: "center" }]}
                 >
                   Chats you mute from chat options will appear here so you can
                   unmute them any time.
-                </Text>
+                </SairaText>
               </View>
             ) : filteredMutedItems.length === 0 ? (
               <View style={st.emptyState}>
-                <Text style={[st.rowLabel, { color: p.text }]}>
+                <SairaText style={[st.rowLabel, { color: p.text }]}>
                   No matching muted chats
-                </Text>
-                <Text style={[st.rowSub, { color: p.muted }]}>
+                </SairaText>
+                <SairaText style={[st.rowSub, { color: p.muted }]}>
                   Try a different search term.
-                </Text>
+                </SairaText>
               </View>
             ) : (
               <View style={st.gap8}>
@@ -1986,19 +1972,19 @@ export default function NotificationsSettings() {
                     )}
 
                     <View style={st.flexShrink}>
-                      <Text
+                      <SairaText
                         style={[st.rowLabel, { color: p.text }]}
                         numberOfLines={1}
                       >
                         {item.name}
-                      </Text>
-                      <Text
+                      </SairaText>
+                      <SairaText
                         style={[st.rowSub, { color: p.muted }]}
                         numberOfLines={1}
                       >
                         {item.type === "group" ? "Group chat" : "Direct chat"} •{" "}
                         {item.id}
-                      </Text>
+                      </SairaText>
                     </View>
 
                     <Pressable
@@ -2021,9 +2007,9 @@ export default function NotificationsSettings() {
                         },
                       ]}
                     >
-                      <Text style={[st.unmuteText, { color: p.primary }]}>
+                      <SairaText style={[st.unmuteText, { color: p.primary }]}>
                         Unmute
-                      </Text>
+                      </SairaText>
                     </Pressable>
                   </View>
                 ))}
@@ -2050,14 +2036,14 @@ export default function NotificationsSettings() {
             <View style={[st.sheetHandle, { backgroundColor: p.line }]} />
             <View style={st.sheetHeader}>
               <View style={st.flexShrink}>
-                <Text style={[st.sheetTitle, { color: p.text }]}>
+                <SairaText style={[st.sheetTitle, { color: p.text }]}>
                   {tonePicker?.kind === "call"
                     ? "Call ringtone"
                     : "Message sound"}
-                </Text>
-                <Text style={[st.rowSub, { color: p.muted }]}>
+                </SairaText>
+                <SairaText style={[st.rowSub, { color: p.muted }]}>
                   Tap a tone to select and preview it.
-                </Text>
+                </SairaText>
               </View>
               <Pressable
                 onPress={() => setTonePicker(null)}
@@ -2128,17 +2114,17 @@ export default function NotificationsSettings() {
                       size={36}
                     />
                     <View style={st.flexShrink}>
-                      <Text
+                      <SairaText
                         style={[
                           st.rowLabel,
                           { color: selected ? p.primary : p.text },
                         ]}
                       >
                         {tone.name}
-                      </Text>
-                      <Text style={[st.rowSub, { color: p.muted }]}>
+                      </SairaText>
+                      <SairaText style={[st.rowSub, { color: p.muted }]}>
                         {tone.desc}
-                      </Text>
+                      </SairaText>
                     </View>
                     {selected ? (
                       <Ionicons

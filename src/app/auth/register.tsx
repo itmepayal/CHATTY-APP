@@ -1,18 +1,6 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, { useCallback, useMemo, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Animated,
-  Easing,
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
@@ -378,12 +366,12 @@ export default function Register() {
               </LinearGradient>
             </Animated.View>
 
-            <Text style={[styles.title]} accessibilityRole="header">
+            <SairaText style={[styles.title]} accessibilityRole="header">
               Create your account
-            </Text>
-            <Text style={[styles.subtitle]}>
+            </SairaText>
+            <SairaText style={[styles.subtitle]}>
               Join Chatty and start connecting
-            </Text>
+            </SairaText>
           </Reveal>
 
           <Reveal reduce={reduce} delay={200} from={60} style={styles.panel}>
@@ -453,9 +441,9 @@ export default function Register() {
                     </Animated.View>
                   </Pressable>
 
-                  <Text style={[styles.avatarLabel]}>
+                  <SairaText style={[styles.avatarLabel]}>
                     {avatar ? "Tap to change photo" : "Add profile photo"}
-                  </Text>
+                  </SairaText>
                 </View>
               </Reveal>
 
@@ -544,11 +532,11 @@ export default function Register() {
                     />
                   ))}
                 </View>
-                <Text
+                <SairaText
                   style={[styles.strengthLabel, { color: strengthMeta.color }]}
                 >
                   {strengthMeta.label}
-                </Text>
+                </SairaText>
               </View>
 
               <Reveal
@@ -578,7 +566,7 @@ export default function Register() {
                         <ActivityIndicator color={colors.white} />
                       ) : (
                         <>
-                          <Text style={[styles.primaryText]}>Register</Text>
+                          <SairaText style={[styles.primaryText]}>Register</SairaText>
                           <Animated.View
                             style={{
                               transform: [
@@ -608,7 +596,7 @@ export default function Register() {
               <Reveal reduce={reduce} delay={680} from={10}>
                 <View style={styles.dividerRow}>
                   <View style={styles.dividerLine} />
-                  <Text style={[styles.or]}>or continue with</Text>
+                  <SairaText style={[styles.or]}>or continue with</SairaText>
                   <View style={styles.dividerLine} />
                 </View>
               </Reveal>
@@ -625,15 +613,15 @@ export default function Register() {
                   ]}
                 >
                   <GoogleIcon size={18} />
-                  <Text style={[styles.socialText]}>Continue with Google</Text>
+                  <SairaText style={[styles.socialText]}>Continue with Google</SairaText>
                 </Pressable>
               </Reveal>
 
               <Reveal reduce={reduce} delay={800} from={8}>
                 <View style={styles.footer}>
-                  <Text style={[styles.footerText]}>
+                  <SairaText style={[styles.footerText]}>
                     Already have an account?{" "}
-                  </Text>
+                  </SairaText>
                   <Pressable
                     onPress={() => router.replace("/auth/login")}
                     hitSlop={8}
@@ -641,7 +629,7 @@ export default function Register() {
                     accessibilityRole="button"
                     accessibilityLabel="Log in"
                   >
-                    <Text style={[styles.footerLink]}>Login</Text>
+                    <SairaText style={[styles.footerLink]}>Login</SairaText>
                   </Pressable>
                 </View>
               </Reveal>

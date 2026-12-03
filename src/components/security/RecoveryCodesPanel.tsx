@@ -1,3 +1,4 @@
+import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -75,9 +76,9 @@ export function RecoveryCodesPanel({
             <View style={st.grid}>
               {codes.map((c) => (
                 <View key={c} style={st.codeChip}>
-                  <Text selectable style={st.code}>
+                  <SairaText selectable style={st.code}>
                     {c}
-                  </Text>
+                  </SairaText>
                 </View>
               ))}
             </View>
@@ -99,7 +100,7 @@ export function RecoveryCodesPanel({
                 size={16}
                 color={copyStatus !== "idle" ? SUCCESS : p.primary}
               />
-              <Text
+              <SairaText
                 style={[
                   st.copyText,
                   copyStatus !== "idle" && { color: SUCCESS },
@@ -110,7 +111,7 @@ export function RecoveryCodesPanel({
                   : copyStatus === "shared"
                     ? "Recovery codes shared"
                     : "Copy all recovery codes"}
-              </Text>
+              </SairaText>
             </Pressable>
           </>
         ) : (

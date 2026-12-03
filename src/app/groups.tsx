@@ -1,14 +1,6 @@
+import { SairaText } from "../components/ui/SairaText";
 import React, { useCallback, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  SectionList,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import {
@@ -285,13 +277,13 @@ export default function Groups() {
                   <Ionicons name="mail-unread" size={18} color={colors.primary} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={local.inviteBannerTitle}>
+                  <SairaText style={local.inviteBannerTitle}>
                     {invites.length} pending group{" "}
                     {invites.length === 1 ? "invitation" : "invitations"}
-                  </Text>
-                  <Text style={local.inviteBannerSub}>
+                  </SairaText>
+                  <SairaText style={local.inviteBannerSub}>
                     Tap to review and accept or decline
-                  </Text>
+                  </SairaText>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={MUTED} />
               </Pressable>
@@ -302,7 +294,7 @@ export default function Groups() {
                 right={
                   <View style={local.live}>
                     <View style={local.liveDot} />
-                    <Text style={local.liveText}>LIVE</Text>
+                    <SairaText style={local.liveText}>LIVE</SairaText>
                   </View>
                 }
               >
@@ -501,16 +493,16 @@ export default function Groups() {
         visible={invitesOpen}
         onClose={() => setInvitesOpen(false)}
       >
-        <Text style={local.sheetTitle}>
+        <SairaText style={local.sheetTitle}>
           Group Invitations ({invites.length})
-        </Text>
+        </SairaText>
         {loadingInvites && invites.length === 0 ? (
           <View style={local.sheetCenter}>
             <ActivityIndicator color={colors.primary} />
           </View>
         ) : invitesError && invites.length === 0 ? (
           <View style={local.sheetCenter}>
-            <Text style={local.inviteSub}>{invitesError}</Text>
+            <SairaText style={local.inviteSub}>{invitesError}</SairaText>
             <PrimaryButton
               label="Retry"
               icon="refresh"
@@ -521,9 +513,9 @@ export default function Groups() {
         ) : invites.length === 0 ? (
           <View style={local.sheetCenter}>
             <Ionicons name="mail-open-outline" size={28} color={MUTED} />
-            <Text style={local.inviteEmpty}>
+            <SairaText style={local.inviteEmpty}>
               You have no pending group invitations.
-            </Text>
+            </SairaText>
           </View>
         ) : (
           <ScrollView style={{ maxHeight: 360 }}>
@@ -539,13 +531,13 @@ export default function Groups() {
                       size={42}
                     />
                     <View style={{ flex: 1 }}>
-                      <Text style={local.inviteName} numberOfLines={1}>
+                      <SairaText style={local.inviteName} numberOfLines={1}>
                         {inv.groupName}
-                      </Text>
-                      <Text style={local.inviteSub} numberOfLines={2}>
+                      </SairaText>
+                      <SairaText style={local.inviteSub} numberOfLines={2}>
                         Invited by {inv.inviter.fullName}
                         {inv.memberCount > 0 ? ` · ${inv.memberCount} members` : ""}
-                      </Text>
+                      </SairaText>
                     </View>
                   </View>
                   <View style={local.inviteBtns}>
@@ -562,7 +554,7 @@ export default function Groups() {
                       }}
                       style={[local.inviteBtn, local.declineBtn]}
                     >
-                      <Text style={local.declineBtnText}>Decline</Text>
+                      <SairaText style={local.declineBtnText}>Decline</SairaText>
                     </Pressable>
                     <Pressable
                       disabled={busy}
@@ -586,7 +578,7 @@ export default function Groups() {
                       {busy ? (
                         <ActivityIndicator size="small" color="#FFFFFF" />
                       ) : (
-                        <Text style={local.acceptBtnText}>Accept</Text>
+                        <SairaText style={local.acceptBtnText}>Accept</SairaText>
                       )}
                     </Pressable>
                   </View>

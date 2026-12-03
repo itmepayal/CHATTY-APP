@@ -1,5 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React, { memo } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { ClientMessageStatus } from "../../lib/messages/messagesStore";
 import { fonts } from "../../theme/themes";
@@ -26,7 +27,7 @@ export const MessageStatusTicks = memo(function MessageStatusTicks({
         style={s.failedBtn}
       >
         <Ionicons name="alert-circle" size={14} color={tokens.tickFailed} />
-        <Text style={[s.failedText, { color: tokens.tickFailed }]}>Retry</Text>
+        <SairaText style={[s.failedText, { color: tokens.tickFailed }]}>Retry</SairaText>
       </Pressable>
     );
   }

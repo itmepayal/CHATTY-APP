@@ -1,5 +1,6 @@
+import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { BottomSheet, PrimaryButton } from "../ui";
 import { useChatLock } from "../../lib/messages/chatLockManager";
@@ -29,13 +30,13 @@ export function ChatUnlockModal() {
         <View style={[s.iconCircle, { backgroundColor: tokens.primarySoft }]}>
           <Ionicons name="lock-closed" size={22} color={tokens.primary} />
         </View>
-        <Text style={[s.title, { color: tokens.text }]}>Locked Conversation</Text>
-        <Text style={[s.sub, { color: tokens.muted }]}>
+        <SairaText style={[s.title, { color: tokens.text }]}>Locked Conversation</SairaText>
+        <SairaText style={[s.sub, { color: tokens.muted }]}>
           Enter your App Lock PIN to unlock this conversation.
-        </Text>
+        </SairaText>
       </View>
 
-      <TextInput
+      <SairaTextInput
         value={pin}
         onChangeText={setPin}
         placeholder="Enter PIN"
@@ -57,7 +58,7 @@ export function ChatUnlockModal() {
       />
 
       {!!error && (
-        <Text style={[s.errorText, { color: tokens.danger }]}>{error}</Text>
+        <SairaText style={[s.errorText, { color: tokens.danger }]}>{error}</SairaText>
       )}
 
       <View style={s.actions}>
@@ -66,9 +67,9 @@ export function ChatUnlockModal() {
           accessibilityRole="button"
           style={[s.cancelBtn, { backgroundColor: tokens.inputBg }]}
         >
-          <Text style={[s.cancelText, { color: tokens.textSecondary }]}>
+          <SairaText style={[s.cancelText, { color: tokens.textSecondary }]}>
             Cancel
-          </Text>
+          </SairaText>
         </Pressable>
         <View style={{ flex: 1 }}>
           <PrimaryButton

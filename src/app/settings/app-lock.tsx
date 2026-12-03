@@ -1,5 +1,6 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, { useState } from "react";
-import { ScrollView, View, Text, Pressable, StyleSheet } from "react-native";
+import { ScrollView, View, Pressable, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
@@ -74,14 +75,14 @@ export default function AppLockSettings() {
             />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={[styles.statusTitle, { color: p.text }]}>
+            <SairaText style={[styles.statusTitle, { color: p.text }]}>
               {isConfigured ? "App Lock is Active" : "App Lock is Disabled"}
-            </Text>
-            <Text style={[styles.statusSub, { color: p.muted }]}>
+            </SairaText>
+            <SairaText style={[styles.statusSub, { color: p.muted }]}>
               {isConfigured
                 ? `Locks ${autoLockDuration === "immediately" ? "immediately" : `after ${autoLockDuration}`}`
                 : "Protect your conversations when leaving device unattended"}
-            </Text>
+            </SairaText>
           </View>
           {isConfigured && (
             <Pressable
@@ -92,9 +93,9 @@ export default function AppLockSettings() {
               ]}
             >
               <Ionicons name="lock-closed" size={14} color={p.primary} />
-              <Text style={[styles.lockNowText, { color: p.primary }]}>
+              <SairaText style={[styles.lockNowText, { color: p.primary }]}>
                 Lock Now
-              </Text>
+              </SairaText>
             </Pressable>
           )}
         </View>
@@ -119,9 +120,9 @@ export default function AppLockSettings() {
             >
               <View style={styles.rowLeft}>
                 <Ionicons name="create-outline" size={20} color={p.text} />
-                <Text style={[styles.rowLabel, { color: p.text }]}>
+                <SairaText style={[styles.rowLabel, { color: p.text }]}>
                   Change 4-Digit PIN
-                </Text>
+                </SairaText>
               </View>
               <Ionicons name="chevron-forward" size={18} color={p.muted} />
             </Pressable>
@@ -174,9 +175,9 @@ export default function AppLockSettings() {
                       i > 0 && { borderTopWidth: 1, borderColor: p.line },
                     ]}
                   >
-                    <Text style={[styles.rowLabel, { color: p.text }]}>
+                    <SairaText style={[styles.rowLabel, { color: p.text }]}>
                       {opt.label}
-                    </Text>
+                    </SairaText>
                     {selected && (
                       <Ionicons
                         name="checkmark-circle"

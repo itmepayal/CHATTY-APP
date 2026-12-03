@@ -1,12 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -61,9 +55,9 @@ export function MyStoriesSheet() {
       onClose={() => storiesStore.setMyStoriesOpen(false)}
     >
       <View style={st.header}>
-        <Text style={[st.title, { color: p.text }]}>
+        <SairaText style={[st.title, { color: p.text }]}>
           My Active Stories ({s.myStories.length})
-        </Text>
+        </SairaText>
         <Pressable
           onPress={() => {
             storiesStore.setMyStoriesOpen(false);
@@ -72,7 +66,7 @@ export function MyStoriesSheet() {
           style={[st.addPill, { backgroundColor: alpha(p.primary, 0.14) }]}
         >
           <Ionicons name="add" size={14} color={p.primary} />
-          <Text style={[st.addPillText, { color: p.primary }]}>New Story</Text>
+          <SairaText style={[st.addPillText, { color: p.primary }]}>New Story</SairaText>
         </Pressable>
       </View>
 
@@ -83,9 +77,9 @@ export function MyStoriesSheet() {
       ) : s.myStories.length === 0 ? (
         <View style={st.center}>
           <Ionicons name="images-outline" size={28} color={p.muted} />
-          <Text style={[st.emptyText, { color: p.muted }]}>
+          <SairaText style={[st.emptyText, { color: p.muted }]}>
             You have no active stories in the last 24 hours.
-          </Text>
+          </SairaText>
           <PrimaryButton
             label="Create a Story"
             icon="add"
@@ -166,7 +160,7 @@ export function MyStoriesSheet() {
                       colors={resolveGradientColors(story.background)}
                       style={[st.thumb, { alignItems: "center", justifyContent: "center", padding: 4 }]}
                     >
-                      <Text
+                      <SairaText
                         style={[
                           st.thumbText,
                           { color: story.background?.textColor || "#FFFFFF" },
@@ -174,7 +168,7 @@ export function MyStoriesSheet() {
                         numberOfLines={3}
                       >
                         {story.textContent || "Text"}
-                      </Text>
+                      </SairaText>
                     </LinearGradient>
                   )}
                 </Pressable>
@@ -183,16 +177,16 @@ export function MyStoriesSheet() {
                   onPress={() => storiesStore.openMyStoryViewer(story._id)}
                   style={{ flex: 1, gap: 3 }}
                 >
-                  <Text style={[st.rowTitle, { color: p.text }]} numberOfLines={1}>
+                  <SairaText style={[st.rowTitle, { color: p.text }]} numberOfLines={1}>
                     {story.textContent ||
                       story.caption ||
                       (story.mediaType === "video" ? "Video story" : "Photo story")}
-                  </Text>
-                  <Text style={[st.rowMeta, { color: p.muted }]}>
+                  </SairaText>
+                  <SairaText style={[st.rowMeta, { color: p.muted }]}>
                     Expires in{" "}
                     {story.remainingFormatted || formatStoryRemaining(story.expiresAt)}{" "}
                     · {story.privacy}
-                  </Text>
+                  </SairaText>
                   {reactionEntries.length > 0 && (
                     <View style={st.reactRow}>
                       {reactionEntries.slice(0, 4).map(([emoji, count]) => (
@@ -203,9 +197,9 @@ export function MyStoriesSheet() {
                             { backgroundColor: alpha(p.primary, 0.1) },
                           ]}
                         >
-                          <Text style={[st.reactPillText, { color: p.text }]}>
+                          <SairaText style={[st.reactPillText, { color: p.text }]}>
                             {emoji} {count}
-                          </Text>
+                          </SairaText>
                         </View>
                       ))}
                     </View>
@@ -226,9 +220,9 @@ export function MyStoriesSheet() {
                     ]}
                   >
                     <Ionicons name="eye-outline" size={16} color={p.primary} />
-                    <Text style={[st.actionCount, { color: p.primary }]}>
+                    <SairaText style={[st.actionCount, { color: p.primary }]}>
                       {viewersCount}
-                    </Text>
+                    </SairaText>
                   </Pressable>
                   <Pressable
                     disabled={deleting}

@@ -1,11 +1,6 @@
+import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useEffect, useRef, useState } from "react";
-import {
-  Animated,
-  Easing,
-  LayoutChangeEvent,
-  Pressable,
-  View,
-} from "react-native";
+import { Animated, Easing, LayoutChangeEvent, Pressable, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -94,16 +89,16 @@ export function SettingsHeader<T extends string>({
       >
         <View style={s.topRow}>
           <View style={s.titleBlock}>
-            <Text
+            <SairaText
               style={[s.title, { color: fg }]}
               numberOfLines={1}
               accessibilityRole="header"
             >
               {title}
-            </Text>
-            <Text style={[s.subtitle, { color: softText }]} numberOfLines={1}>
+            </SairaText>
+            <SairaText style={[s.subtitle, { color: softText }]} numberOfLines={1}>
               {subtitle}
-            </Text>
+            </SairaText>
           </View>
 
           <View style={s.actions}>
@@ -146,7 +141,7 @@ export function SettingsHeader<T extends string>({
                         },
                       ]}
                     >
-                      <Text style={s.badgeText}>{badgeLabel}</Text>
+                      <SairaText style={s.badgeText}>{badgeLabel}</SairaText>
                     </View>
                   ) : bellDot ? (
                     <View
@@ -177,7 +172,7 @@ export function SettingsHeader<T extends string>({
               ]}
             >
               <Ionicons name="log-out-outline" size={17} color={fg} />
-              <Text style={[s.logoutText, { color: fg }]}>Log out</Text>
+              <SairaText style={[s.logoutText, { color: fg }]}>Log out</SairaText>
             </Pressable>
           </View>
         </View>
@@ -192,7 +187,7 @@ export function SettingsHeader<T extends string>({
           ]}
         >
           <Ionicons name="search" size={17} color={focused ? fg : softText} />
-          <TextInput
+          <SairaTextInput
             value={query}
             onChangeText={onChangeQuery}
             onFocus={() => setFocused(true)}
@@ -252,7 +247,7 @@ export function SettingsHeader<T extends string>({
                 accessibilityLabel={t}
                 style={s.tab}
               >
-                <Text
+                <SairaText
                   style={[
                     s.tabText,
                     { color: on ? activeTabText : softText },
@@ -263,7 +258,7 @@ export function SettingsHeader<T extends string>({
                   minimumFontScale={0.85}
                 >
                   {t}
-                </Text>
+                </SairaText>
               </Pressable>
             );
           })}

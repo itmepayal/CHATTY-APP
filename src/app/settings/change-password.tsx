@@ -1,3 +1,4 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, { useMemo, useState } from "react";
 import { Keyboard, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -226,7 +227,7 @@ export default function ChangePassword() {
             <Card>
               <View style={st.strength}>
                 <View style={st.strengthHead}>
-                  <Text style={st.strengthTitle}>Password strength</Text>
+                  <SairaText style={st.strengthTitle}>Password strength</SairaText>
                   <View
                     style={[
                       st.chip,
@@ -237,14 +238,14 @@ export default function ChangePassword() {
                       },
                     ]}
                   >
-                    <Text
+                    <SairaText
                       style={[
                         st.chipText,
                         { color: hasNext && sc > 0 ? scColor : p.muted },
                       ]}
                     >
                       {hasNext ? LABELS[sc] : "Not set"}
-                    </Text>
+                    </SairaText>
                   </View>
                 </View>
 
@@ -276,12 +277,12 @@ export default function ChangePassword() {
                         size={16}
                         color={ok ? SUCCESS : p.muted}
                       />
-                      <Text
+                      <SairaText
                         style={[st.ruleText, ok && { color: p.text }]}
                         numberOfLines={1}
                       >
                         {r.label}
-                      </Text>
+                      </SairaText>
                     </View>
                   );
                 })}
@@ -307,7 +308,7 @@ export default function ChangePassword() {
           {matches && (
             <View style={st.matchRow}>
               <Ionicons name="checkmark-circle" size={14} color={SUCCESS} />
-              <Text style={st.matchText}>Passwords match</Text>
+              <SairaText style={st.matchText}>Passwords match</SairaText>
             </View>
           )}
         </View>

@@ -1,5 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React, { memo, useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import type { PollData, PollOption } from "../../lib/api/messages.api";
@@ -106,14 +107,14 @@ export const PollCard = memo(function PollCard({
           size={15}
           color={isMine ? tokens.onPrimary : tokens.primary}
         />
-        <Text style={[s.question, { color: fg }]}>{poll.question}</Text>
+        <SairaText style={[s.question, { color: fg }]}>{poll.question}</SairaText>
       </View>
 
-      <Text style={[s.metaText, { color: subFg }]}>
+      <SairaText style={[s.metaText, { color: subFg }]}>
         {poll.allowMultipleAnswers ? "Select one or more" : "Select one"}
         {poll.isAnonymous ? " · Anonymous" : ""}
         {isClosed ? " · Ended" : ""}
-      </Text>
+      </SairaText>
 
       <View style={s.optionsWrap}>
         {poll.options.map((opt) => {
@@ -179,12 +180,12 @@ export const PollCard = memo(function PollCard({
                       : subFg
                   }
                 />
-                <Text style={[s.optionText, { color: fg }]} numberOfLines={2}>
+                <SairaText style={[s.optionText, { color: fg }]} numberOfLines={2}>
                   {opt.text}
-                </Text>
-                <Text style={[s.optionPct, { color: subFg }]}>
+                </SairaText>
+                <SairaText style={[s.optionPct, { color: subFg }]}>
                   {opt.voteCount || 0} ({pct}%)
-                </Text>
+                </SairaText>
               </View>
             </Pressable>
           );
@@ -192,9 +193,9 @@ export const PollCard = memo(function PollCard({
       </View>
 
       <View style={s.footer}>
-        <Text style={[s.footerVotes, { color: subFg }]}>
+        <SairaText style={[s.footerVotes, { color: subFg }]}>
           {poll.totalVotes || 0} {poll.totalVotes === 1 ? "vote" : "votes"}
-        </Text>
+        </SairaText>
         <View style={s.footerActions}>
           {!poll.isAnonymous && onViewVoters && (
             <Pressable
@@ -204,14 +205,14 @@ export const PollCard = memo(function PollCard({
               accessibilityLabel="View poll voters"
               style={s.footerBtn}
             >
-              <Text
+              <SairaText
                 style={[
                   s.footerLink,
                   { color: isMine ? tokens.onPrimary : tokens.primary },
                 ]}
               >
                 View votes
-              </Text>
+              </SairaText>
             </Pressable>
           )}
           {canClose && (
@@ -223,14 +224,14 @@ export const PollCard = memo(function PollCard({
               accessibilityLabel="Close poll"
               style={s.footerBtn}
             >
-              <Text
+              <SairaText
                 style={[
                   s.footerLink,
                   { color: isMine ? tokens.onPrimary : tokens.danger },
                 ]}
               >
                 {closing ? "Closing..." : "End poll"}
-              </Text>
+              </SairaText>
             </Pressable>
           )}
         </View>

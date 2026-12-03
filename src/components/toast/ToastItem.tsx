@@ -1,13 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useRef } from "react";
-import {
-  ActivityIndicator,
-  Animated,
-  Easing,
-  Platform,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, Animated, Easing, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { alpha } from "../../theme/theme";
 import { secondaryFonts } from "../../theme/typography";
@@ -225,13 +218,13 @@ export function ToastItem({ item, onDismiss, onPause, onResume }: Props) {
 
         <View style={st.body}>
           {item.title ? (
-            <Text style={[st.title, { color: p.text }]} numberOfLines={1}>
+            <SairaText style={[st.title, { color: p.text }]} numberOfLines={1}>
               {item.title}
-            </Text>
+            </SairaText>
           ) : null}
 
           {item.message ? (
-            <Text
+            <SairaText
               style={[
                 st.message,
                 {
@@ -242,7 +235,7 @@ export function ToastItem({ item, onDismiss, onPause, onResume }: Props) {
               numberOfLines={3}
             >
               {item.message}
-            </Text>
+            </SairaText>
           ) : null}
 
           {actionsList.length > 0 ? (
@@ -272,14 +265,14 @@ export function ToastItem({ item, onDismiss, onPause, onResume }: Props) {
                       pressed && { opacity: 0.78 },
                     ]}
                   >
-                    <Text
+                    <SairaText
                       style={[
                         st.actionTxt,
                         { color: isPrimary ? p.onPrimary : p.text },
                       ]}
                     >
                       {act.label}
-                    </Text>
+                    </SairaText>
                   </Pressable>
                 );
               })}

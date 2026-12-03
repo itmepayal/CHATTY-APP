@@ -1,14 +1,6 @@
+import { SairaText } from "../components/ui/SairaText";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import {
-  AccessibilityInfo,
-  Animated,
-  Image,
-  Pressable,
-  StatusBar,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { AccessibilityInfo, Animated, Image, Pressable, StatusBar, StyleSheet, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -101,14 +93,14 @@ export default function GetStarted() {
                 color={colors.white}
               />
             </LinearGradient>
-            <Text style={styles.brand} accessibilityRole="header">
+            <SairaText style={styles.brand} accessibilityRole="header">
               Chatty
-            </Text>
+            </SairaText>
           </View>
 
           <View style={styles.secureBadge}>
             <Ionicons name="lock-closed" size={11} color={colors.white} />
-            <Text style={styles.secureText}>Secure</Text>
+            <SairaText style={styles.secureText}>Secure</SairaText>
           </View>
         </Reveal>
 
@@ -216,8 +208,8 @@ export default function GetStarted() {
                     <Ionicons name="person" size={11} color={colors.primary} />
                   </View>
                   <View>
-                    <Text style={styles.cardTitle}>Aarav</Text>
-                    <Text style={styles.cardText}>Hey, how are you? 👋</Text>
+                    <SairaText style={styles.cardTitle}>Aarav</SairaText>
+                    <SairaText style={styles.cardText}>Hey, how are you? 👋</SairaText>
                   </View>
                 </View>
               </FloatingCard>
@@ -231,8 +223,8 @@ export default function GetStarted() {
                 <View style={styles.cardRow}>
                   <CallIcon reduce={reduce} />
                   <View>
-                    <Text style={styles.cardTitle}>Voice call</Text>
-                    <Text style={styles.cardText}>02:14 · HD</Text>
+                    <SairaText style={styles.cardTitle}>Voice call</SairaText>
+                    <SairaText style={styles.cardText}>02:14 · HD</SairaText>
                   </View>
                 </View>
               </FloatingCard>
@@ -253,15 +245,15 @@ export default function GetStarted() {
         <View style={styles.grabber} />
 
         <Reveal delay={420} reduce={reduce} from={12}>
-          <Text style={styles.headline}>
+          <SairaText style={styles.headline}>
             Stay close to the people who matter
-          </Text>
+          </SairaText>
         </Reveal>
         <Reveal delay={500} reduce={reduce} from={12}>
-          <Text style={styles.subline}>
+          <SairaText style={styles.subline}>
             Private chats, crystal-clear calls and group conversations, all in
             one place.
-          </Text>
+          </SairaText>
         </Reveal>
 
         <View style={styles.features}>
@@ -277,8 +269,8 @@ export default function GetStarted() {
               <View style={styles.featureIcon}>
                 <Ionicons name={f.icon} size={17} color={colors.primary} />
               </View>
-              <Text style={styles.featureTitle}>{f.title}</Text>
-              <Text style={styles.featureCaption}>{f.caption}</Text>
+              <SairaText style={styles.featureTitle}>{f.title}</SairaText>
+              <SairaText style={styles.featureCaption}>{f.caption}</SairaText>
             </Reveal>
           ))}
         </View>
@@ -298,7 +290,7 @@ export default function GetStarted() {
                 end={{ x: 1, y: 0.5 }}
                 style={styles.primaryBtn}
               >
-                <Text style={styles.primaryText}>Get started</Text>
+                <SairaText style={styles.primaryText}>Get started</SairaText>
                 <Animated.View
                   style={{
                     transform: [
@@ -334,17 +326,17 @@ export default function GetStarted() {
               pressed && { opacity: 0.6 },
             ]}
           >
-            <Text style={styles.secondaryHint}>Already have an account?</Text>
-            <Text style={styles.secondaryText}>Log in</Text>
+            <SairaText style={styles.secondaryHint}>Already have an account?</SairaText>
+            <SairaText style={styles.secondaryText}>Log in</SairaText>
           </Pressable>
         </Reveal>
 
         <Reveal delay={1080} reduce={reduce} from={8}>
-          <Text style={styles.terms}>
+          <SairaText style={styles.terms}>
             By continuing, you agree to our{" "}
-            <Text style={styles.termsLink}>Terms of Service</Text> and{" "}
-            <Text style={styles.termsLink}>Privacy Policy</Text>.
-          </Text>
+            <SairaText style={styles.termsLink}>Terms of Service</SairaText> and{" "}
+            <SairaText style={styles.termsLink}>Privacy Policy</SairaText>.
+          </SairaText>
         </Reveal>
       </Reveal>
     </LinearGradient>

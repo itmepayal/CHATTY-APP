@@ -1,5 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { ActionSheet, SheetAction } from "../ui";
 import { EDIT_WINDOW_MS } from "../../lib/api/messages.api";
@@ -108,7 +109,7 @@ export function MessageActionsSheet({
                 pressed && { transform: [{ scale: 0.9 }] },
               ]}
             >
-              <Text style={s.emoji}>{emoji}</Text>
+              <SairaText style={s.emoji}>{emoji}</SairaText>
             </Pressable>
           ))}
           <Pressable

@@ -1,5 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React, { memo, useCallback, useRef } from "react";
-import { ActivityIndicator, I18nManager, Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, I18nManager, Linking, Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import ReanimatedSwipeable, {
   type SwipeableMethods,
@@ -11,6 +12,7 @@ import type { ChatMessage } from "../../lib/messages/messagesStore";
 import { alpha } from "../../theme/theme";
 import { fonts, secondaryFonts } from "../../theme/themes";
 import { BubbleReactions } from "./BubbleReactions";
+import { ForwardedLabel } from "./ForwardedLabel";
 import { MessageStatusTicks } from "./MessageStatusTicks";
 import { PollCard } from "./PollCard";
 import { ThreadPreview } from "./ThreadPreview";
@@ -94,17 +96,17 @@ function AttachmentCard({
         <Ionicons name={icon} size={18} color={iconColor} />
       </View>
       <View style={s.mediaTextCol}>
-        <Text
+        <SairaText
           style={[s.mediaCardTitle, { color: textColor }]}
           numberOfLines={1}
           ellipsizeMode="middle"
         >
           {title}
-        </Text>
+        </SairaText>
         {!!subtitle && (
-          <Text style={[s.mediaCardSub, { color: subColor }]} numberOfLines={1}>
+          <SairaText style={[s.mediaCardSub, { color: subColor }]} numberOfLines={1}>
             {subtitle}
-          </Text>
+          </SairaText>
         )}
       </View>
       {trailingIcon && <Ionicons name={trailingIcon} size={19} color={textColor} />}
@@ -154,23 +156,23 @@ function HighlightedText({
 }) {
   const cleanQ = query?.trim();
   if (!cleanQ) {
-    return <Text style={[s.bodyText, { color: textColor }]}>{text}</Text>;
+    return <SairaText style={[s.bodyText, { color: textColor }]}>{text}</SairaText>;
   }
   const lower = text.toLowerCase();
   const needle = cleanQ.toLowerCase();
   const idx = lower.indexOf(needle);
   if (idx === -1) {
-    return <Text style={[s.bodyText, { color: textColor }]}>{text}</Text>;
+    return <SairaText style={[s.bodyText, { color: textColor }]}>{text}</SairaText>;
   }
   const before = text.slice(0, idx);
   const match = text.slice(idx, idx + cleanQ.length);
   const after = text.slice(idx + cleanQ.length);
   return (
-    <Text style={[s.bodyText, { color: textColor }]}>
+    <SairaText style={[s.bodyText, { color: textColor }]}>
       {before}
-      <Text style={{ backgroundColor: highlightBg }}>{match}</Text>
+      <SairaText style={{ backgroundColor: highlightBg }}>{match}</SairaText>
       {after}
-    </Text>
+    </SairaText>
   );
 }
 
@@ -250,9 +252,9 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
             },
           ]}
         >
-          <Text style={[s.systemText, { color: tokens.textSecondary }]}>
+          <SairaText style={[s.systemText, { color: tokens.textSecondary }]}>
             {message.text || "System update"}
-          </Text>
+          </SairaText>
         </View>
       </View>
     );
@@ -277,9 +279,9 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
       return (
         <View style={s.deletedRow}>
           <Ionicons name="ban-outline" size={14} color={subColor} />
-          <Text style={[s.deletedText, { color: subColor }]}>
+          <SairaText style={[s.deletedText, { color: subColor }]}>
             {isMine ? "You deleted this message" : "This message was deleted"}
-          </Text>
+          </SairaText>
         </View>
       );
     }
@@ -302,9 +304,9 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
         return (
           <View style={s.deletedRow}>
             <ActivityIndicator size="small" color={subColor} />
-            <Text style={[s.deletedText, { color: subColor }]}>
+            <SairaText style={[s.deletedText, { color: subColor }]}>
               {message.decryptError || "Waiting for encryption keys..."}
-            </Text>
+            </SairaText>
           </View>
         );
       }
@@ -313,9 +315,9 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
         return (
           <View style={s.deletedRow}>
             <Ionicons name="lock-open-outline" size={14} color={subColor} />
-            <Text style={[s.deletedText, { color: subColor }]}>
+            <SairaText style={[s.deletedText, { color: subColor }]}>
               {message.decryptError || "Sent before encryption was enabled"}
-            </Text>
+            </SairaText>
           </View>
         );
       }
@@ -325,9 +327,9 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
           <View style={s.cryptoErrorCol}>
             <View style={s.deletedRow}>
               <Ionicons name="phone-portrait-outline" size={14} color={subColor} />
-              <Text style={[s.deletedText, { color: subColor }]}>
+              <SairaText style={[s.deletedText, { color: subColor }]}>
                 {message.decryptError || "Sent to your other device(s)"}
-              </Text>
+              </SairaText>
             </View>
             {onLinkOrRestoreKeys && (
               <Pressable
@@ -335,14 +337,14 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
                 accessibilityLabel="Link device or restore keys"
                 onPress={onLinkOrRestoreKeys}
               >
-                <Text
+                <SairaText
                   style={[
                     s.cryptoActionText,
                     { color: isMine ? tokens.bubbleOutText : tokens.primary },
                   ]}
                 >
                   Link device / restore keys
-                </Text>
+                </SairaText>
               </Pressable>
             )}
           </View>
@@ -352,23 +354,23 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
       return (
         <View style={s.deletedRow}>
           <Ionicons name="alert-circle-outline" size={14} color={subColor} />
-          <Text style={[s.deletedText, { color: subColor }]}>
+          <SairaText style={[s.deletedText, { color: subColor }]}>
             {message.decryptError || "Couldn't decrypt"}
-          </Text>
+          </SairaText>
           {onRetryDecrypt && (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Retry decrypting message"
               onPress={() => onRetryDecrypt(message.id)}
             >
-              <Text
+              <SairaText
                 style={[
                   s.cryptoActionText,
                   { color: isMine ? tokens.bubbleOutText : tokens.primary },
                 ]}
               >
                 Retry
-              </Text>
+              </SairaText>
             </Pressable>
           )}
         </View>
@@ -394,16 +396,16 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
             color={textColor}
           />
           <View style={{ flex: 1 }}>
-            <Text style={[s.viewOnceTitle, { color: textColor }]}>
+            <SairaText style={[s.viewOnceTitle, { color: textColor }]}>
               {opened ? "Opened" : "View-once media"}
-            </Text>
-            <Text style={[s.viewOnceSub, { color: subColor }]}>
+            </SairaText>
+            <SairaText style={[s.viewOnceSub, { color: subColor }]}>
               {opened
                 ? "Media expired after viewing"
                 : canOpen
                   ? "Tap to view once"
                   : "Sent as view-once"}
-            </Text>
+            </SairaText>
           </View>
         </Pressable>
       );
@@ -420,7 +422,7 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
                 color={isMine ? tokens.bubbleOutSubtext : tokens.primary}
               />
             )}
-            <Text
+            <SairaText
               style={[
                 s.senderName,
                 {
@@ -431,12 +433,12 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
               numberOfLines={1}
             >
               {contextLabel}
-            </Text>
+            </SairaText>
           </View>
         ) : !isMine && !groupedTop && !!senderName ? (
-          <Text style={[s.senderName, { color: tokens.primary }]} numberOfLines={1}>
+          <SairaText style={[s.senderName, { color: tokens.primary }]} numberOfLines={1}>
             {senderName}
-          </Text>
+          </SairaText>
         ) : null}
 
         {message.replyTo && !message.replyTo.isDeleted && (
@@ -453,17 +455,17 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
               pressed && { opacity: 0.8 },
             ]}
           >
-            <Text
+            <SairaText
               style={[
                 s.replyQuoteLabel,
                 { color: isMine ? tokens.bubbleOutText : tokens.primary },
               ]}
             >
               Reply
-            </Text>
-            <Text style={[s.replyQuoteText, { color: textColor }]} numberOfLines={2}>
+            </SairaText>
+            <SairaText style={[s.replyQuoteText, { color: textColor }]} numberOfLines={2}>
               {getReplyPreviewText(message.replyTo)}
-            </Text>
+            </SairaText>
           </Pressable>
         )}
 
@@ -496,13 +498,13 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
             />
             {/\.gif(\?|$)/i.test(message.image.url) && (
               <View style={s.gifBadge}>
-                <Text style={s.progressText}>GIF</Text>
+                <SairaText style={s.progressText}>GIF</SairaText>
               </View>
             )}
             {typeof message.uploadProgress === "number" &&
               message.status === "sending" && (
                 <View style={s.progressPill}>
-                  <Text style={s.progressText}>{message.uploadProgress}%</Text>
+                  <SairaText style={s.progressText}>{message.uploadProgress}%</SairaText>
                 </View>
               )}
           </Pressable>
@@ -595,16 +597,16 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
                 },
               ]}
             >
-              <Text style={{ fontSize: 22 }}>{message.gift.icon || "🎁"}</Text>
+              <SairaText style={{ fontSize: 22 }}>{message.gift.icon || "🎁"}</SairaText>
             </View>
             <View style={s.mediaTextCol}>
-              <Text style={[s.mediaCardTitle, { color: textColor }]} numberOfLines={1}>
+              <SairaText style={[s.mediaCardTitle, { color: textColor }]} numberOfLines={1}>
                 {message.gift.name}
-              </Text>
+              </SairaText>
               {!!message.gift.message && (
-                <Text style={[s.mediaCardSub, { color: subColor }]} numberOfLines={2}>
+                <SairaText style={[s.mediaCardSub, { color: subColor }]} numberOfLines={2}>
                   {message.gift.message}
-                </Text>
+                </SairaText>
               )}
             </View>
           </View>
@@ -636,18 +638,18 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
               </View>
             )}
             <View style={{ flex: 1 }}>
-              <Text style={[s.linkTitle, { color: textColor }]} numberOfLines={1}>
+              <SairaText style={[s.linkTitle, { color: textColor }]} numberOfLines={1}>
                 {message.storyReply.storyMediaType === "video"
                   ? "Replied to video story"
                   : "Replied to story"}
-              </Text>
+              </SairaText>
               {!!(
                 message.storyReply.storyCaption || message.storyReply.storyTextContent
               ) && (
-                <Text style={[s.linkDesc, { color: subColor }]} numberOfLines={2}>
+                <SairaText style={[s.linkDesc, { color: subColor }]} numberOfLines={2}>
                   {message.storyReply.storyCaption ||
                     message.storyReply.storyTextContent}
-                </Text>
+                </SairaText>
               )}
             </View>
           </View>
@@ -663,11 +665,11 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
           !message.sticker?.url &&
           !message.gift?.name &&
           !message.storyReply && (
-            <Text style={[s.deletedText, { color: subColor }]}>
+            <SairaText style={[s.deletedText, { color: subColor }]}>
               {message.messageType
                 ? `[${message.messageType} message]`
                 : "Message content unavailable"}
-            </Text>
+            </SairaText>
           )}
 
         {message.linkPreview?.url && (
@@ -678,13 +680,13 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
             accessibilityRole="link"
             style={[s.linkPreview, { backgroundColor: surfaceBg }]}
           >
-            <Text style={[s.linkTitle, { color: textColor }]} numberOfLines={2}>
+            <SairaText style={[s.linkTitle, { color: textColor }]} numberOfLines={2}>
               {message.linkPreview.title || message.linkPreview.url}
-            </Text>
+            </SairaText>
             {!!message.linkPreview.description && (
-              <Text style={[s.linkDesc, { color: subColor }]} numberOfLines={2}>
+              <SairaText style={[s.linkDesc, { color: subColor }]} numberOfLines={2}>
                 {message.linkPreview.description}
-              </Text>
+              </SairaText>
             )}
           </Pressable>
         )}
@@ -701,17 +703,17 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
               },
             ]}
           >
-            <Text
+            <SairaText
               style={[
                 s.replyQuoteLabel,
                 { color: isMine ? tokens.bubbleOutText : tokens.primary },
               ]}
             >
               Note
-            </Text>
-            <Text style={[s.replyQuoteText, { color: textColor }]} numberOfLines={3}>
+            </SairaText>
+            <SairaText style={[s.replyQuoteText, { color: textColor }]} numberOfLines={3}>
               {annotationText}
-            </Text>
+            </SairaText>
           </View>
         )}
 
@@ -774,6 +776,9 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
             pressed && { opacity: 0.92 },
           ]}
         >
+          {message.isForwarded && !message.isDeleted && (
+            <ForwardedLabel isMine={isMine} tokens={tokens} />
+          )}
           {renderContent()}
 
           <View style={s.metaRow}>
@@ -784,11 +789,11 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
               <Ionicons name="star" size={11} color="#F59E0B" />
             )}
             {message.isEdited && !message.isDeleted && (
-              <Text style={[s.metaLabel, { color: subColor }]}>Edited</Text>
+              <SairaText style={[s.metaLabel, { color: subColor }]}>Edited</SairaText>
             )}
-            <Text style={[s.metaLabel, { color: subColor }]}>
+            <SairaText style={[s.metaLabel, { color: subColor }]}>
               {footerMetaLabel || formatMessageTime(message.createdAt)}
-            </Text>
+            </SairaText>
             {statusIcon ? (
               <Ionicons name={statusIcon} size={12.5} color={subColor} />
             ) : (

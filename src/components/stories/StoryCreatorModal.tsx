@@ -1,15 +1,6 @@
+import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useCallback, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
@@ -516,12 +507,12 @@ export function StoryCreatorModal() {
             </Pressable>
 
             <View style={{ alignItems: "center" }}>
-              <Text style={[st.headerTitle, { color: p.text }]}>
+              <SairaText style={[st.headerTitle, { color: p.text }]}>
                 Create Story
-              </Text>
-              <Text style={[st.headerSub, { color: p.muted }]}>
+              </SairaText>
+              <SairaText style={[st.headerSub, { color: p.muted }]}>
                 Expires automatically in 24h
-              </Text>
+              </SairaText>
             </View>
 
             <Pressable
@@ -543,14 +534,14 @@ export function StoryCreatorModal() {
                 <ActivityIndicator size="small" color={p.onPrimary} />
               ) : (
                 <View style={st.shareBtnInner}>
-                  <Text
+                  <SairaText
                     style={[
                       st.shareBtnText,
                       { color: canPublish ? p.onPrimary : p.muted },
                     ]}
                   >
                     Share
-                  </Text>
+                  </SairaText>
                   <Ionicons
                     name="arrow-forward"
                     size={14}
@@ -605,14 +596,14 @@ export function StoryCreatorModal() {
                     size={16}
                     color={active ? p.primary : p.muted}
                   />
-                  <Text
+                  <SairaText
                     style={[
                       st.modeLabel,
                       { color: active ? p.primary : p.text2 },
                     ]}
                   >
                     {tab.label}
-                  </Text>
+                  </SairaText>
                 </Pressable>
               );
             })}
@@ -630,9 +621,9 @@ export function StoryCreatorModal() {
               ]}
             >
               <Ionicons name="alert-circle-outline" size={16} color={p.danger} />
-              <Text style={[st.errorText, { color: p.danger }]}>
+              <SairaText style={[st.errorText, { color: p.danger }]}>
                 {localError || s.createError}
-              </Text>
+              </SairaText>
             </View>
           )}
 
@@ -656,21 +647,21 @@ export function StoryCreatorModal() {
                 />
               </View>
               <View style={st.progressMetaRow}>
-                <Text style={[st.progressText, { color: p.text2 }]}>
+                <SairaText style={[st.progressText, { color: p.text2 }]}>
                   Uploading story… {s.uploadProgress}%
-                </Text>
+                </SairaText>
                 <Pressable
                   onPress={() => storiesStore.cancelCreateStory()}
                   hitSlop={8}
                 >
-                  <Text
+                  <SairaText
                     style={[
                       st.progressText,
                       { color: p.danger, fontFamily: fonts.semiBold },
                     ]}
                   >
                     Cancel upload
-                  </Text>
+                  </SairaText>
                 </Pressable>
               </View>
             </View>
@@ -691,7 +682,7 @@ export function StoryCreatorModal() {
                   end={{ x: 1, y: 1 }}
                   style={st.textCanvas}
                 >
-                  <TextInput
+                  <SairaTextInput
                     value={textContent}
                     onChangeText={setTextContent}
                     placeholder="Type a thought, update, or quote…"
@@ -725,16 +716,16 @@ export function StoryCreatorModal() {
                     onInteractionChange={setCanvasInteracting}
                   />
 
-                  <Text style={st.charCounterLight}>
+                  <SairaText style={st.charCounterLight}>
                     {textContent.length}/{MAX_STORY_TEXT_LENGTH}
-                  </Text>
+                  </SairaText>
                 </LinearGradient>
 
                 {/* Text Controls */}
                 <View style={st.controlsBlock}>
-                  <Text style={[st.ctrlHeading, { color: p.text2 }]}>
+                  <SairaText style={[st.ctrlHeading, { color: p.text2 }]}>
                     Background
-                  </Text>
+                  </SairaText>
                   <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
@@ -779,9 +770,9 @@ export function StoryCreatorModal() {
                         size={16}
                         color={p.text}
                       />
-                      <Text style={[st.chipLabel, { color: p.text }]}>
+                      <SairaText style={[st.chipLabel, { color: p.text }]}>
                         {textAlignment.toUpperCase()}
-                      </Text>
+                      </SairaText>
                     </Pressable>
 
                     {(["sm", "md", "lg", "xl"] as const).map((sz) => (
@@ -798,14 +789,14 @@ export function StoryCreatorModal() {
                           },
                         ]}
                       >
-                        <Text
+                        <SairaText
                           style={[
                             st.chipLabel,
                             { color: textSize === sz ? p.primary : p.text },
                           ]}
                         >
                           {sz.toUpperCase()}
-                        </Text>
+                        </SairaText>
                       </Pressable>
                     ))}
                   </View>
@@ -830,7 +821,7 @@ export function StoryCreatorModal() {
                             },
                           ]}
                         >
-                          <Text
+                          <SairaText
                             style={[
                               st.chipLabel,
                               STORY_FONTS[fk].style,
@@ -838,7 +829,7 @@ export function StoryCreatorModal() {
                             ]}
                           >
                             {STORY_FONTS[fk].label}
-                          </Text>
+                          </SairaText>
                         </Pressable>
                       );
                     })}
@@ -932,9 +923,9 @@ export function StoryCreatorModal() {
                                 size={15}
                                 color="#FFFFFF"
                               />
-                              <Text style={st.previewPillText}>
+                              <SairaText style={st.previewPillText}>
                                 {previewPaused ? "Play" : "Pause"}
-                              </Text>
+                              </SairaText>
                             </Pressable>
 
                             <Pressable
@@ -956,14 +947,14 @@ export function StoryCreatorModal() {
 
                             {(mediaDurationSec || mediaFile.size) && (
                               <View style={st.previewMetaPill}>
-                                <Text style={st.previewMetaText}>
+                                <SairaText style={st.previewMetaText}>
                                   {[
                                     formatDurationClock(mediaDurationSec),
                                     formatFileSize(mediaFile.size),
                                   ]
                                     .filter(Boolean)
                                     .join(" · ")}
-                                </Text>
+                                </SairaText>
                               </View>
                             )}
                           </>
@@ -985,7 +976,7 @@ export function StoryCreatorModal() {
                           size={15}
                           color="#FFFFFF"
                         />
-                        <Text style={st.clearMediaText}>Replace</Text>
+                        <SairaText style={st.clearMediaText}>Replace</SairaText>
                       </Pressable>
                     </View>
                   </View>
@@ -1015,16 +1006,16 @@ export function StoryCreatorModal() {
                         color={p.primary}
                       />
                     </View>
-                    <Text style={[st.pickerTitle, { color: p.text }]}>
+                    <SairaText style={[st.pickerTitle, { color: p.text }]}>
                       {mode === "video"
                         ? "Select a Video Story"
                         : "Select a Photo Story"}
-                    </Text>
-                    <Text style={[st.pickerSub, { color: p.muted }]}>
+                    </SairaText>
+                    <SairaText style={[st.pickerSub, { color: p.muted }]}>
                       {mode === "video"
                         ? `MP4 / MOV / WebM up to ${Math.round(MAX_STORY_VIDEO_BYTES / 1024 / 1024)} MB · max ${MAX_STORY_VIDEO_DURATION_SECONDS}s`
                         : `JPG / PNG / WebP up to ${Math.round(MAX_STORY_IMAGE_BYTES / 1024 / 1024)} MB`}
-                    </Text>
+                    </SairaText>
 
                     <View style={st.pickerButtons}>
                       <Pressable
@@ -1039,11 +1030,11 @@ export function StoryCreatorModal() {
                           size={17}
                           color={p.onPrimary}
                         />
-                        <Text
+                        <SairaText
                           style={[st.pickActionText, { color: p.onPrimary }]}
                         >
                           Gallery
-                        </Text>
+                        </SairaText>
                       </Pressable>
 
                       <Pressable
@@ -1062,9 +1053,9 @@ export function StoryCreatorModal() {
                           size={17}
                           color={p.primary}
                         />
-                        <Text style={[st.pickActionText, { color: p.primary }]}>
+                        <SairaText style={[st.pickActionText, { color: p.primary }]}>
                           Camera
-                        </Text>
+                        </SairaText>
                       </Pressable>
                     </View>
                   </View>
@@ -1080,7 +1071,7 @@ export function StoryCreatorModal() {
                     },
                   ]}
                 >
-                  <TextInput
+                  <SairaTextInput
                     value={caption}
                     onChangeText={setCaption}
                     placeholder="Add a caption (optional)…"
@@ -1089,9 +1080,9 @@ export function StoryCreatorModal() {
                     multiline
                     style={[st.captionInput, { color: p.text }]}
                   />
-                  <Text style={[st.captionCounter, { color: p.muted }]}>
+                  <SairaText style={[st.captionCounter, { color: p.muted }]}>
                     {caption.length}/{MAX_STORY_CAPTION_LENGTH}
-                  </Text>
+                  </SairaText>
                 </View>
               </View>
             )}
@@ -1100,9 +1091,9 @@ export function StoryCreatorModal() {
             <View style={st.controlsBlock}>
               <View style={st.stickerHeader}>
                 <View style={st.stickerHeaderLeft}>
-                  <Text style={[st.ctrlHeading, { color: p.text2 }]}>
+                  <SairaText style={[st.ctrlHeading, { color: p.text2 }]}>
                     Stickers & Overlays
-                  </Text>
+                  </SairaText>
                   {overlays.length > 0 && (
                     <View
                       style={[
@@ -1110,11 +1101,11 @@ export function StoryCreatorModal() {
                         { backgroundColor: alpha(p.primary, 0.14) },
                       ]}
                     >
-                      <Text
+                      <SairaText
                         style={[st.overlayCountText, { color: p.primary }]}
                       >
                         {overlays.length}/{MAX_OVERLAYS}
-                      </Text>
+                      </SairaText>
                     </View>
                   )}
                 </View>
@@ -1132,19 +1123,19 @@ export function StoryCreatorModal() {
                   ]}
                 >
                   <Ionicons name="text" size={14} color={p.primary} />
-                  <Text
+                  <SairaText
                     style={[st.addTextStickerLabel, { color: p.primary }]}
                   >
                     + Text Sticker
-                  </Text>
+                  </SairaText>
                 </Pressable>
               </View>
 
               {overlays.length > 0 && (
-                <Text style={[st.gestureHint, { color: p.muted }]}>
+                <SairaText style={[st.gestureHint, { color: p.muted }]}>
                   Drag to move · Pinch to resize · Twist to rotate · Tap sticker
                   to edit, duplicate, or remove
-                </Text>
+                </SairaText>
               )}
 
               <ScrollView
@@ -1167,7 +1158,7 @@ export function StoryCreatorModal() {
                       pressed && { transform: [{ scale: 0.92 }] },
                     ]}
                   >
-                    <Text style={{ fontSize: 22 }}>{em}</Text>
+                    <SairaText style={{ fontSize: 22 }}>{em}</SairaText>
                   </Pressable>
                 ))}
               </ScrollView>
@@ -1194,13 +1185,13 @@ export function StoryCreatorModal() {
                 size={16}
                 color={p.primary}
               />
-              <Text style={[st.privacyBtnText, { color: p.primary }]}>
+              <SairaText style={[st.privacyBtnText, { color: p.primary }]}>
                 Visible to: {privacyLabel}
-              </Text>
+              </SairaText>
               <Ionicons name="chevron-up" size={14} color={p.primary} />
             </Pressable>
 
-            <Text style={[st.ttlHint, { color: p.muted }]}>24h Story</Text>
+            <SairaText style={[st.ttlHint, { color: p.muted }]}>24h Story</SairaText>
           </View>
 
           {/* Text Sticker Editor Overlay */}
@@ -1223,15 +1214,15 @@ export function StoryCreatorModal() {
                 ]}
               >
                 <View style={st.privacyPanelHeader}>
-                  <Text style={[st.privacyTitle, { color: p.text }]}>
+                  <SairaText style={[st.privacyTitle, { color: p.text }]}>
                     {editingOverlayId ? "Edit Text Sticker" : "Add Text Sticker"}
-                  </Text>
+                  </SairaText>
                   <Pressable onPress={() => setTextStickerOpen(false)}>
-                    <Text style={[st.doneText, { color: p.muted }]}>Cancel</Text>
+                    <SairaText style={[st.doneText, { color: p.muted }]}>Cancel</SairaText>
                   </Pressable>
                 </View>
 
-                <TextInput
+                <SairaTextInput
                   value={stickerTextDraft}
                   onChangeText={setStickerTextDraft}
                   placeholder="Write a sticker label…"
@@ -1268,7 +1259,7 @@ export function StoryCreatorModal() {
                           },
                         ]}
                       >
-                        <Text
+                        <SairaText
                           style={[
                             st.chipLabel,
                             STORY_FONTS[fk].style,
@@ -1276,7 +1267,7 @@ export function StoryCreatorModal() {
                           ]}
                         >
                           {STORY_FONTS[fk].label}
-                        </Text>
+                        </SairaText>
                       </Pressable>
                     );
                   })}
@@ -1306,9 +1297,9 @@ export function StoryCreatorModal() {
                   onPress={handleSaveTextSticker}
                   style={[st.saveStickerBtn, { backgroundColor: p.primary }]}
                 >
-                  <Text style={[st.saveStickerText, { color: p.onPrimary }]}>
+                  <SairaText style={[st.saveStickerText, { color: p.onPrimary }]}>
                     {editingOverlayId ? "Update Sticker" : "Add to Story"}
-                  </Text>
+                  </SairaText>
                 </Pressable>
               </View>
             </KeyboardAvoidingView>
@@ -1332,11 +1323,11 @@ export function StoryCreatorModal() {
                 ]}
               >
                 <View style={st.privacyPanelHeader}>
-                  <Text style={[st.privacyTitle, { color: p.text }]}>
+                  <SairaText style={[st.privacyTitle, { color: p.text }]}>
                     Story Privacy
-                  </Text>
+                  </SairaText>
                   <Pressable onPress={() => setPrivacySheetOpen(false)}>
-                    <Text style={[st.doneText, { color: p.primary }]}>Done</Text>
+                    <SairaText style={[st.doneText, { color: p.primary }]}>Done</SairaText>
                   </Pressable>
                 </View>
 
@@ -1362,12 +1353,12 @@ export function StoryCreatorModal() {
                         color={selected ? p.primary : p.muted}
                       />
                       <View style={{ flex: 1 }}>
-                        <Text style={[st.privacyOptTitle, { color: p.text }]}>
+                        <SairaText style={[st.privacyOptTitle, { color: p.text }]}>
                           {opt.label}
-                        </Text>
-                        <Text style={[st.privacyOptDesc, { color: p.muted }]}>
+                        </SairaText>
+                        <SairaText style={[st.privacyOptDesc, { color: p.muted }]}>
                           {opt.desc}
-                        </Text>
+                        </SairaText>
                       </View>
                       {selected && (
                         <Ionicons name="checkmark" size={20} color={p.primary} />
@@ -1378,16 +1369,16 @@ export function StoryCreatorModal() {
 
                 {(privacy === "custom" || privacy === "excluded") && (
                   <View style={st.contactsPickerWrap}>
-                    <Text style={[st.ctrlHeading, { color: p.text2 }]}>
+                    <SairaText style={[st.ctrlHeading, { color: p.text2 }]}>
                       {privacy === "custom"
                         ? `Allowed Contacts (${allowedViewers.length})`
                         : `Excluded Contacts (${excludedViewers.length})`}
-                    </Text>
+                    </SairaText>
                     <ScrollView style={{ maxHeight: 190 }}>
                       {contacts.length === 0 ? (
-                        <Text style={[st.emptyContacts, { color: p.muted }]}>
+                        <SairaText style={[st.emptyContacts, { color: p.muted }]}>
                           No contacts loaded yet.
-                        </Text>
+                        </SairaText>
                       ) : (
                         contacts.map((c) => {
                           const list =
@@ -1407,12 +1398,12 @@ export function StoryCreatorModal() {
                                 tint={getAvatarTint(c.id)}
                                 size={32}
                               />
-                              <Text
+                              <SairaText
                                 style={[st.contactName, { color: p.text }]}
                                 numberOfLines={1}
                               >
                                 {c.nickname || c.fullName}
-                              </Text>
+                              </SairaText>
                               <Ionicons
                                 name={checked ? "checkbox" : "square-outline"}
                                 size={20}

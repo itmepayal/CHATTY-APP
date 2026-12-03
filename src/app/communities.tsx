@@ -1,11 +1,6 @@
+import { SairaText } from "../components/ui/SairaText";
 import React, { useCallback, useMemo, useState } from "react";
-import {
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import {
@@ -279,7 +274,8 @@ export default function CommunitiesScreen() {
       <ScreenTop
         title="Communities"
         subtitle={`${communities.filter((c) => c.joined).length} joined · WhatsApp-style`}
-        rightAction={
+        scrolled={false}
+        actions={
           <View style={styles.topActions}>
             <HeaderButton
               icon="ticket-outline"
@@ -300,6 +296,7 @@ export default function CommunitiesScreen() {
           value={search}
           onChangeText={setSearch}
           placeholder="Search communities and channels..."
+          label="Search communities"
         />
 
         <View style={styles.tabPillsContainer}>
@@ -343,9 +340,9 @@ export default function CommunitiesScreen() {
 
                     <View style={styles.cardHeaderText}>
                       <View style={styles.titleRow}>
-                        <Text style={styles.communityName} numberOfLines={1}>
+                        <SairaText style={styles.communityName} numberOfLines={1}>
                           {community.name}
-                        </Text>
+                        </SairaText>
 
                         {/* Privacy Type Badge */}
                         <View
@@ -358,30 +355,30 @@ export default function CommunitiesScreen() {
                               : styles.badgeInvite,
                           ]}
                         >
-                          <Text style={styles.typeBadgeText}>
+                          <SairaText style={styles.typeBadgeText}>
                             {community.type === "public"
                               ? "Public"
                               : community.type === "private"
                               ? "Private"
                               : "Invite Only"}
-                          </Text>
+                          </SairaText>
                         </View>
                       </View>
 
-                      <Text style={styles.communitySlug}>@{community.slug}</Text>
+                      <SairaText style={styles.communitySlug}>@{community.slug}</SairaText>
 
-                      <Text style={styles.communityDesc} numberOfLines={2}>
+                      <SairaText style={styles.communityDesc} numberOfLines={2}>
                         {community.description}
-                      </Text>
+                      </SairaText>
 
                       <View style={styles.metaRow}>
-                        <Text style={styles.metaText}>
+                        <SairaText style={styles.metaText}>
                           {community.membersCount} members · {community.channelsCount} channels
-                        </Text>
+                        </SairaText>
                         {community.role && (
-                          <Text style={styles.roleText}>
+                          <SairaText style={styles.roleText}>
                             Role: {community.role}
-                          </Text>
+                          </SairaText>
                         )}
                       </View>
                     </View>
@@ -402,7 +399,7 @@ export default function CommunitiesScreen() {
                           style={styles.joinButton}
                         >
                           <Ionicons name="enter-outline" size={16} color="#fff" />
-                          <Text style={styles.joinButtonText}>Join Community</Text>
+                          <SairaText style={styles.joinButtonText}>Join Community</SairaText>
                         </Pressable>
                       ) : community.type === "private" ? (
                         <Pressable
@@ -410,7 +407,7 @@ export default function CommunitiesScreen() {
                           style={styles.requestButton}
                         >
                           <Ionicons name="key-outline" size={16} color="#fff" />
-                          <Text style={styles.joinButtonText}>Request to Join</Text>
+                          <SairaText style={styles.joinButtonText}>Request to Join</SairaText>
                         </Pressable>
                       ) : (
                         <Pressable
@@ -418,9 +415,9 @@ export default function CommunitiesScreen() {
                           style={styles.inviteOnlyNotice}
                         >
                           <Ionicons name="lock-closed" size={14} color={MUTED} />
-                          <Text style={styles.inviteNoticeText}>
+                          <SairaText style={styles.inviteNoticeText}>
                             Requires invitation token
-                          </Text>
+                          </SairaText>
                         </Pressable>
                       )}
                     </View>
@@ -430,7 +427,7 @@ export default function CommunitiesScreen() {
                   {isExpanded && community.joined && (
                     <View style={styles.channelsContainer}>
                       <View style={styles.channelsHeader}>
-                        <Text style={styles.channelsTitle}>Channels</Text>
+                        <SairaText style={styles.channelsTitle}>Channels</SairaText>
                       </View>
 
                       {community.channels.map((chan) => (
@@ -450,19 +447,19 @@ export default function CommunitiesScreen() {
                               size={18}
                               color={chan.type === "announcement" ? "#F59E0B" : colors.primary}
                             />
-                            <Text style={styles.channelName}>#{chan.name}</Text>
+                            <SairaText style={styles.channelName}>#{chan.name}</SairaText>
                             {chan.type === "announcement" && (
                               <View style={styles.announcementTag}>
-                                <Text style={styles.announcementTagText}>Admin only</Text>
+                                <SairaText style={styles.announcementTagText}>Admin only</SairaText>
                               </View>
                             )}
                           </View>
 
                           {chan.unreadCount && chan.unreadCount > 0 ? (
                             <View style={styles.unreadBadge}>
-                              <Text style={styles.unreadBadgeText}>
+                              <SairaText style={styles.unreadBadgeText}>
                                 {chan.unreadCount}
-                              </Text>
+                              </SairaText>
                             </View>
                           ) : (
                             <Ionicons
@@ -486,34 +483,31 @@ export default function CommunitiesScreen() {
       <Fab
         icon="add"
         onPress={() => setShowCreateSheet(true)}
-        accessibilityLabel="Create Community"
+        label="Create Community"
       />
 
       {/* Create Community Sheet */}
       <BottomSheet
         visible={showCreateSheet}
         onClose={() => setShowCreateSheet(false)}
-        title="Create New Community"
       >
-        <Field label="Community Name">
-          <FieldLabel
+        <FieldLabel>Community Name</FieldLabel>
+        <Field
             placeholder="e.g. Mobile Engineering Team"
             value={newCommName}
             onChangeText={setNewCommName}
           />
-        </Field>
 
-        <Field label="Description">
-          <FieldLabel
+        <FieldLabel>Description</FieldLabel>
+        <Field
             placeholder="What is this community about?"
             value={newCommDesc}
             onChangeText={setNewCommDesc}
             multiline
           />
-        </Field>
 
         <View style={styles.sheetSection}>
-          <Text style={styles.sheetSectionLabel}>Community Privacy Type</Text>
+          <SairaText style={styles.sheetSectionLabel}>Community Privacy Type</SairaText>
           <View style={styles.typeOptionsRow}>
             {(["public", "private", "invite_only"] as CommunityType[]).map((t) => (
               <Pressable
@@ -535,14 +529,14 @@ export default function CommunitiesScreen() {
                   size={18}
                   color={newCommType === t ? colors.primary : MUTED}
                 />
-                <Text
+                <SairaText
                   style={[
                     styles.typeOptionText,
                     newCommType === t && styles.typeOptionTextActive,
                   ]}
                 >
                   {t === "public" ? "Public" : t === "private" ? "Private" : "Invite"}
-                </Text>
+                </SairaText>
               </Pressable>
             ))}
           </View>
@@ -550,7 +544,7 @@ export default function CommunitiesScreen() {
 
         <View style={styles.sheetActions}>
           <PrimaryButton
-            title="Create Community"
+            label="Create Community"
             onPress={handleCreateCommunity}
           />
         </View>
@@ -560,23 +554,21 @@ export default function CommunitiesScreen() {
       <BottomSheet
         visible={showRedeemSheet}
         onClose={() => setShowRedeemSheet(false)}
-        title="Redeem Invitation Token"
       >
-        <Text style={styles.sheetHelpText}>
+        <SairaText style={styles.sheetHelpText}>
           Enter a cryptographically secure single-use or multi-use invitation link code to join an invite-only community.
-        </Text>
+        </SairaText>
 
-        <Field label="Invitation Code">
-          <FieldLabel
+        <FieldLabel>Invitation Code</FieldLabel>
+        <Field
             placeholder="e.g. inv_8f93a02b1c4e"
             value={inviteCode}
             onChangeText={setInviteCode}
             autoCapitalize="none"
           />
-        </Field>
 
         <View style={styles.sheetActions}>
-          <PrimaryButton title="Verify & Join" onPress={handleRedeemInvite} />
+          <PrimaryButton label="Verify & Join" onPress={handleRedeemInvite} />
         </View>
       </BottomSheet>
 
@@ -584,24 +576,22 @@ export default function CommunitiesScreen() {
       <BottomSheet
         visible={!!showJoinRequestSheet}
         onClose={() => setShowJoinRequestSheet(null)}
-        title="Request Community Access"
       >
-        <Text style={styles.sheetHelpText}>
+        <SairaText style={styles.sheetHelpText}>
           "{showJoinRequestSheet?.name}" requires administrator approval before you can access channels.
-        </Text>
+        </SairaText>
 
-        <Field label="Note for Admins (Optional)">
-          <FieldLabel
+        <FieldLabel>Note for Admins (Optional)</FieldLabel>
+        <Field
             placeholder="Introduce yourself or mention who invited you..."
             value={joinNote}
             onChangeText={setJoinNote}
             multiline
           />
-        </Field>
 
         <View style={styles.sheetActions}>
           <PrimaryButton
-            title="Submit Join Request"
+            label="Submit Join Request"
             onPress={handleSendJoinRequest}
           />
         </View>
@@ -629,7 +619,7 @@ const styles = StyleSheet.create({
   },
   communityCard: {
     backgroundColor: SURFACE,
-    borderRadius: radius.lg,
+    borderRadius: radius.card,
     borderWidth: 1,
     borderColor: "#E5E7EB",
     overflow: "hidden",
@@ -713,7 +703,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: colors.primary,
     paddingVertical: 8,
-    borderRadius: radius.md,
+    borderRadius: radius.control,
     gap: 6,
   },
   requestButton: {
@@ -722,7 +712,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: "#D97706",
     paddingVertical: 8,
-    borderRadius: radius.md,
+    borderRadius: radius.control,
     gap: 6,
   },
   joinButtonText: {
@@ -823,7 +813,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     paddingVertical: 10,
-    borderRadius: radius.md,
+    borderRadius: radius.control,
     borderWidth: 1,
     borderColor: "#E5E7EB",
     backgroundColor: "#FFFFFF",

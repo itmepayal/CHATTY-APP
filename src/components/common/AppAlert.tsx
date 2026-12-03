@@ -1,12 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useRef } from "react";
-import {
-  Animated,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Animated, Modal, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { alpha, makeUseStyles, secondaryFonts, useTheme } from "../../theme/theme";
@@ -185,8 +179,8 @@ export default function AppAlert({
             </View>
           </View>
 
-          <Text style={s.title}>{title}</Text>
-          {!!message && <Text style={s.message}>{message}</Text>}
+          <SairaText style={s.title}>{title}</SairaText>
+          {!!message && <SairaText style={s.message}>{message}</SairaText>}
 
           <View style={s.btnRow}>
             {list.map((b, i) => {
@@ -209,11 +203,11 @@ export default function AppAlert({
                       end={{ x: 1, y: 0.5 }}
                       style={s.btn}
                     >
-                      <Text style={s.btnTextPrimary}>{b.text}</Text>
+                      <SairaText style={s.btnTextPrimary}>{b.text}</SairaText>
                     </LinearGradient>
                   ) : (
                     <View style={[s.btn, s.btnSecondary]}>
-                      <Text style={s.btnTextSecondary}>{b.text}</Text>
+                      <SairaText style={s.btnTextSecondary}>{b.text}</SairaText>
                     </View>
                   )}
                 </Pressable>

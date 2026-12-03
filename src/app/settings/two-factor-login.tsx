@@ -1,3 +1,4 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, StyleSheet, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -195,7 +196,7 @@ export default function TwoFactorLogin() {
                 disabled={loading || !hasValidToken || challengeExpired}
                 autoFocus
               />
-              <Text style={st.hint}>The code refreshes every 30 seconds.</Text>
+              <SairaText style={st.hint}>The code refreshes every 30 seconds.</SairaText>
             </>
           )}
         </View>

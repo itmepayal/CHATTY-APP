@@ -74,16 +74,12 @@ function loadWithMocks(relJsPath) {
     if (request === "@react-native-async-storage/async-storage") {
       return { default: { getItem: async () => null, setItem: async () => {} } };
     }
-    if (request.startsWith("@expo-google-fonts/saira") || request.startsWith("@expo-google-fonts/poppins")) {
+    if (request.startsWith("@expo-google-fonts/saira")) {
       return {
         Saira_400Regular: "saira-400.ttf",
         Saira_500Medium: "saira-500.ttf",
         Saira_600SemiBold: "saira-600.ttf",
         Saira_700Bold: "saira-700.ttf",
-        Poppins_400Regular: "poppins-400.ttf",
-        Poppins_500Medium: "poppins-500.ttf",
-        Poppins_600SemiBold: "poppins-600.ttf",
-        Poppins_700Bold: "poppins-700.ttf",
       };
     }
     return origLoad.call(this, request, parent, isMain);
@@ -99,7 +95,7 @@ function loadWithMocks(relJsPath) {
 
 compileThemeModules();
 
-test("primaryFonts (Saira) and secondaryFonts (Poppins) weights are mapped properly", () => {
+test("all typography roles use Saira weights", () => {
   const { primaryFonts, secondaryFonts, fonts, fontFamilies } = loadWithMocks("theme/typography.js");
   assert.deepEqual(primaryFonts, {
     regular: "Saira_400Regular",
@@ -107,32 +103,22 @@ test("primaryFonts (Saira) and secondaryFonts (Poppins) weights are mapped prope
     semiBold: "Saira_600SemiBold",
     bold: "Saira_700Bold",
   });
-  assert.deepEqual(secondaryFonts, {
-    regular: "Poppins_400Regular",
-    medium: "Poppins_500Medium",
-    semiBold: "Poppins_600SemiBold",
-    bold: "Poppins_700Bold",
-  });
+  assert.equal(secondaryFonts, primaryFonts);
   assert.equal(fonts, primaryFonts);
   assert.equal(fontFamilies.primary, primaryFonts);
   assert.equal(fontFamilies.secondary, secondaryFonts);
 });
 
-test("APP_FONT_ASSETS registers all Saira and Poppins weights and physical TTFs exist", () => {
+test("APP_FONT_ASSETS registers all Saira weights and physical TTFs exist", () => {
   const { APP_FONT_ASSETS } = loadWithMocks("theme/fontAssets.js");
   const { primaryFonts, secondaryFonts } = loadWithMocks("theme/typography.js");
-  const expectedKeys = [...Object.values(primaryFonts), ...Object.values(secondaryFonts)];
+  const expectedKeys = Object.values(primaryFonts);
   assert.deepEqual(Object.keys(APP_FONT_ASSETS).sort(), expectedKeys.sort());
 
   const sairaDir = path.join(APP_DIR, "node_modules/@expo-google-fonts/saira");
-  const poppinsDir = path.join(APP_DIR, "node_modules/@expo-google-fonts/poppins");
   for (const name of Object.values(primaryFonts)) {
     const weight = name.split("_")[1];
     assert.ok(fs.existsSync(path.join(sairaDir, weight, `${name}.ttf`)), `Missing ${weight}/${name}.ttf`);
-  }
-  for (const name of Object.values(secondaryFonts)) {
-    const weight = name.split("_")[1];
-    assert.ok(fs.existsSync(path.join(poppinsDir, weight, `${name}.ttf`)), `Missing ${weight}/${name}.ttf`);
   }
 });
 
@@ -171,11 +157,11 @@ test("centralized typography tokens define display, headings, body variants, lab
     );
   }
 
-  // Secondary font (Poppins) tokens
+  // Body and utility tokens use the same Saira family.
   for (const k of ["bodyLarge", "bodyMedium", "bodySmall", "body", "subtitle", "description", "helper", "small", "caption", "input"]) {
     assert.ok(
       Object.values(secondaryFonts).includes(typography[k].fontFamily),
-      `typography.${k} should use Poppins secondary font, got ${typography[k].fontFamily}`,
+      `typography.${k} should use Saira, got ${typography[k].fontFamily}`,
     );
   }
 });

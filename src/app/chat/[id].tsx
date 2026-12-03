@@ -1,3 +1,4 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, {
   useCallback,
   useEffect,
@@ -5,22 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  KeyboardAvoidingView,
-  Modal,
-  NativeScrollEvent,
-  NativeSyntheticEvent,
-  Platform,
-  Pressable,
-  ScrollView,
-  Share,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
@@ -571,9 +557,9 @@ export default function ConversationScreen() {
               {searchLoading ? (
                 <ActivityIndicator size="small" color={tokens.primary} />
               ) : searchResults.length === 0 ? (
-                <Text style={[s.searchMetaText, { color: tokens.muted }]}>
+                <SairaText style={[s.searchMetaText, { color: tokens.muted }]}>
                   No matching messages
-                </Text>
+                </SairaText>
               ) : (
                 <ScrollView
                   horizontal
@@ -593,12 +579,12 @@ export default function ConversationScreen() {
                         pressed && { opacity: 0.78 },
                       ]}
                     >
-                      <Text
+                      <SairaText
                         style={[s.searchChipText, { color: tokens.text }]}
                         numberOfLines={1}
                       >
                         {r.text}
-                      </Text>
+                      </SairaText>
                     </Pressable>
                   ))}
                 </ScrollView>
@@ -637,16 +623,16 @@ export default function ConversationScreen() {
             <Ionicons name="pin" size={14} color={tokens.primary} />
           </View>
           <View style={s.pinnedBody}>
-            <Text style={[s.pinnedTitle, { color: tokens.primary }]}>
+            <SairaText style={[s.pinnedTitle, { color: tokens.primary }]}>
               Pinned Message
               {pinnedMessages.length > 1 ? ` · ${pinnedMessages.length}` : ""}
-            </Text>
-            <Text
+            </SairaText>
+            <SairaText
               style={[s.pinnedSub, { color: tokens.text }]}
               numberOfLines={1}
             >
               {latestPinned.text || "Attachment"}
-            </Text>
+            </SairaText>
           </View>
           <Ionicons name="chevron-forward" size={16} color={tokens.muted} />
         </Pressable>
@@ -668,9 +654,9 @@ export default function ConversationScreen() {
             size={15}
             color={tokens.warning}
           />
-          <Text style={[s.offlineText, { color: tokens.text }]}>
+          <SairaText style={[s.offlineText, { color: tokens.text }]}>
             Offline — showing cached messages
-          </Text>
+          </SairaText>
           <Pressable
             onPress={() => void refresh()}
             hitSlop={8}
@@ -679,14 +665,14 @@ export default function ConversationScreen() {
               { backgroundColor: alpha(tokens.primary, 0.16) },
             ]}
           >
-            <Text style={[s.retryText, { color: tokens.primary }]}>Retry</Text>
+            <SairaText style={[s.retryText, { color: tokens.primary }]}>Retry</SairaText>
           </Pressable>
         </View>
       )}
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior="padding"
         keyboardVerticalOffset={0}
       >
         {locked ? (
@@ -726,7 +712,7 @@ export default function ConversationScreen() {
             <FlatList
               ref={listRef}
               data={invertedMessages}
-              inverted
+              inverted={invertedMessages.length > 0}
               keyExtractor={(item) => String(item.clientId || item.id)}
               renderItem={renderMessageRow}
               onScroll={handleScroll}
@@ -753,9 +739,9 @@ export default function ConversationScreen() {
                     {loadingMore ? (
                       <ActivityIndicator size="small" color={tokens.primary} />
                     ) : (
-                      <Text style={[s.loadMoreText, { color: tokens.primary }]}>
+                      <SairaText style={[s.loadMoreText, { color: tokens.primary }]}>
                         Load older messages
-                      </Text>
+                      </SairaText>
                     )}
                   </Pressable>
                 ) : undefined
@@ -768,13 +754,11 @@ export default function ConversationScreen() {
               maxToRenderPerBatch={12}
               windowSize={9}
               ListEmptyComponent={
-                <View style={{ transform: [{ scaleY: -1 }] }}>
                   <EmptyState
                     icon="chatbubble-ellipses-outline"
                     title="No messages yet"
                     subtitle={`Say hello to ${peerSummary.name}!`}
                   />
-                </View>
               }
             />
 
@@ -797,7 +781,7 @@ export default function ConversationScreen() {
                   <View
                     style={[s.fabBadge, { backgroundColor: tokens.primary }]}
                   >
-                    <Text style={s.fabBadgeText}>{newWhileScrolled}</Text>
+                    <SairaText style={s.fabBadgeText}>{newWhileScrolled}</SairaText>
                   </View>
                 )}
               </Pressable>
@@ -948,9 +932,9 @@ export default function ConversationScreen() {
           setTranslateError(null);
         }}
       >
-        <Text style={[s.sheetTitle, { color: tokens.text }]}>
+        <SairaText style={[s.sheetTitle, { color: tokens.text }]}>
           Translate message
-        </Text>
+        </SairaText>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -981,14 +965,14 @@ export default function ConversationScreen() {
                   },
                 ]}
               >
-                <Text
+                <SairaText
                   style={[
                     s.langPillText,
                     { color: active ? tokens.onPrimary : tokens.text },
                   ]}
                 >
                   {lang.label}
-                </Text>
+                </SairaText>
               </Pressable>
             );
           })}
@@ -1003,13 +987,13 @@ export default function ConversationScreen() {
           {translating ? (
             <ActivityIndicator size="small" color={tokens.primary} />
           ) : translateError ? (
-            <Text style={[s.translateErrorText, { color: tokens.danger }]}>
+            <SairaText style={[s.translateErrorText, { color: tokens.danger }]}>
               {translateError}
-            </Text>
+            </SairaText>
           ) : (
-            <Text style={[s.translateResultText, { color: tokens.text }]}>
+            <SairaText style={[s.translateResultText, { color: tokens.text }]}>
               {translatedText || translateTarget?.text || ""}
-            </Text>
+            </SairaText>
           )}
         </View>
 
@@ -1096,9 +1080,9 @@ export default function ConversationScreen() {
         visible={pinnedSheetOpen}
         onClose={() => setPinnedSheetOpen(false)}
       >
-        <Text style={[s.sheetTitle, { color: tokens.text }]}>
+        <SairaText style={[s.sheetTitle, { color: tokens.text }]}>
           Pinned Messages ({pinnedMessages.length}/3)
-        </Text>
+        </SairaText>
         <ScrollView style={{ maxHeight: 300 }}>
           {pinnedMessages.map((pm) => (
             <Pressable
@@ -1110,12 +1094,12 @@ export default function ConversationScreen() {
               style={[s.pinnedRow, { borderBottomColor: tokens.border }]}
             >
               <View style={{ flex: 1 }}>
-                <Text
+                <SairaText
                   style={[s.pinnedRowText, { color: tokens.text }]}
                   numberOfLines={2}
                 >
                   {pm.text || "Attachment"}
-                </Text>
+                </SairaText>
               </View>
               <Pressable
                 onPress={() => void handleTogglePin(pm.id)}
@@ -1123,7 +1107,7 @@ export default function ConversationScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Unpin message"
               >
-                <Text
+                <SairaText
                   style={{
                     color: tokens.danger,
                     fontFamily: fonts.semiBold,
@@ -1131,7 +1115,7 @@ export default function ConversationScreen() {
                   }}
                 >
                   Unpin
-                </Text>
+                </SairaText>
               </Pressable>
             </Pressable>
           ))}

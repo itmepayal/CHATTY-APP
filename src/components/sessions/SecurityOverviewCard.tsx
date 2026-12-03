@@ -1,3 +1,4 @@
+import { SairaText } from "../ui/SairaText";
 import React from "react";
 import { StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -81,20 +82,20 @@ export function SecurityOverviewCard({
         </View>
 
         <View style={st.headerText}>
-          <Text style={st.title}>Session security</Text>
-          <Text style={st.subtitle}>{badgeText}</Text>
+          <SairaText style={st.title}>Session security</SairaText>
+          <SairaText style={st.subtitle}>{badgeText}</SairaText>
         </View>
       </View>
 
       {!loading && !(hasError && totalCount === 0) ? (
         <View style={st.metricsRow}>
           <View style={st.metricBox}>
-            <Text style={st.metricLabel}>Active sessions</Text>
-            <Text style={st.metricValue}>{String(totalCount)}</Text>
+            <SairaText style={st.metricLabel}>Active sessions</SairaText>
+            <SairaText style={st.metricValue}>{String(totalCount)}</SairaText>
           </View>
           <View style={st.metricDivider} />
           <View style={st.metricBox}>
-            <Text style={st.metricLabel}>This device</Text>
+            <SairaText style={st.metricLabel}>This device</SairaText>
             <View style={st.statusInline}>
               <View
                 style={[
@@ -104,15 +105,15 @@ export function SecurityOverviewCard({
                   },
                 ]}
               />
-              <Text style={st.metricStatus} numberOfLines={1}>
+              <SairaText style={st.metricStatus} numberOfLines={1}>
                 {statusText}
-              </Text>
+              </SairaText>
             </View>
           </View>
         </View>
       ) : null}
 
-      <Text style={st.description}>{description}</Text>
+      <SairaText style={st.description}>{description}</SairaText>
     </View>
   );
 }

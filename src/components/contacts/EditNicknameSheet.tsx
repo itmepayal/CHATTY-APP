@@ -1,11 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Keyboard,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, Keyboard, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { alpha } from "../../theme/theme";
@@ -119,13 +114,13 @@ export function EditNicknameSheet({ visible, target, onClose, onSuccess }: Props
               size={44}
             />
             <View style={s.headerText}>
-              <Text style={s.title} numberOfLines={1}>
+              <SairaText style={s.title} numberOfLines={1}>
                 Edit nickname
-              </Text>
-              <Text style={s.subtitle} numberOfLines={1}>
+              </SairaText>
+              <SairaText style={s.subtitle} numberOfLines={1}>
                 {target.fullName}
                 {target.username ? ` · @${target.username}` : ""}
-              </Text>
+              </SairaText>
             </View>
             <Pressable
               onPress={onClose}
@@ -142,14 +137,14 @@ export function EditNicknameSheet({ visible, target, onClose, onSuccess }: Props
           <View style={s.fieldWrap}>
             <View style={s.labelRow}>
               <FieldLabel style={s.label}>Nickname</FieldLabel>
-              <Text
+              <SairaText
                 style={[
                   s.counter,
                   overLimit && { color: p.danger, fontFamily: fonts.semiBold },
                 ]}
               >
                 {trimmed.length}/{MAX_NICKNAME_LENGTH}
-              </Text>
+              </SairaText>
             </View>
 
             <Field
@@ -175,12 +170,12 @@ export function EditNicknameSheet({ visible, target, onClose, onSuccess }: Props
             {activeError ? (
               <View style={s.errorRow} accessibilityRole="alert">
                 <Ionicons name="alert-circle" size={14} color={p.danger} />
-                <Text style={s.errorText}>{activeError}</Text>
+                <SairaText style={s.errorText}>{activeError}</SairaText>
               </View>
             ) : (
-              <Text style={s.helperText}>
+              <SairaText style={s.helperText}>
                 Only visible to you. Leave blank to restore {target.fullName}.
-              </Text>
+              </SairaText>
             )}
           </View>
 
@@ -201,9 +196,9 @@ export function EditNicknameSheet({ visible, target, onClose, onSuccess }: Props
               style={({ pressed }) => [s.clearBtn, pressed && { opacity: 0.7 }]}
             >
               <Ionicons name="refresh-outline" size={16} color={p.text2} />
-              <Text style={s.clearText}>
+              <SairaText style={s.clearText}>
                 Reset to {target.fullName}
-              </Text>
+              </SairaText>
             </Pressable>
           )}
 
@@ -219,7 +214,7 @@ export function EditNicknameSheet({ visible, target, onClose, onSuccess }: Props
                 pressed && { opacity: 0.8 },
               ]}
             >
-              <Text style={s.btnSecondaryText}>Cancel</Text>
+              <SairaText style={s.btnSecondaryText}>Cancel</SairaText>
             </Pressable>
 
             <Pressable
@@ -238,7 +233,7 @@ export function EditNicknameSheet({ visible, target, onClose, onSuccess }: Props
               {busy ? (
                 <ActivityIndicator size="small" color={p.onPrimary} />
               ) : (
-                <Text style={s.btnPrimaryText}>Save</Text>
+                <SairaText style={s.btnPrimaryText}>Save</SairaText>
               )}
             </Pressable>
           </View>

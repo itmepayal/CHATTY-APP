@@ -1,14 +1,6 @@
+import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { BottomSheet, PrimaryButton } from "../ui";
 import {
@@ -213,18 +205,18 @@ export function SavedItemEditorSheet({
         <View style={s.content}>
           <View style={s.headerRow}>
             <View style={{ flex: 1 }}>
-              <Text style={[s.title, { color: tokens.text }]}>
+              <SairaText style={[s.title, { color: tokens.text }]}>
                 {mode === "create-note"
                   ? "New Personal Note"
                   : isNote
                     ? "Edit Personal Note"
                     : "Edit Saved Metadata"}
-              </Text>
-              <Text style={[s.sub, { color: tokens.muted }]}>
+              </SairaText>
+              <SairaText style={[s.sub, { color: tokens.muted }]}>
                 {mode === "create-note"
                   ? "Store private thoughts, links, and reminders"
                   : "Update organization, tags, or your note"}
-              </Text>
+              </SairaText>
             </View>
             <Pressable
               onPress={requestClose}
@@ -237,14 +229,14 @@ export function SavedItemEditorSheet({
           </View>
 
           <View style={s.labelRow}>
-            <Text style={[s.label, { color: tokens.textSecondary }]}>
+            <SairaText style={[s.label, { color: tokens.textSecondary }]}>
               {isNote ? "NOTE CONTENT *" : "PERSONAL NOTE"}
-            </Text>
-            <Text style={[s.countText, { color: tokens.muted }]}>
+            </SairaText>
+            <SairaText style={[s.countText, { color: tokens.muted }]}>
               {note.length}/{SAVED_NOTE_MAX_LENGTH}
-            </Text>
+            </SairaText>
           </View>
-          <TextInput
+          <SairaTextInput
             value={note}
             onChangeText={setNote}
             placeholder={
@@ -265,7 +257,7 @@ export function SavedItemEditorSheet({
             ]}
           />
 
-          <Text style={[s.label, { color: tokens.textSecondary }]}>CATEGORY</Text>
+          <SairaText style={[s.label, { color: tokens.textSecondary }]}>CATEGORY</SairaText>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -287,21 +279,21 @@ export function SavedItemEditorSheet({
                     },
                   ]}
                 >
-                  <Text
+                  <SairaText
                     style={[
                       s.chipText,
                       { color: active ? tokens.onPrimary : tokens.text },
                     ]}
                   >
                     {cat}
-                  </Text>
+                  </SairaText>
                 </Pressable>
               );
             })}
           </ScrollView>
 
-          <Text style={[s.label, { color: tokens.textSecondary }]}>FOLDER</Text>
-          <TextInput
+          <SairaText style={[s.label, { color: tokens.textSecondary }]}>FOLDER</SairaText>
+          <SairaTextInput
             value={folder}
             onChangeText={setFolder}
             placeholder={isNote ? "Notes" : "General"}
@@ -342,22 +334,22 @@ export function SavedItemEditorSheet({
                     size={12}
                     color={active ? tokens.primary : tokens.muted}
                   />
-                  <Text
+                  <SairaText
                     style={[
                       s.miniChipText,
                       { color: active ? tokens.primary : tokens.textSecondary },
                     ]}
                   >
                     {f}
-                  </Text>
+                  </SairaText>
                 </Pressable>
               );
             })}
           </ScrollView>
 
-          <Text style={[s.label, { color: tokens.textSecondary }]}>TAGS</Text>
+          <SairaText style={[s.label, { color: tokens.textSecondary }]}>TAGS</SairaText>
           <View style={s.tagInputRow}>
-            <TextInput
+            <SairaTextInput
               value={tagDraft}
               onChangeText={(t) => {
                 if (t.endsWith(",")) {
@@ -384,7 +376,7 @@ export function SavedItemEditorSheet({
               onPress={() => addTag(tagDraft)}
               style={[s.addTagBtn, { backgroundColor: alpha(tokens.primary, 0.14) }]}
             >
-              <Text style={[s.addTagText, { color: tokens.primary }]}>Add</Text>
+              <SairaText style={[s.addTagText, { color: tokens.primary }]}>Add</SairaText>
             </Pressable>
           </View>
 
@@ -402,9 +394,9 @@ export function SavedItemEditorSheet({
                     },
                   ]}
                 >
-                  <Text style={[s.selectedTagText, { color: tokens.primary }]}>
+                  <SairaText style={[s.selectedTagText, { color: tokens.primary }]}>
                     #{t}
-                  </Text>
+                  </SairaText>
                   <Ionicons name="close" size={12} color={tokens.primary} />
                 </Pressable>
               ))}
@@ -426,9 +418,9 @@ export function SavedItemEditorSheet({
                     { backgroundColor: tokens.card, borderColor: tokens.border },
                   ]}
                 >
-                  <Text style={[s.miniChipText, { color: tokens.textSecondary }]}>
+                  <SairaText style={[s.miniChipText, { color: tokens.textSecondary }]}>
                     + #{t}
-                  </Text>
+                  </SairaText>
                 </Pressable>
               ))}
             </ScrollView>
@@ -442,12 +434,12 @@ export function SavedItemEditorSheet({
               ]}
             >
               <View style={{ flex: 1 }}>
-                <Text style={[s.pinTitle, { color: tokens.text }]}>
+                <SairaText style={[s.pinTitle, { color: tokens.text }]}>
                   Pin to top
-                </Text>
-                <Text style={[s.pinSub, { color: tokens.muted }]}>
+                </SairaText>
+                <SairaText style={[s.pinSub, { color: tokens.muted }]}>
                   Keep this item highlighted at the top of your vault
-                </Text>
+                </SairaText>
               </View>
               <Switch
                 value={isPinned}
@@ -459,7 +451,7 @@ export function SavedItemEditorSheet({
           )}
 
           {!!error && (
-            <Text style={[s.errorText, { color: tokens.danger }]}>{error}</Text>
+            <SairaText style={[s.errorText, { color: tokens.danger }]}>{error}</SairaText>
           )}
 
           <View style={s.footerActions}>
@@ -474,9 +466,9 @@ export function SavedItemEditorSheet({
                 },
               ]}
             >
-              <Text style={[s.cancelBtnText, { color: tokens.text }]}>
+              <SairaText style={[s.cancelBtnText, { color: tokens.text }]}>
                 Cancel
-              </Text>
+              </SairaText>
             </Pressable>
             <View style={{ flex: 1 }}>
               <PrimaryButton

@@ -1,11 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useState } from "react";
-import {
-  ActivityIndicator,
-  Modal,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -182,9 +177,9 @@ export function AppLockSetupModal({ mode, onClose, onSuccess }: Props) {
               size={13}
               color={accent}
             />
-            <Text style={[styles.modePillTxt, { color: accent }]}>
+            <SairaText style={[styles.modePillTxt, { color: accent }]}>
               {modeLabel}
-            </Text>
+            </SairaText>
           </View>
           <Pressable
             onPress={onClose}
@@ -222,12 +217,12 @@ export function AppLockSetupModal({ mode, onClose, onSuccess }: Props) {
             </View>
           </View>
 
-          <Text style={[styles.modalTitleText, { color: p.text }]}>
+          <SairaText style={[styles.modalTitleText, { color: p.text }]}>
             {titleText}
-          </Text>
-          <Text style={[styles.modalSubText, { color: p.muted }]}>
+          </SairaText>
+          <SairaText style={[styles.modalSubText, { color: p.muted }]}>
             {subText}
-          </Text>
+          </SairaText>
 
           <View style={styles.modalDots}>
             {[0, 1, 2, 3].map((idx) => {
@@ -272,9 +267,9 @@ export function AppLockSetupModal({ mode, onClose, onSuccess }: Props) {
                 ]}
               >
                 <Ionicons name="alert-circle" size={14} color={DANGER} />
-                <Text style={[styles.errorText, { color: DANGER }]}>
+                <SairaText style={[styles.errorText, { color: DANGER }]}>
                   {errorMsg}
-                </Text>
+                </SairaText>
               </View>
             ) : busy ? (
               <ActivityIndicator size="small" color={accent} />
@@ -306,9 +301,9 @@ export function AppLockSetupModal({ mode, onClose, onSuccess }: Props) {
                     },
                   ]}
                 >
-                  <Text style={[styles.modalKeyText, { color: p.text }]}>
+                  <SairaText style={[styles.modalKeyText, { color: p.text }]}>
                     {num}
-                  </Text>
+                  </SairaText>
                 </Pressable>
               ))}
             </View>
@@ -328,7 +323,7 @@ export function AppLockSetupModal({ mode, onClose, onSuccess }: Props) {
                 },
               ]}
             >
-              <Text style={[styles.modalKeyText, { color: p.text }]}>0</Text>
+              <SairaText style={[styles.modalKeyText, { color: p.text }]}>0</SairaText>
             </Pressable>
             <Pressable
               onPress={handleBackspace}

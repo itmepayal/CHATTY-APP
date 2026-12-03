@@ -1,5 +1,6 @@
+import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { BottomSheet, PrimaryButton } from "../ui";
 import {
   REPORT_DETAILS_MAX_LENGTH,
@@ -62,10 +63,10 @@ export function ReportUserSheet({ visible, onClose, onSubmit }: Props) {
         keyboardShouldPersistTaps="handled"
         style={{ maxHeight: 500 }}
       >
-        <Text style={[s.title, { color: tokens.text }]}>Report User</Text>
-        <Text style={[s.sub, { color: tokens.muted }]}>
+        <SairaText style={[s.title, { color: tokens.text }]}>Report User</SairaText>
+        <SairaText style={[s.sub, { color: tokens.muted }]}>
           Select a reason and optionally add context for moderators.
-        </Text>
+        </SairaText>
 
         <View style={s.list}>
           {REPORT_REASONS.map((r) => {
@@ -86,20 +87,20 @@ export function ReportUserSheet({ visible, onClose, onSubmit }: Props) {
                   },
                 ]}
               >
-                <Text
+                <SairaText
                   style={[
                     s.reasonText,
                     { color: active ? tokens.primary : tokens.text },
                   ]}
                 >
                   {REASON_LABELS[r]}
-                </Text>
+                </SairaText>
               </Pressable>
             );
           })}
         </View>
 
-        <TextInput
+        <SairaTextInput
           value={details}
           onChangeText={setDetails}
           placeholder="Additional details (optional, max 500 chars)..."
@@ -117,7 +118,7 @@ export function ReportUserSheet({ visible, onClose, onSubmit }: Props) {
         />
 
         {!!error && (
-          <Text style={[s.errorText, { color: tokens.danger }]}>{error}</Text>
+          <SairaText style={[s.errorText, { color: tokens.danger }]}>{error}</SairaText>
         )}
 
         <View style={{ marginTop: 12 }}>

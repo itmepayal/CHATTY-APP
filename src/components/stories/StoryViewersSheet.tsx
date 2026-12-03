@@ -1,11 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React, { useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import {
   Avatar,
@@ -55,12 +50,12 @@ export function StoryViewersSheet() {
           <Ionicons name="eye-outline" size={18} color={p.primary} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={[st.title, { color: p.text }]}>
+          <SairaText style={[st.title, { color: p.text }]}>
             Story Viewers ({totalCount})
-          </Text>
-          <Text style={[st.subtitle, { color: p.muted }]}>
+          </SairaText>
+          <SairaText style={[st.subtitle, { color: p.muted }]}>
             Visible only to you as story owner
-          </Text>
+          </SairaText>
         </View>
       </View>
 
@@ -82,9 +77,9 @@ export function StoryViewersSheet() {
       ) : s.viewersError ? (
         <View style={st.center}>
           <Ionicons name="alert-circle-outline" size={26} color={p.danger} />
-          <Text style={[st.emptyText, { color: p.text2 }]}>
+          <SairaText style={[st.emptyText, { color: p.text2 }]}>
             {s.viewersError}
-          </Text>
+          </SairaText>
           {s.storyForViewers && (
             <PrimaryButton
               label="Retry"
@@ -101,11 +96,11 @@ export function StoryViewersSheet() {
       ) : filtered.length === 0 ? (
         <View style={st.center}>
           <Ionicons name="eye-off-outline" size={26} color={p.muted} />
-          <Text style={[st.emptyText, { color: p.muted }]}>
+          <SairaText style={[st.emptyText, { color: p.muted }]}>
             {query.trim()
               ? "No viewers match your search."
               : "No one has viewed this story yet."}
-          </Text>
+          </SairaText>
         </View>
       ) : (
         <ScrollView style={{ maxHeight: 340 }}>
@@ -127,13 +122,13 @@ export function StoryViewersSheet() {
                 size={38}
               />
               <View style={{ flex: 1 }}>
-                <Text style={[st.name, { color: p.text }]} numberOfLines={1}>
+                <SairaText style={[st.name, { color: p.text }]} numberOfLines={1}>
                   {entry.user.fullName}
-                </Text>
-                <Text style={[st.time, { color: p.muted }]} numberOfLines={1}>
+                </SairaText>
+                <SairaText style={[st.time, { color: p.muted }]} numberOfLines={1}>
                   {entry.user.username ? `@${entry.user.username} · ` : ""}
                   {formatStoryTimeAgo(entry.viewedAt)}
-                </Text>
+                </SairaText>
               </View>
               {!!entry.reaction && (
                 <View
@@ -142,7 +137,7 @@ export function StoryViewersSheet() {
                     { backgroundColor: alpha(p.primary, 0.12) },
                   ]}
                 >
-                  <Text style={st.reactionEmoji}>{entry.reaction}</Text>
+                  <SairaText style={st.reactionEmoji}>{entry.reaction}</SairaText>
                 </View>
               )}
             </View>
@@ -160,9 +155,9 @@ export function StoryViewersSheet() {
               {s.loadingMoreViewers ? (
                 <ActivityIndicator size="small" color={p.primary} />
               ) : (
-                <Text style={[st.loadMoreText, { color: p.primary }]}>
+                <SairaText style={[st.loadMoreText, { color: p.primary }]}>
                   Load more viewers
-                </Text>
+                </SairaText>
               )}
             </Pressable>
           )}

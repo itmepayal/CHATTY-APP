@@ -327,6 +327,7 @@ function mergeGroupMessages(
     );
     const normalized: GroupChatMessage = {
       ...rawMsg,
+      isForwarded: rawMsg.isForwarded ?? localExisting?.isForwarded ?? false,
       ...(localExisting?.viewOnceExpired
         ? {
             viewOnceExpired: true,
@@ -384,6 +385,7 @@ function upsertMessageInGroup(groupId: string, incoming: GroupChatMessage) {
           (incoming.clientId && m.clientId === incoming.clientId)
             ? {
                 ...incoming,
+                isForwarded: incoming.isForwarded ?? m.isForwarded ?? false,
                 _optimistic: false,
                 uploadProgress: undefined,
                 sendError: null,

@@ -1,13 +1,6 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, { useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -530,9 +523,9 @@ export default function GroupInfoScreen() {
               )}
             </Pressable>
             <View style={s.nameRow}>
-              <Text style={[s.name, { color: tokens.text }]} numberOfLines={2}>
+              <SairaText style={[s.name, { color: tokens.text }]} numberOfLines={2}>
                 {groupName}
-              </Text>
+              </SairaText>
               {isAdminOrOwner && (
                 <Pressable
                   onPress={openEditGroup}
@@ -566,18 +559,18 @@ export default function GroupInfoScreen() {
                 size={13}
                 color={group?.e2ee ? tokens.primary : tokens.textSecondary}
               />
-              <Text style={[s.presenceText, { color: tokens.textSecondary }]}>
+              <SairaText style={[s.presenceText, { color: tokens.textSecondary }]}>
                 {members.length} {members.length === 1 ? "member" : "members"}
                 {typeof messageCount === "number"
                   ? ` · ${messageCount} messages`
                   : ""}
                 {group?.e2ee ? " · E2EE" : ""}
-              </Text>
+              </SairaText>
             </View>
             {!!group?.description && (
-              <Text style={[s.bio, { color: tokens.textSecondary }]}>
+              <SairaText style={[s.bio, { color: tokens.textSecondary }]}>
                 {group.description}
-              </Text>
+              </SairaText>
             )}
           </View>
         </View>
@@ -599,14 +592,14 @@ export default function GroupInfoScreen() {
               <Ionicons name="timer-outline" size={18} color={tokens.primary} />
             </View>
             <View style={s.sectionHeadText}>
-              <Text style={[s.sectionTitle, { color: tokens.text }]}>
+              <SairaText style={[s.sectionTitle, { color: tokens.text }]}>
                 Disappearing Messages
-              </Text>
-              <Text style={[s.sectionSub, { color: tokens.muted }]}>
+              </SairaText>
+              <SairaText style={[s.sectionSub, { color: tokens.muted }]}>
                 {isAdminOrOwner
                   ? "New messages automatically expire after the selected time"
                   : "Only group admins can change disappearing messages"}
-              </Text>
+              </SairaText>
             </View>
             <View
               style={[
@@ -623,7 +616,7 @@ export default function GroupInfoScreen() {
                 },
               ]}
             >
-              <Text
+              <SairaText
                 style={[
                   s.activeBadgeText,
                   {
@@ -635,7 +628,7 @@ export default function GroupInfoScreen() {
                 ]}
               >
                 {activeDisappearOption.shortLabel}
-              </Text>
+              </SairaText>
             </View>
           </View>
 
@@ -654,17 +647,17 @@ export default function GroupInfoScreen() {
             />
           </View>
 
-          <Text style={[s.disappearHint, { color: tokens.textSecondary }]}>
+          <SairaText style={[s.disappearHint, { color: tokens.textSecondary }]}>
             {disappearAfter === 0
               ? "Off — messages remain in group unless deleted."
               : `Active: new messages disappear after ${activeDisappearOption.label}.`}
-          </Text>
+          </SairaText>
         </View>
 
         <View style={s.groupSection}>
-          <Text style={[s.groupLabel, { color: tokens.muted }]}>
+          <SairaText style={[s.groupLabel, { color: tokens.muted }]}>
             GROUP SETTINGS
-          </Text>
+          </SairaText>
           <SettingsGroup>
             <NavRow
               icon="calendar-outline"
@@ -748,9 +741,9 @@ export default function GroupInfoScreen() {
 
         <View style={s.groupSection}>
           <View style={s.membersHead}>
-            <Text style={[s.groupLabel, { color: tokens.muted, marginBottom: 0 }]}>
+            <SairaText style={[s.groupLabel, { color: tokens.muted, marginBottom: 0 }]}>
               MEMBERS ({members.length})
-            </Text>
+            </SairaText>
             <View style={s.membersHeaderActions}>
               <Pressable
                 onPress={() => setInviteOpen(true)}
@@ -762,9 +755,9 @@ export default function GroupInfoScreen() {
                 ]}
               >
                 <Ionicons name="mail-outline" size={14} color={tokens.primary} />
-                <Text style={[s.addMemberText, { color: tokens.primary }]}>
+                <SairaText style={[s.addMemberText, { color: tokens.primary }]}>
                   Invite
-                </Text>
+                </SairaText>
               </Pressable>
               {isAdminOrOwner && (
                 <Pressable
@@ -777,9 +770,9 @@ export default function GroupInfoScreen() {
                   ]}
                 >
                   <Ionicons name="person-add-outline" size={14} color={tokens.primary} />
-                  <Text style={[s.addMemberText, { color: tokens.primary }]}>
+                  <SairaText style={[s.addMemberText, { color: tokens.primary }]}>
                     Add
-                  </Text>
+                  </SairaText>
                 </Pressable>
               )}
             </View>
@@ -827,20 +820,20 @@ export default function GroupInfoScreen() {
                     online={Boolean(m.isOnline)}
                   />
                   <View style={s.memberBody}>
-                    <Text
+                    <SairaText
                       style={[s.memberName, { color: tokens.text }]}
                       numberOfLines={1}
                     >
                       {memberName}
                       {isMe ? " (You)" : ""}
-                    </Text>
+                    </SairaText>
                     {!!m.username && (
-                      <Text
+                      <SairaText
                         style={[s.memberSub, { color: tokens.muted }]}
                         numberOfLines={1}
                       >
                         @{m.username}
-                      </Text>
+                      </SairaText>
                     )}
                   </View>
                   {(memberIsOwner || m.role === "admin") && (
@@ -850,9 +843,9 @@ export default function GroupInfoScreen() {
                         { backgroundColor: alpha(tokens.primary, 0.14) },
                       ]}
                     >
-                      <Text style={[s.roleText, { color: tokens.primary }]}>
+                      <SairaText style={[s.roleText, { color: tokens.primary }]}>
                         {memberIsOwner ? "Owner" : "Admin"}
-                      </Text>
+                      </SairaText>
                     </View>
                   )}
                   {canManageMember && (
@@ -890,15 +883,15 @@ export default function GroupInfoScreen() {
         visible={pinnedSheetOpen}
         onClose={() => setPinnedSheetOpen(false)}
       >
-        <Text style={[s.sheetTitle, { color: tokens.text }]}>
+        <SairaText style={[s.sheetTitle, { color: tokens.text }]}>
           Pinned Messages ({pinnedMessages.length}/{GROUP_MAX_PINS})
-        </Text>
+        </SairaText>
         {pinnedMessages.length === 0 ? (
           <View style={s.emptyPinnedWrap}>
             <Ionicons name="pin-outline" size={26} color={tokens.muted} />
-            <Text style={[s.emptyPinnedText, { color: tokens.textSecondary }]}>
+            <SairaText style={[s.emptyPinnedText, { color: tokens.textSecondary }]}>
               Long press any message in the group and choose Pin to keep it here.
-            </Text>
+            </SairaText>
           </View>
         ) : (
           <ScrollView style={{ maxHeight: 300 }}>
@@ -916,12 +909,12 @@ export default function GroupInfoScreen() {
                   }}
                   style={s.pinnedBody}
                 >
-                  <Text
+                  <SairaText
                     style={[s.pinnedRowText, { color: tokens.text }]}
                     numberOfLines={2}
                   >
                     {pm.text || "Attachment"}
-                  </Text>
+                  </SairaText>
                 </Pressable>
                 {canPin && (
                   <Pressable
@@ -930,7 +923,7 @@ export default function GroupInfoScreen() {
                     accessibilityRole="button"
                     accessibilityLabel="Unpin message"
                   >
-                    <Text
+                    <SairaText
                       style={{
                         color: tokens.danger,
                         fontFamily: fonts.semiBold,
@@ -938,7 +931,7 @@ export default function GroupInfoScreen() {
                       }}
                     >
                       Unpin
-                    </Text>
+                    </SairaText>
                   </Pressable>
                 )}
               </View>
@@ -954,11 +947,11 @@ export default function GroupInfoScreen() {
           setSelectedNewIds([]);
         }}
       >
-        <Text style={[s.sheetTitle, { color: tokens.text }]}>Add Members</Text>
+        <SairaText style={[s.sheetTitle, { color: tokens.text }]}>Add Members</SairaText>
         {addableContacts.length === 0 ? (
-          <Text style={[s.emptyPinnedText, { color: tokens.muted }]}>
+          <SairaText style={[s.emptyPinnedText, { color: tokens.muted }]}>
             All your contacts are already in this group.
-          </Text>
+          </SairaText>
         ) : (
           <>
             <ScrollView style={{ maxHeight: 300 }}>
@@ -986,12 +979,12 @@ export default function GroupInfoScreen() {
                       tint={getAvatarTint(c.id)}
                       size={36}
                     />
-                    <Text
+                    <SairaText
                       style={[s.memberName, { color: tokens.text, flex: 1 }]}
                       numberOfLines={1}
                     >
                       {label}
-                    </Text>
+                    </SairaText>
                     <Ionicons
                       name={picked ? "checkmark-circle" : "ellipse-outline"}
                       size={22}
@@ -1020,13 +1013,13 @@ export default function GroupInfoScreen() {
         visible={inviteOpen}
         onClose={() => setInviteOpen(false)}
       >
-        <Text style={[s.sheetTitle, { color: tokens.text }]}>
+        <SairaText style={[s.sheetTitle, { color: tokens.text }]}>
           Invite Contacts to Group
-        </Text>
+        </SairaText>
         {addableContacts.length === 0 ? (
-          <Text style={[s.emptyPinnedText, { color: tokens.muted }]}>
+          <SairaText style={[s.emptyPinnedText, { color: tokens.muted }]}>
             All your contacts are already members of this group.
-          </Text>
+          </SairaText>
         ) : (
           <ScrollView style={{ maxHeight: 320 }}>
             {addableContacts.map((c) => {
@@ -1048,15 +1041,15 @@ export default function GroupInfoScreen() {
                     size={36}
                   />
                   <View style={{ flex: 1 }}>
-                    <Text
+                    <SairaText
                       style={[s.memberName, { color: tokens.text }]}
                       numberOfLines={1}
                     >
                       {label}
-                    </Text>
-                    <Text style={[s.memberSub, { color: tokens.muted }]}>
+                    </SairaText>
+                    <SairaText style={[s.memberSub, { color: tokens.muted }]}>
                       @{c.username}
-                    </Text>
+                    </SairaText>
                   </View>
                   <Pressable
                     disabled={busy || sent}
@@ -1073,14 +1066,14 @@ export default function GroupInfoScreen() {
                     {busy ? (
                       <ActivityIndicator size="small" color={tokens.primary} />
                     ) : (
-                      <Text
+                      <SairaText
                         style={[
                           s.invitePillText,
                           { color: sent ? tokens.muted : tokens.primary },
                         ]}
                       >
                         {sent ? "Invited" : "Invite"}
-                      </Text>
+                      </SairaText>
                     )}
                   </Pressable>
                 </View>
@@ -1091,7 +1084,7 @@ export default function GroupInfoScreen() {
       </BottomSheet>
 
       <BottomSheet visible={editOpen} onClose={() => setEditOpen(false)}>
-        <Text style={[s.sheetTitle, { color: tokens.text }]}>Edit Group</Text>
+        <SairaText style={[s.sheetTitle, { color: tokens.text }]}>Edit Group</SairaText>
         <View style={{ gap: 12 }}>
           <View>
             <FieldLabel>Group Name</FieldLabel>
@@ -1137,9 +1130,9 @@ export default function GroupInfoScreen() {
         visible={keysSheetOpen}
         onClose={() => setKeysSheetOpen(false)}
       >
-        <Text style={[s.sheetTitle, { color: tokens.text }]}>
+        <SairaText style={[s.sheetTitle, { color: tokens.text }]}>
           Encryption & Group Keys
-        </Text>
+        </SairaText>
         <View style={{ gap: 12 }}>
           <View
             style={[
@@ -1150,19 +1143,19 @@ export default function GroupInfoScreen() {
               },
             ]}
           >
-            <Text style={[s.memberName, { color: tokens.text }]}>
+            <SairaText style={[s.memberName, { color: tokens.text }]}>
               Status:{" "}
               {group?.e2ee || (group?.latestKeyVersion ?? 0) > 0
                 ? `End-to-End Encrypted (v${group?.latestKeyVersion ?? 1})`
                 : "Not encrypted"}
-            </Text>
-            <Text style={[s.memberSub, { color: tokens.muted }]}>
+            </SairaText>
+            <SairaText style={[s.memberSub, { color: tokens.muted }]}>
               {pendingKeys?.notEncrypted
                 ? "Group has not provisioned E2EE keys yet."
                 : pendingKeys?.pending?.length
                   ? `${pendingKeys.pending.length} member(s) awaiting group keys.`
                   : "All eligible members hold the latest group key."}
-            </Text>
+            </SairaText>
           </View>
           <PrimaryButton
             label={syncingKeys ? "Syncing..." : "Sync Pending Keys"}
@@ -1179,9 +1172,9 @@ export default function GroupInfoScreen() {
               ]}
             >
               <Ionicons name="refresh" size={16} color={tokens.primary} />
-              <Text style={[s.secondaryActionText, { color: tokens.primary }]}>
+              <SairaText style={[s.secondaryActionText, { color: tokens.primary }]}>
                 Rotate Group Key
-              </Text>
+              </SairaText>
             </Pressable>
           )}
         </View>
@@ -1191,9 +1184,9 @@ export default function GroupInfoScreen() {
         visible={callsSheetOpen}
         onClose={() => setCallsSheetOpen(false)}
       >
-        <Text style={[s.sheetTitle, { color: tokens.text }]}>
+        <SairaText style={[s.sheetTitle, { color: tokens.text }]}>
           Group Call History ({callHistory.length})
-        </Text>
+        </SairaText>
         {loadingCallHistory ? (
           <View style={s.emptyPinnedWrap}>
             <ActivityIndicator color={tokens.primary} />
@@ -1201,9 +1194,9 @@ export default function GroupInfoScreen() {
         ) : callHistory.length === 0 ? (
           <View style={s.emptyPinnedWrap}>
             <Ionicons name="call-outline" size={26} color={tokens.muted} />
-            <Text style={[s.emptyPinnedText, { color: tokens.textSecondary }]}>
+            <SairaText style={[s.emptyPinnedText, { color: tokens.textSecondary }]}>
               No recent calls recorded in this group.
-            </Text>
+            </SairaText>
           </View>
         ) : (
           <ScrollView style={{ maxHeight: 300 }}>
@@ -1218,14 +1211,14 @@ export default function GroupInfoScreen() {
                   color={tokens.primary}
                 />
                 <View style={{ flex: 1 }}>
-                  <Text style={[s.memberName, { color: tokens.text }]}>
+                  <SairaText style={[s.memberName, { color: tokens.text }]}>
                     {call.type === "video" ? "Video call" : "Audio call"} ·{" "}
                     {call.status}
-                  </Text>
-                  <Text style={[s.memberSub, { color: tokens.muted }]}>
+                  </SairaText>
+                  <SairaText style={[s.memberSub, { color: tokens.muted }]}>
                     {call.startedBy?.fullName || "Member"} ·{" "}
                     {call.participantCount} participant(s) · {call.duration}s
-                  </Text>
+                  </SairaText>
                 </View>
               </View>
             ))}

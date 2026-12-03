@@ -1,3 +1,4 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, { useEffect, useMemo, useState } from "react";
 import { Keyboard, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -159,7 +160,7 @@ export default function DeleteAccount() {
               {CONSEQUENCES.map((c) => (
                 <View key={c} style={st.item}>
                   <Ionicons name="close-circle" size={17} color={DANGER} />
-                  <Text style={st.itemText}>{c}</Text>
+                  <SairaText style={st.itemText}>{c}</SairaText>
                 </View>
               ))}
             </View>
@@ -236,9 +237,9 @@ export default function DeleteAccount() {
                   error={codeErr}
                   disabled={loading}
                 />
-                <Text style={st.hint}>
+                <SairaText style={st.hint}>
                   Enter the current 6-digit code from your authenticator app.
-                </Text>
+                </SairaText>
               </>
             )}
 

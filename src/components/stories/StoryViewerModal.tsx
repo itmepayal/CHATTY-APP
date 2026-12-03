@@ -1,18 +1,6 @@
+import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  AppState,
-  Keyboard,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, Alert, AppState, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -402,14 +390,14 @@ export function StoryViewerModal() {
               size={38}
             />
             <View style={st.authorMeta}>
-              <Text style={st.authorName} numberOfLines={1}>
+              <SairaText style={st.authorName} numberOfLines={1}>
                 {isOwner ? "Your Story" : activeGroup.user.fullName}
-              </Text>
-              <Text style={st.authorTime}>
+              </SairaText>
+              <SairaText style={st.authorTime}>
                 {formatStoryTimeAgo(activeStory.createdAt)} ·{" "}
                 {formatStoryRemaining(activeStory.expiresAt)}
                 {isOwner ? ` · ${activeStory.privacy}` : ""}
-              </Text>
+              </SairaText>
             </View>
 
             {activeStory.mediaType === "video" && (
@@ -463,7 +451,7 @@ export function StoryViewerModal() {
               end={{ x: 1, y: 1 }}
               style={st.textStage}
             >
-              <Text
+              <SairaText
                 style={[
                   textFontMetric.style,
                   {
@@ -475,7 +463,7 @@ export function StoryViewerModal() {
                 ]}
               >
                 {activeStory.textContent}
-              </Text>
+              </SairaText>
             </LinearGradient>
           )}
 
@@ -489,9 +477,9 @@ export function StoryViewerModal() {
               {imageError ? (
                 <View style={st.mediaFallback}>
                   <Ionicons name="image-outline" size={44} color="#94A3B8" />
-                  <Text style={st.mediaFallbackText}>
+                  <SairaText style={st.mediaFallbackText}>
                     Unable to load story image
-                  </Text>
+                  </SairaText>
                   <Pressable
                     onPress={() => {
                       setImageError(false);
@@ -501,7 +489,7 @@ export function StoryViewerModal() {
                     style={[st.retryBtn, { backgroundColor: p.primary }]}
                   >
                     <Ionicons name="refresh" size={14} color={p.onPrimary} />
-                    <Text style={[st.retryText, { color: p.onPrimary }]}>Retry</Text>
+                    <SairaText style={[st.retryText, { color: p.onPrimary }]}>Retry</SairaText>
                   </Pressable>
                 </View>
               ) : (
@@ -586,7 +574,7 @@ export function StoryViewerModal() {
           {recentReactBadge && (
             <View style={st.floatingReaction} pointerEvents="none">
               <View style={st.floatingReactionBadge}>
-                <Text style={st.floatingReactionEmoji}>{recentReactBadge}</Text>
+                <SairaText style={st.floatingReactionEmoji}>{recentReactBadge}</SairaText>
               </View>
             </View>
           )}
@@ -602,7 +590,7 @@ export function StoryViewerModal() {
         >
           {Boolean(activeStory.caption) && (
             <View style={st.captionWrap}>
-              <Text style={st.captionText}>{activeStory.caption}</Text>
+              <SairaText style={st.captionText}>{activeStory.caption}</SairaText>
             </View>
           )}
 
@@ -616,9 +604,9 @@ export function StoryViewerModal() {
                 >
                   {reactionSummary.map(([emoji, count]) => (
                     <View key={emoji} style={st.reactionChip}>
-                      <Text style={st.reactionChipText}>
+                      <SairaText style={st.reactionChipText}>
                         {emoji} {count}
-                      </Text>
+                      </SairaText>
                     </View>
                   ))}
                 </ScrollView>
@@ -632,9 +620,9 @@ export function StoryViewerModal() {
                   style={st.ownerBtn}
                 >
                   <Ionicons name="eye-outline" size={18} color="#FFFFFF" />
-                  <Text style={st.ownerBtnText}>
+                  <SairaText style={st.ownerBtnText}>
                     {activeStory.uniqueViewers ?? activeStory.viewCount ?? 0} Viewers
-                  </Text>
+                  </SairaText>
                 </Pressable>
 
                 <Pressable
@@ -650,9 +638,9 @@ export function StoryViewerModal() {
                   ]}
                 >
                   <Ionicons name="trash-outline" size={18} color="#FCA5A5" />
-                  <Text style={[st.ownerBtnText, { color: "#FCA5A5" }]}>
+                  <SairaText style={[st.ownerBtnText, { color: "#FCA5A5" }]}>
                     Delete
-                  </Text>
+                  </SairaText>
                 </Pressable>
               </View>
             </View>
@@ -662,7 +650,7 @@ export function StoryViewerModal() {
               <View style={st.reactSection}>
                 <View style={st.reactLabelPill}>
                   <Ionicons name="sparkles" size={12} color="#FDE047" />
-                  <Text style={st.reactLabelText}>React</Text>
+                  <SairaText style={st.reactLabelText}>React</SairaText>
                 </View>
                 <ScrollView
                   horizontal
@@ -682,7 +670,7 @@ export function StoryViewerModal() {
                         pressed && { transform: [{ scale: 1.14 }] },
                       ]}
                     >
-                      <Text style={st.quickEmojiGlyph}>{emoji}</Text>
+                      <SairaText style={st.quickEmojiGlyph}>{emoji}</SairaText>
                     </Pressable>
                   ))}
                 </ScrollView>
@@ -706,7 +694,7 @@ export function StoryViewerModal() {
                           accessibilityLabel={`Insert ${em} into reply`}
                           style={st.replyEmojiShortcutChip}
                         >
-                          <Text style={{ fontSize: 18 }}>{em}</Text>
+                          <SairaText style={{ fontSize: 18 }}>{em}</SairaText>
                         </Pressable>
                       ))}
                     </ScrollView>
@@ -758,7 +746,7 @@ export function StoryViewerModal() {
                     />
                   </Pressable>
 
-                  <TextInput
+                  <SairaTextInput
                     ref={replyInputRef}
                     value={replyText}
                     onChangeText={setReplyText}

@@ -1,16 +1,6 @@
+import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useEffect, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  FlatList,
-  Image,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { alpha } from "../../theme/theme";
@@ -136,10 +126,10 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
             <Ionicons name="ban-outline" size={19} color={DANGER} />
           </View>
           <View style={st.headerText}>
-            <Text style={[st.title, { color: p.text }]}>Blocked Contacts</Text>
-            <Text style={[st.sub, { color: p.muted }]}>
+            <SairaText style={[st.title, { color: p.text }]}>Blocked Contacts</SairaText>
+            <SairaText style={[st.sub, { color: p.muted }]}>
               Blocked contacts cannot call or message you.
-            </Text>
+            </SairaText>
           </View>
           <Pressable
             onPress={onClose}
@@ -183,14 +173,14 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
                   pressed && { opacity: 0.8 },
                 ]}
               >
-                <Text
+                <SairaText
                   style={[
                     st.tabText,
                     { color: tab === "blocked" ? p.text : p.muted },
                   ]}
                 >
                   Blocked ({blockedUsers.length})
-                </Text>
+                </SairaText>
               </Pressable>
 
               <Pressable
@@ -209,14 +199,14 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
                   pressed && { opacity: 0.8 },
                 ]}
               >
-                <Text
+                <SairaText
                   style={[
                     st.tabText,
                     { color: tab === "add" ? p.text : p.muted },
                   ]}
                 >
                   Block a Contact
-                </Text>
+                </SairaText>
               </Pressable>
             </View>
 
@@ -234,7 +224,7 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
                 size={16}
                 color={searchFocused ? p.primary : p.muted}
               />
-              <TextInput
+              <SairaTextInput
                 value={searchQuery}
                 onChangeText={setSearchQuery}
                 onFocus={() => setSearchFocused(true)}
@@ -282,9 +272,9 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
               loadingBlocked && blockedUsers.length === 0 ? (
                 <View style={st.centerBox}>
                   <ActivityIndicator size="small" color={p.primary} />
-                  <Text style={[st.sub, { color: p.muted }]}>
+                  <SairaText style={[st.sub, { color: p.muted }]}>
                     Loading blocked contacts…
-                  </Text>
+                  </SairaText>
                 </View>
               ) : filteredBlocked.length === 0 ? (
                 <View style={st.centerBox}>
@@ -295,16 +285,16 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
                       color={p.muted}
                     />
                   </View>
-                  <Text style={[st.emptyTitle, { color: p.text }]}>
+                  <SairaText style={[st.emptyTitle, { color: p.text }]}>
                     No blocked contacts
-                  </Text>
-                  <Text
+                  </SairaText>
+                  <SairaText
                     style={[st.sub, { color: p.muted, textAlign: "center" }]}
                   >
                     {searchQuery
                       ? "No matches found"
                       : "You haven't blocked anyone yet"}
-                  </Text>
+                  </SairaText>
                 </View>
               ) : (
                 <FlatList
@@ -331,26 +321,26 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
                             { backgroundColor: alpha(DANGER, 0.12) },
                           ]}
                         >
-                          <Text style={[st.avatarInitial, { color: DANGER }]}>
+                          <SairaText style={[st.avatarInitial, { color: DANGER }]}>
                             {item.fullName.charAt(0).toUpperCase()}
-                          </Text>
+                          </SairaText>
                         </View>
                       )}
 
                       <View style={st.rowInfo}>
-                        <Text
+                        <SairaText
                           style={[st.rowName, { color: p.text }]}
                           numberOfLines={1}
                         >
                           {item.fullName}
-                        </Text>
+                        </SairaText>
                         {item.username ? (
-                          <Text
+                          <SairaText
                             style={[st.rowHandle, { color: p.muted }]}
                             numberOfLines={1}
                           >
                             @{item.username}
-                          </Text>
+                          </SairaText>
                         ) : null}
                       </View>
 
@@ -369,9 +359,9 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
                           pressed && { opacity: 0.7 },
                         ]}
                       >
-                        <Text style={[st.unblockText, { color: p.text }]}>
+                        <SairaText style={[st.unblockText, { color: p.text }]}>
                           Unblock
-                        </Text>
+                        </SairaText>
                       </Pressable>
                     </View>
                   )}
@@ -380,25 +370,25 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
             ) : loadingContacts && !contactsLoaded ? (
               <View style={st.centerBox}>
                 <ActivityIndicator size="small" color={p.primary} />
-                <Text style={[st.sub, { color: p.muted }]}>
+                <SairaText style={[st.sub, { color: p.muted }]}>
                   Loading contacts…
-                </Text>
+                </SairaText>
               </View>
             ) : blockableContacts.length === 0 ? (
               <View style={st.centerBox}>
                 <View style={[st.emptyIcon, { backgroundColor: p.surface }]}>
                   <Ionicons name="people-outline" size={26} color={p.muted} />
                 </View>
-                <Text style={[st.emptyTitle, { color: p.text }]}>
+                <SairaText style={[st.emptyTitle, { color: p.text }]}>
                   No contacts available to block
-                </Text>
-                <Text
+                </SairaText>
+                <SairaText
                   style={[st.sub, { color: p.muted, textAlign: "center" }]}
                 >
                   {searchQuery
                     ? "No contacts match your search"
                     : "All your contacts are either blocked or none exist yet"}
-                </Text>
+                </SairaText>
               </View>
             ) : (
               <FlatList
@@ -425,26 +415,26 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
                           { backgroundColor: alpha(p.primary, 0.12) },
                         ]}
                       >
-                        <Text style={[st.avatarInitial, { color: p.primary }]}>
+                        <SairaText style={[st.avatarInitial, { color: p.primary }]}>
                           {item.fullName.charAt(0).toUpperCase()}
-                        </Text>
+                        </SairaText>
                       </View>
                     )}
 
                     <View style={st.rowInfo}>
-                      <Text
+                      <SairaText
                         style={[st.rowName, { color: p.text }]}
                         numberOfLines={1}
                       >
                         {item.fullName}
-                      </Text>
+                      </SairaText>
                       {item.username ? (
-                        <Text
+                        <SairaText
                           style={[st.rowHandle, { color: p.muted }]}
                           numberOfLines={1}
                         >
                           @{item.username}
-                        </Text>
+                        </SairaText>
                       ) : null}
                     </View>
 
@@ -465,9 +455,9 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
                         pressed && { opacity: 0.72 },
                       ]}
                     >
-                      <Text style={[st.unblockText, { color: DANGER }]}>
+                      <SairaText style={[st.unblockText, { color: DANGER }]}>
                         Block
-                      </Text>
+                      </SairaText>
                     </Pressable>
                   </View>
                 )}
@@ -501,14 +491,14 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
                       color={DANGER}
                     />
                   </View>
-                  <Text style={[st.confirmTitle, { color: p.text }]}>
+                  <SairaText style={[st.confirmTitle, { color: p.text }]}>
                     Unblock {confirmUnblock.fullName}?
-                  </Text>
-                  <Text
+                  </SairaText>
+                  <SairaText
                     style={[st.sub, { color: p.muted, textAlign: "center" }]}
                   >
                     They will be able to send you messages and call you again.
-                  </Text>
+                  </SairaText>
                   <View style={st.confirmBtns}>
                     <ActionButton
                       label="Cancel"
@@ -538,10 +528,10 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
               { borderTopColor: p.line, backgroundColor: p.card },
             ]}
           >
-            <Text style={[st.sub, { color: p.muted }]}>
+            <SairaText style={[st.sub, { color: p.muted }]}>
               {blockedUsers.length} contact
               {blockedUsers.length === 1 ? "" : "s"} blocked
-            </Text>
+            </SairaText>
             <ActionButton label="Done" variant="ghost" onPress={onClose} />
           </View>
         </KeyboardAvoidingView>

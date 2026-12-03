@@ -1,5 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Avatar, HeaderButton } from "../ui";
 import { alpha } from "../../theme/theme";
@@ -57,20 +58,20 @@ export function ChatHeader(props: ChatHeaderProps) {
       {props.mode === "title" ? (
         <>
           <View style={s.titleCenter}>
-            <Text
+            <SairaText
               style={[s.centeredTitle, { color: tokens.text }]}
               numberOfLines={1}
               accessibilityRole="header"
             >
               {props.title}
-            </Text>
+            </SairaText>
             {!!props.subtitle && (
-              <Text
+              <SairaText
                 style={[s.centeredSub, { color: tokens.muted }]}
                 numberOfLines={1}
               >
                 {props.subtitle}
-              </Text>
+              </SairaText>
             )}
           </View>
           <View style={s.rightSlot}>
@@ -112,20 +113,20 @@ export function ChatHeader(props: ChatHeaderProps) {
               />
             )}
             <View style={s.peerTextWrap}>
-              <Text
+              <SairaText
                 style={[s.peerName, { color: tokens.text }]}
                 numberOfLines={1}
                 ellipsizeMode="tail"
               >
                 {props.peerName}
-              </Text>
+              </SairaText>
               <View style={s.peerSubRow}>
                 {props.isOnline && !props.subtitleAccent && (
                   <View
                     style={[s.statusDot, { backgroundColor: tokens.online }]}
                   />
                 )}
-                <Text
+                <SairaText
                   style={[
                     s.peerSub,
                     {
@@ -140,7 +141,7 @@ export function ChatHeader(props: ChatHeaderProps) {
                   ellipsizeMode="tail"
                 >
                   {props.subtitle}
-                </Text>
+                </SairaText>
                 {(props.disappearAfter ?? 0) > 0 && (
                   <View
                     style={[
@@ -156,11 +157,11 @@ export function ChatHeader(props: ChatHeaderProps) {
                       size={10.5}
                       color={tokens.primary}
                     />
-                    <Text
+                    <SairaText
                       style={[s.disappearText, { color: tokens.primary }]}
                     >
                       {formatDisappearingShort(props.disappearAfter!)}
-                    </Text>
+                    </SairaText>
                   </View>
                 )}
               </View>

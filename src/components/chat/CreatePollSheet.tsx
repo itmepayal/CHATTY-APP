@@ -1,13 +1,6 @@
+import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useState } from "react";
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { BottomSheet, PrimaryButton } from "../ui";
 import {
@@ -123,9 +116,9 @@ export function CreatePollSheet({ visible, onClose, onSubmit }: Props) {
         keyboardShouldPersistTaps="handled"
         style={{ maxHeight: 520 }}
       >
-        <Text style={[s.title, { color: tokens.text }]}>Create Poll</Text>
-        <Text style={[s.label, { color: tokens.textSecondary }]}>Question</Text>
-        <TextInput
+        <SairaText style={[s.title, { color: tokens.text }]}>Create Poll</SairaText>
+        <SairaText style={[s.label, { color: tokens.textSecondary }]}>Question</SairaText>
+        <SairaTextInput
           value={question}
           onChangeText={setQuestion}
           placeholder="Ask a question..."
@@ -141,12 +134,12 @@ export function CreatePollSheet({ visible, onClose, onSubmit }: Props) {
           ]}
         />
 
-        <Text style={[s.label, { color: tokens.textSecondary }]}>
+        <SairaText style={[s.label, { color: tokens.textSecondary }]}>
           Options ({options.length}/{POLL_MAX_OPTIONS})
-        </Text>
+        </SairaText>
         {options.map((opt, idx) => (
           <View key={idx} style={s.optRow}>
-            <TextInput
+            <SairaTextInput
               value={opt}
               onChangeText={(t) => handleOptionChange(idx, t)}
               placeholder={`Option ${idx + 1}`}
@@ -181,35 +174,35 @@ export function CreatePollSheet({ visible, onClose, onSubmit }: Props) {
             style={s.addBtn}
           >
             <Ionicons name="add-circle-outline" size={18} color={tokens.primary} />
-            <Text style={[s.addText, { color: tokens.primary }]}>Add option</Text>
+            <SairaText style={[s.addText, { color: tokens.primary }]}>Add option</SairaText>
           </Pressable>
         )}
 
         <View style={[s.toggleRow, { borderTopColor: tokens.border }]}>
-          <Text style={[s.toggleLabel, { color: tokens.text }]}>
+          <SairaText style={[s.toggleLabel, { color: tokens.text }]}>
             Allow multiple answers
-          </Text>
+          </SairaText>
           <Switch
             value={allowMultipleAnswers}
             onValueChange={setAllowMultipleAnswers}
           />
         </View>
         <View style={[s.toggleRow, { borderTopColor: tokens.border }]}>
-          <Text style={[s.toggleLabel, { color: tokens.text }]}>
+          <SairaText style={[s.toggleLabel, { color: tokens.text }]}>
             Anonymous voting
-          </Text>
+          </SairaText>
           <Switch value={isAnonymous} onValueChange={setIsAnonymous} />
         </View>
         <View style={[s.toggleRow, { borderTopColor: tokens.border }]}>
-          <Text style={[s.toggleLabel, { color: tokens.text }]}>
+          <SairaText style={[s.toggleLabel, { color: tokens.text }]}>
             Allow vote changes
-          </Text>
+          </SairaText>
           <Switch value={canChangeVote} onValueChange={setCanChangeVote} />
         </View>
 
-        <Text style={[s.label, { color: tokens.textSecondary }]}>
+        <SairaText style={[s.label, { color: tokens.textSecondary }]}>
           Poll duration
-        </Text>
+        </SairaText>
         <View style={s.durationRow}>
           {POLL_DURATION_OPTIONS.map((d) => {
             const active = durationId === d.id;
@@ -228,21 +221,21 @@ export function CreatePollSheet({ visible, onClose, onSubmit }: Props) {
                   },
                 ]}
               >
-                <Text
+                <SairaText
                   style={[
                     s.durationText,
                     { color: active ? tokens.primary : tokens.text },
                   ]}
                 >
                   {d.label}
-                </Text>
+                </SairaText>
               </Pressable>
             );
           })}
         </View>
 
         {!!error && (
-          <Text style={[s.errorText, { color: tokens.danger }]}>{error}</Text>
+          <SairaText style={[s.errorText, { color: tokens.danger }]}>{error}</SairaText>
         )}
 
         <View style={{ marginTop: 14 }}>

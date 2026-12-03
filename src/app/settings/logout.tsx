@@ -1,3 +1,4 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, { useCallback, useState } from "react";
 import { Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -249,15 +250,15 @@ export default function Logout() {
                   </View>
 
                   <View style={st.body}>
-                    <Text
+                    <SairaText
                       style={[st.title, active && st.titleActive]}
                       numberOfLines={1}
                     >
                       {o.title}
-                    </Text>
-                    <Text style={st.sub} numberOfLines={1}>
+                    </SairaText>
+                    <SairaText style={st.sub} numberOfLines={1}>
                       {o.sub}
-                    </Text>
+                    </SairaText>
                   </View>
 
                   <View style={[st.radio, active && st.radioActive]}>
@@ -270,9 +271,9 @@ export default function Logout() {
             })}
           </View>
 
-          {apiErr ? <Text style={st.error}>{apiErr}</Text> : null}
+          {apiErr ? <SairaText style={st.error}>{apiErr}</SairaText> : null}
 
-          <Text style={st.hint}>{HINTS[scope]}</Text>
+          <SairaText style={st.hint}>{HINTS[scope]}</SairaText>
         </View>
       </View>
     </Page>

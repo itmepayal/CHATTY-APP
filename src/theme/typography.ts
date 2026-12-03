@@ -1,11 +1,8 @@
 /**
  * Centralized typography configuration for Chatty.
  *
- * Hierarchy:
- * - Saira (Primary): Screen titles, navigation headers, usernames, group names,
- *   section headings, buttons, tab labels, counters, and prominent labels.
- * - Poppins (Secondary): Chat messages, descriptions, subtitles, input text,
- *   timestamps, last-seen status, reply previews, helper text, and settings copy.
+ * Saira is the application font for every text role. The secondary alias stays
+ * available for existing style modules, with identical Saira weights.
  */
 export const primaryFonts = {
   regular: "Saira_400Regular",
@@ -14,12 +11,7 @@ export const primaryFonts = {
   bold: "Saira_700Bold",
 } as const;
 
-export const secondaryFonts = {
-  regular: "Poppins_400Regular",
-  medium: "Poppins_500Medium",
-  semiBold: "Poppins_600SemiBold",
-  bold: "Poppins_700Bold",
-} as const;
+export const secondaryFonts = primaryFonts;
 
 /** Default application font scale (Saira). */
 export const fonts = primaryFonts;

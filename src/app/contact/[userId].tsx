@@ -1,13 +1,6 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, { useCallback, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  BackHandler,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, BackHandler, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -252,7 +245,7 @@ export default function ContactProfileScreen() {
       <Screen>
         <View style={s.header}>
           <HeaderButton icon="chevron-back" label="Go back" onPress={handleBack} />
-          <Text style={s.headerTitle}>Contact info</Text>
+          <SairaText style={s.headerTitle}>Contact info</SairaText>
           <View style={s.headerSpacer} />
         </View>
         <View style={s.centerWrap}>
@@ -270,9 +263,9 @@ export default function ContactProfileScreen() {
     <Screen>
       <View style={[s.header, scrolled && s.headerScrolled]}>
         <HeaderButton icon="chevron-back" label="Go back" onPress={handleBack} />
-        <Text style={s.headerTitle} numberOfLines={1}>
+        <SairaText style={s.headerTitle} numberOfLines={1}>
           Contact info
-        </Text>
+        </SairaText>
         <HeaderButton
           icon="refresh-outline"
           label="Refresh profile"
@@ -297,7 +290,7 @@ export default function ContactProfileScreen() {
                 accessibilityLabel="Retry loading profile"
                 style={s.retryBtn}
               >
-                <Text style={s.retryBtnText}>Retry</Text>
+                <SairaText style={s.retryBtnText}>Retry</SairaText>
               </Pressable>
             }
           />
@@ -323,7 +316,7 @@ export default function ContactProfileScreen() {
           {offline && (
             <View style={[s.offlineBanner, { backgroundColor: alpha("#F59E0B", 0.14) }]}>
               <Ionicons name="cloud-offline-outline" size={16} color="#D97706" />
-              <Text style={s.offlineText}>Offline — showing cached profile</Text>
+              <SairaText style={s.offlineText}>Offline — showing cached profile</SairaText>
             </View>
           )}
 
@@ -340,17 +333,17 @@ export default function ContactProfileScreen() {
               />
             </View>
 
-            <Text style={s.name}>{displayName}</Text>
+            <SairaText style={s.name}>{displayName}</SairaText>
             {nickname && nickname !== fullName ? (
-              <Text style={s.realName}>Real name: {fullName}</Text>
+              <SairaText style={s.realName}>Real name: {fullName}</SairaText>
             ) : null}
-            {!!username && <Text style={s.handle}>@{username}</Text>}
+            {!!username && <SairaText style={s.handle}>@{username}</SairaText>}
 
             <View style={s.pillsRow}>
               <View style={[s.pill, { backgroundColor: relationshipMeta.bg }]}>
-                <Text style={[s.pillText, { color: relationshipMeta.color }]}>
+                <SairaText style={[s.pillText, { color: relationshipMeta.color }]}>
                   {relationshipMeta.label}
-                </Text>
+                </SairaText>
               </View>
               {!!presenceLabel && (
                 <View
@@ -364,14 +357,14 @@ export default function ContactProfileScreen() {
                   ]}
                 >
                   {isOnline && <View style={s.onlineDotSmall} />}
-                  <Text
+                  <SairaText
                     style={[
                       s.pillText,
                       { color: isOnline ? "#16A34A" : p.text2 },
                     ]}
                   >
                     {presenceLabel}
-                  </Text>
+                  </SairaText>
                 </View>
               )}
             </View>
@@ -399,7 +392,7 @@ export default function ContactProfileScreen() {
                         size={18}
                         color={p.onPrimary}
                       />
-                      <Text style={s.primaryBtnText}>Message</Text>
+                      <SairaText style={s.primaryBtnText}>Message</SairaText>
                     </Pressable>
 
                     <Pressable
@@ -421,7 +414,7 @@ export default function ContactProfileScreen() {
                       ]}
                     >
                       <Ionicons name="create-outline" size={18} color={p.text} />
-                      <Text style={s.secondaryBtnText}>Edit nickname</Text>
+                      <SairaText style={s.secondaryBtnText}>Edit nickname</SairaText>
                     </Pressable>
                   </View>
 
@@ -441,7 +434,7 @@ export default function ContactProfileScreen() {
                     ) : (
                       <>
                         <Ionicons name="person-remove-outline" size={17} color={p.danger} />
-                        <Text style={s.dangerBtnText}>Remove contact</Text>
+                        <SairaText style={s.dangerBtnText}>Remove contact</SairaText>
                       </>
                     )}
                   </Pressable>
@@ -450,11 +443,11 @@ export default function ContactProfileScreen() {
 
               {relationship === "incoming_request" && requestId && (
                 <View style={s.card}>
-                  <Text style={s.reqBannerTitle}>
+                  <SairaText style={s.reqBannerTitle}>
                     {fullName} sent you a contact request
-                  </Text>
+                  </SairaText>
                   {!!incomingRequest?.note && (
-                    <Text style={s.reqNote}>“{incomingRequest.note}”</Text>
+                    <SairaText style={s.reqNote}>“{incomingRequest.note}”</SairaText>
                   )}
                   <View style={s.actionRow}>
                     <Pressable
@@ -469,7 +462,7 @@ export default function ContactProfileScreen() {
                         pressed && { opacity: 0.8 },
                       ]}
                     >
-                      <Text style={s.dangerBtnText}>Reject</Text>
+                      <SairaText style={s.dangerBtnText}>Reject</SairaText>
                     </Pressable>
                     <Pressable
                       onPress={() => void handleAccept()}
@@ -485,7 +478,7 @@ export default function ContactProfileScreen() {
                       {isAccepting(requestId) ? (
                         <ActivityIndicator size="small" color={p.onPrimary} />
                       ) : (
-                        <Text style={s.primaryBtnText}>Accept</Text>
+                        <SairaText style={s.primaryBtnText}>Accept</SairaText>
                       )}
                     </Pressable>
                   </View>
@@ -496,9 +489,9 @@ export default function ContactProfileScreen() {
                 <View style={s.actionRow}>
                   <View style={[s.secondaryBtn, { opacity: 0.75 }]}>
                     <Ionicons name="time-outline" size={18} color={p.primary} />
-                    <Text style={[s.secondaryBtnText, { color: p.primary }]}>
+                    <SairaText style={[s.secondaryBtnText, { color: p.primary }]}>
                       Request sent
-                    </Text>
+                    </SairaText>
                   </View>
                   <Pressable
                     onPress={() => setConfirm({ kind: "cancel", requestId })}
@@ -512,7 +505,7 @@ export default function ContactProfileScreen() {
                       pressed && { opacity: 0.8 },
                     ]}
                   >
-                    <Text style={s.dangerBtnText}>Cancel</Text>
+                    <SairaText style={s.dangerBtnText}>Cancel</SairaText>
                   </Pressable>
                 </View>
               )}
@@ -528,9 +521,9 @@ export default function ContactProfileScreen() {
                   ]}
                 >
                   <Ionicons name="checkmark-circle-outline" size={18} color={p.primary} />
-                  <Text style={[s.secondaryBtnText, { color: p.primary }]}>
+                  <SairaText style={[s.secondaryBtnText, { color: p.primary }]}>
                     Unblock user
-                  </Text>
+                  </SairaText>
                 </Pressable>
               )}
 
@@ -553,7 +546,7 @@ export default function ContactProfileScreen() {
                       ) : (
                         <>
                           <Ionicons name="paper-plane-outline" size={17} color={p.onPrimary} />
-                          <Text style={s.primaryBtnText}>Send request</Text>
+                          <SairaText style={s.primaryBtnText}>Send request</SairaText>
                         </>
                       )}
                     </Pressable>
@@ -574,7 +567,7 @@ export default function ContactProfileScreen() {
                       ) : (
                         <>
                           <Ionicons name="person-add-outline" size={17} color={p.text} />
-                          <Text style={s.secondaryBtnText}>Add contact</Text>
+                          <SairaText style={s.secondaryBtnText}>Add contact</SairaText>
                         </>
                       )}
                     </Pressable>
@@ -592,7 +585,7 @@ export default function ContactProfileScreen() {
                     ]}
                   >
                     <Ionicons name="chatbubble-outline" size={17} color={p.text} />
-                    <Text style={s.secondaryBtnText}>Message</Text>
+                    <SairaText style={s.secondaryBtnText}>Message</SairaText>
                   </Pressable>
                 </>
               )}
@@ -624,7 +617,7 @@ export default function ContactProfileScreen() {
                   ) : (
                     <>
                       <Ionicons name="aperture-outline" size={17} color={p.text} />
-                      <Text style={s.secondaryBtnText}>View Stories</Text>
+                      <SairaText style={s.secondaryBtnText}>View Stories</SairaText>
                     </>
                   )}
                 </Pressable>
@@ -637,11 +630,11 @@ export default function ContactProfileScreen() {
             <>
               <SectionHeader title="About" />
               <View style={s.card}>
-                <Text style={s.aboutText}>
+                <SairaText style={s.aboutText}>
                   {person?.isAboutRestricted
                     ? "Hidden by user’s privacy settings."
                     : bio}
-                </Text>
+                </SairaText>
               </View>
             </>
           )}
@@ -654,13 +647,13 @@ export default function ContactProfileScreen() {
                 {!!profile.location && (
                   <View style={s.infoLine}>
                     <Ionicons name="location-outline" size={16} color={p.muted} />
-                    <Text style={s.infoText}>{profile.location}</Text>
+                    <SairaText style={s.infoText}>{profile.location}</SairaText>
                   </View>
                 )}
                 {!!profile.website && (
                   <View style={s.infoLine}>
                     <Ionicons name="link-outline" size={16} color={p.muted} />
-                    <Text style={s.infoText}>{profile.website}</Text>
+                    <SairaText style={s.infoText}>{profile.website}</SairaText>
                   </View>
                 )}
               </View>
@@ -690,13 +683,13 @@ export default function ContactProfileScreen() {
                         size={36}
                       />
                       <View style={{ flex: 1 }}>
-                        <Text style={s.mutualName} numberOfLines={1}>
+                        <SairaText style={s.mutualName} numberOfLines={1}>
                           {m.fullName}
-                        </Text>
+                        </SairaText>
                         {!!m.username && (
-                          <Text style={s.mutualHandle} numberOfLines={1}>
+                          <SairaText style={s.mutualHandle} numberOfLines={1}>
                             @{m.username}
-                          </Text>
+                          </SairaText>
                         )}
                       </View>
                       <Ionicons name="chevron-forward" size={16} color={p.muted} />
@@ -719,7 +712,7 @@ export default function ContactProfileScreen() {
                   style={({ pressed }) => [s.privacyBtn, pressed && { opacity: 0.75 }]}
                 >
                   <Ionicons name="ban-outline" size={18} color={p.danger} />
-                  <Text style={s.dangerBtnText}>Block {fullName}</Text>
+                  <SairaText style={s.dangerBtnText}>Block {fullName}</SairaText>
                 </Pressable>
               </View>
             </>

@@ -1,3 +1,4 @@
+import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, {
   useCallback,
   useEffect,
@@ -5,20 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import {
-  ActivityIndicator,
-  Animated,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  RefreshControlProps,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  TextInput,
-  TextInputProps,
-  View,
-} from "react-native";
+import { ActivityIndicator, Animated, KeyboardAvoidingView, Platform, Pressable, RefreshControlProps, ScrollView, StyleSheet, Switch, TextInput, TextInputProps, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -106,17 +94,17 @@ export function ScreenHeader({
       ) : null}
 
       <View style={s.headerText}>
-        <Text
+        <SairaText
           style={s.headerTitle}
           numberOfLines={1}
           accessibilityRole="header"
         >
           {title}
-        </Text>
+        </SairaText>
         {subtitle ? (
-          <Text style={s.headerSub} numberOfLines={1}>
+          <SairaText style={s.headerSub} numberOfLines={1}>
             {subtitle}
-          </Text>
+          </SairaText>
         ) : null}
       </View>
 
@@ -193,7 +181,7 @@ export function HeaderPill({
   const body = (
     <>
       <Ionicons name={icon} size={13} color={c} />
-      <Text style={[s.pillText, { color: c }]}>{label}</Text>
+      <SairaText style={[s.pillText, { color: c }]}>{label}</SairaText>
     </>
   );
   const bg = { backgroundColor: alpha(c, color ? 0.14 : 0.12) };
@@ -238,23 +226,23 @@ export function SectionTitle({
     <View style={s.sectionRow}>
       <View style={s.sectionLeft}>
         <Ionicons name={icon} size={15} color={danger ? DANGER : p.primary} />
-        <Text style={[s.sectionTitle, danger && { color: DANGER }]}>
+        <SairaText style={[s.sectionTitle, danger && { color: DANGER }]}>
           {title}
-        </Text>
+        </SairaText>
       </View>
-      {!!hint && <Text style={s.sectionHint}>{hint}</Text>}
+      {!!hint && <SairaText style={s.sectionHint}>{hint}</SairaText>}
     </View>
   );
 }
 
 export function SectionLabel({ children }: { children: string }) {
   const s = useSettingsStyles();
-  return <Text style={s.sectionLabel}>{children}</Text>;
+  return <SairaText style={s.sectionLabel}>{children}</SairaText>;
 }
 
 export function Body({ children }: { children: React.ReactNode }) {
   const s = useSettingsStyles();
-  return <Text style={s.body}>{children}</Text>;
+  return <SairaText style={s.body}>{children}</SairaText>;
 }
 
 export function Gap() {
@@ -306,10 +294,10 @@ export function Hero({
           <Ionicons name={icon} size={30} color={c} />
         </View>
       </View>
-      <Text style={s.heroTitle} accessibilityRole="header">
+      <SairaText style={s.heroTitle} accessibilityRole="header">
         {title}
-      </Text>
-      {!!text && <Text style={s.heroText}>{text}</Text>}
+      </SairaText>
+      {!!text && <SairaText style={s.heroText}>{text}</SairaText>}
     </View>
   );
 }
@@ -336,8 +324,8 @@ export function IntroCard({
           <Ionicons name={icon} size={20} color={c} />
         </View>
         <View style={s.introBody}>
-          <Text style={s.introTitle}>{title}</Text>
-          {!!text && <Text style={s.introText}>{text}</Text>}
+          <SairaText style={s.introTitle}>{title}</SairaText>
+          {!!text && <SairaText style={s.introText}>{text}</SairaText>}
         </View>
       </View>
     </SettingsGroup>
@@ -386,17 +374,17 @@ export function StepProgress({
                 {done ? (
                   <Ionicons name="checkmark" size={14} color={p.onPrimary} />
                 ) : (
-                  <Text style={[s.stepNum, on && { color: p.onPrimary }]}>
+                  <SairaText style={[s.stepNum, on && { color: p.onPrimary }]}>
                     {n}
-                  </Text>
+                  </SairaText>
                 )}
               </View>
-              <Text
+              <SairaText
                 style={[s.stepLabel, (on || done) && { color: p.text }]}
                 numberOfLines={1}
               >
                 {l}
-              </Text>
+              </SairaText>
             </View>
           </React.Fragment>
         );
@@ -448,11 +436,11 @@ export function OtpInput({
                 !!error && { borderColor: DANGER },
               ]}
             >
-              <Text style={s.otpChar}>{ch ?? ""}</Text>
+              <SairaText style={s.otpChar}>{ch ?? ""}</SairaText>
             </View>
           );
         })}
-        <TextInput
+        <SairaTextInput
           value={value}
           onChangeText={(t) => onChange(t.replace(/\D/g, "").slice(0, length))}
           onFocus={() => setFocus(true)}
@@ -472,10 +460,10 @@ export function OtpInput({
       {error ? (
         <View style={s.otpMsg}>
           <Ionicons name="alert-circle" size={14} color={DANGER} />
-          <Text style={s.error}>{error}</Text>
+          <SairaText style={s.error}>{error}</SairaText>
         </View>
       ) : hint ? (
-        <Text style={[s.hint, { textAlign: "center" }]}>{hint}</Text>
+        <SairaText style={[s.hint, { textAlign: "center" }]}>{hint}</SairaText>
       ) : null}
     </View>
   );
@@ -536,10 +524,10 @@ export function Setting({
       <View style={[s.settingHead, disabled && { opacity: 0.58 }]}>
         {icon ? <IconTile icon={icon} danger={danger} tint={tint} /> : null}
         <View style={s.settingText}>
-          <Text style={[s.settingLabel, danger && { color: DANGER }]}>
+          <SairaText style={[s.settingLabel, danger && { color: DANGER }]}>
             {label}
-          </Text>
-          {!!sub && <Text style={s.settingSub}>{sub}</Text>}
+          </SairaText>
+          {!!sub && <SairaText style={s.settingSub}>{sub}</SairaText>}
         </View>
         {right}
       </View>
@@ -600,7 +588,7 @@ export function NavRow({
       accessibilityLabel={`${label}${sub ? `. ${sub}` : ""}${value ? `. ${value}` : ""}`}
       right={
         <>
-          {!!value && <Text style={s.settingValue}>{value}</Text>}
+          {!!value && <SairaText style={s.settingValue}>{value}</SairaText>}
           <Ionicons
             name="chevron-forward"
             size={16}
@@ -683,8 +671,8 @@ export function OptionRow({
     >
       <View style={s.settingHead}>
         <View style={s.settingText}>
-          <Text style={s.settingLabel}>{label}</Text>
-          {!!sub && <Text style={s.settingSub}>{sub}</Text>}
+          <SairaText style={s.settingLabel}>{label}</SairaText>
+          {!!sub && <SairaText style={s.settingSub}>{sub}</SairaText>}
         </View>
         <View style={[s.radio, selected && s.radioOn]}>
           {selected && <View style={s.radioDot} />}
@@ -755,7 +743,7 @@ export function Segmented<T extends string>({
             accessibilityState={{ selected: on }}
             style={s.segItem}
           >
-            <Text
+            <SairaText
               style={[
                 s.segText,
                 on && {
@@ -766,7 +754,7 @@ export function Segmented<T extends string>({
               numberOfLines={1}
             >
               {o.label}
-            </Text>
+            </SairaText>
           </Pressable>
         );
       })}
@@ -796,7 +784,7 @@ export function Field({
   const [focus, setFocus] = useState(false);
   return (
     <View style={{ gap: 6 }}>
-      <Text style={s.fieldLabel}>{label}</Text>
+      <SairaText style={s.fieldLabel}>{label}</SairaText>
       <View
         style={[
           s.input,
@@ -804,7 +792,7 @@ export function Field({
           !!error && { borderColor: DANGER },
         ]}
       >
-        <TextInput
+        <SairaTextInput
           {...rest}
           secureTextEntry={secure && hidden}
           placeholderTextColor={p.muted}
@@ -842,9 +830,9 @@ export function Field({
         ) : null}
       </View>
       {error ? (
-        <Text style={s.error}>{error}</Text>
+        <SairaText style={s.error}>{error}</SairaText>
       ) : hint ? (
-        <Text style={s.hint}>{hint}</Text>
+        <SairaText style={s.hint}>{hint}</SairaText>
       ) : null}
     </View>
   );
@@ -887,7 +875,7 @@ export function Button({
       ]}
     >
       {icon ? <Ionicons name={icon} size={17} color={fg} /> : null}
-      <Text style={[s.buttonText, { color: fg }]}>{label}</Text>
+      <SairaText style={[s.buttonText, { color: fg }]}>{label}</SairaText>
     </Pressable>
   );
 }
@@ -937,9 +925,9 @@ export function ActionButton({
       ) : icon ? (
         <Ionicons name={icon} size={16} color={fg} />
       ) : null}
-      <Text style={[s.actionBtnText, { color: fg }]} numberOfLines={1}>
+      <SairaText style={[s.actionBtnText, { color: fg }]} numberOfLines={1}>
         {label}
-      </Text>
+      </SairaText>
     </Pressable>
   );
 }
@@ -974,7 +962,7 @@ export function Banner({
       <View style={[s.bannerIcon, { backgroundColor: alpha(t.color, 0.16) }]}>
         <Ionicons name={t.icon as IconName} size={16} color={t.color} />
       </View>
-      <Text style={s.bannerText}>{text}</Text>
+      <SairaText style={s.bannerText}>{text}</SairaText>
     </View>
   );
 }

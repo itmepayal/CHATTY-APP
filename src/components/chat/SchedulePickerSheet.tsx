@@ -1,12 +1,6 @@
+import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { BottomSheet, PrimaryButton } from "../ui";
 import { MAX_TEXT_LENGTH } from "../../lib/api/messages.api";
@@ -204,9 +198,9 @@ export function DateTimeSchedulePicker({ tokens, value, onChange }: DatePickerPr
 
   return (
     <View style={s.pickerWrap}>
-      <Text style={[s.sectionLbl, { color: tokens.textSecondary }]}>
+      <SairaText style={[s.sectionLbl, { color: tokens.textSecondary }]}>
         QUICK PRESETS
-      </Text>
+      </SairaText>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -232,22 +226,22 @@ export function DateTimeSchedulePicker({ tokens, value, onChange }: DatePickerPr
                 },
               ]}
             >
-              <Text
+              <SairaText
                 style={[
                   s.presetText,
                   { color: active ? tokens.primary : tokens.text },
                 ]}
               >
                 {p.label}
-              </Text>
+              </SairaText>
             </Pressable>
           );
         })}
       </ScrollView>
 
-      <Text style={[s.sectionLbl, { color: tokens.textSecondary }]}>
+      <SairaText style={[s.sectionLbl, { color: tokens.textSecondary }]}>
         SELECT DATE
-      </Text>
+      </SairaText>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -270,22 +264,22 @@ export function DateTimeSchedulePicker({ tokens, value, onChange }: DatePickerPr
                 },
               ]}
             >
-              <Text
+              <SairaText
                 style={[
                   s.dayChipText,
                   { color: active ? tokens.onPrimary : tokens.text },
                 ]}
               >
                 {d.label}
-              </Text>
+              </SairaText>
             </Pressable>
           );
         })}
       </ScrollView>
 
-      <Text style={[s.sectionLbl, { color: tokens.textSecondary }]}>
+      <SairaText style={[s.sectionLbl, { color: tokens.textSecondary }]}>
         SELECT TIME
-      </Text>
+      </SairaText>
       <View
         style={[
           s.timeBox,
@@ -302,9 +296,9 @@ export function DateTimeSchedulePicker({ tokens, value, onChange }: DatePickerPr
             >
               <Ionicons name="chevron-up" size={18} color={tokens.text} />
             </Pressable>
-            <Text style={[s.timeDigit, { color: tokens.text }]}>
+            <SairaText style={[s.timeDigit, { color: tokens.text }]}>
               {String(displayHour12).padStart(2, "0")}
-            </Text>
+            </SairaText>
             <Pressable
               onPress={() => shiftHour(-1)}
               accessibilityRole="button"
@@ -315,7 +309,7 @@ export function DateTimeSchedulePicker({ tokens, value, onChange }: DatePickerPr
             </Pressable>
           </View>
 
-          <Text style={[s.timeColon, { color: tokens.muted }]}>:</Text>
+          <SairaText style={[s.timeColon, { color: tokens.muted }]}>:</SairaText>
 
           <View style={s.timeCol}>
             <Pressable
@@ -327,9 +321,9 @@ export function DateTimeSchedulePicker({ tokens, value, onChange }: DatePickerPr
             >
               <Ionicons name="chevron-up" size={18} color={tokens.text} />
             </Pressable>
-            <Text style={[s.timeDigit, { color: tokens.text }]}>
+            <SairaText style={[s.timeDigit, { color: tokens.text }]}>
               {String(minute).padStart(2, "0")}
-            </Text>
+            </SairaText>
             <Pressable
               onPress={() => shiftMinute(-5)}
               onLongPress={() => shiftMinute(-1)}
@@ -353,9 +347,9 @@ export function DateTimeSchedulePicker({ tokens, value, onChange }: DatePickerPr
               },
             ]}
           >
-            <Text style={[s.periodText, { color: tokens.primary }]}>
+            <SairaText style={[s.periodText, { color: tokens.primary }]}>
               {isPM ? "PM" : "AM"}
-            </Text>
+            </SairaText>
           </Pressable>
         </View>
 
@@ -366,9 +360,9 @@ export function DateTimeSchedulePicker({ tokens, value, onChange }: DatePickerPr
               onPress={() => shiftMinute(delta)}
               style={[s.nudgeChip, { backgroundColor: tokens.card, borderColor: tokens.border }]}
             >
-              <Text style={[s.nudgeText, { color: tokens.textSecondary }]}>
+              <SairaText style={[s.nudgeText, { color: tokens.textSecondary }]}>
                 {delta > 0 ? `+${delta}m` : `${delta}m`}
-              </Text>
+              </SairaText>
             </Pressable>
           ))}
         </View>
@@ -393,14 +387,14 @@ export function DateTimeSchedulePicker({ tokens, value, onChange }: DatePickerPr
             size={15}
             color={isTooSoon || isTooFar ? tokens.danger : tokens.primary}
           />
-          <Text
+          <SairaText
             style={[
               s.summaryMain,
               { color: isTooSoon || isTooFar ? tokens.danger : tokens.text },
             ]}
           >
             {formatScheduledDateLabel(value)} at {formatScheduledTimeLabel(value)}
-          </Text>
+          </SairaText>
           <View
             style={[
               s.countdownBadge,
@@ -411,19 +405,19 @@ export function DateTimeSchedulePicker({ tokens, value, onChange }: DatePickerPr
               },
             ]}
           >
-            <Text
+            <SairaText
               style={[
                 s.countdownText,
                 { color: isTooSoon || isTooFar ? tokens.danger : tokens.primary },
               ]}
             >
               {isTooFar ? "> 30d limit" : formatCountdownLabel(value)}
-            </Text>
+            </SairaText>
           </View>
         </View>
-        <Text style={[s.tzText, { color: tokens.muted }]}>
+        <SairaText style={[s.tzText, { color: tokens.muted }]}>
           Timezone: {timezoneLabel}
-        </Text>
+        </SairaText>
       </View>
     </View>
   );
@@ -536,11 +530,11 @@ export function SchedulePickerSheet({
         <View style={s.sheetContent}>
           <View style={s.headerRow}>
             <View style={{ flex: 1 }}>
-              <Text style={[s.title, { color: tokens.text }]}>{title}</Text>
+              <SairaText style={[s.title, { color: tokens.text }]}>{title}</SairaText>
               {!!recipientLabel && (
-                <Text style={[s.recipientSub, { color: tokens.muted }]}>
+                <SairaText style={[s.recipientSub, { color: tokens.muted }]}>
                   To: {recipientLabel}
-                </Text>
+                </SairaText>
               )}
             </View>
             <Pressable
@@ -556,14 +550,14 @@ export function SchedulePickerSheet({
           </View>
 
           <View style={s.labelRow}>
-            <Text style={[s.sectionLbl, { color: tokens.textSecondary }]}>
+            <SairaText style={[s.sectionLbl, { color: tokens.textSecondary }]}>
               MESSAGE
-            </Text>
-            <Text style={[s.charCount, { color: tokens.muted }]}>
+            </SairaText>
+            <SairaText style={[s.charCount, { color: tokens.muted }]}>
               {text.length}/{maxChars}
-            </Text>
+            </SairaText>
           </View>
-          <TextInput
+          <SairaTextInput
             value={text}
             onChangeText={setText}
             placeholder="Write message to send later..."
@@ -590,7 +584,7 @@ export function SchedulePickerSheet({
           />
 
           {!!error && (
-            <Text style={[s.errorText, { color: tokens.danger }]}>{error}</Text>
+            <SairaText style={[s.errorText, { color: tokens.danger }]}>{error}</SairaText>
           )}
 
           <View style={{ marginTop: 14 }}>

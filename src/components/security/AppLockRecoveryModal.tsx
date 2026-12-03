@@ -1,13 +1,6 @@
+import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useState } from "react";
-import {
-  View,
-  Text,
-  Pressable,
-  Modal,
-  TextInput,
-  ActivityIndicator,
-  StyleSheet,
-} from "react-native";
+import { View, Pressable, Modal, TextInput, ActivityIndicator, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { fonts, secondaryFonts, usePalette } from "../ui";
 
@@ -50,18 +43,18 @@ export function AppLockRecoveryModal({ visible, onClose, onSubmit }: Props) {
       <View style={styles.modalOverlay}>
         <View style={[styles.modalContent, { backgroundColor: p.surface, borderColor: p.line }]}>
           <View style={styles.modalHeader}>
-            <Text style={[styles.modalTitle, { color: p.text }]}>Reset App Lock</Text>
+            <SairaText style={[styles.modalTitle, { color: p.text }]}>Reset App Lock</SairaText>
             <Pressable onPress={onClose}>
               <Ionicons name="close" size={22} color={p.muted} />
             </Pressable>
           </View>
 
-          <Text style={[styles.modalDesc, { color: p.muted }]}>
+          <SairaText style={[styles.modalDesc, { color: p.muted }]}>
             Enter your account password to remove the App Lock PIN on this device.
-          </Text>
+          </SairaText>
 
           <View style={[styles.inputRow, { borderColor: p.line, backgroundColor: p.bg }]}>
-            <TextInput
+            <SairaTextInput
               secureTextEntry={!showPassword}
               value={password}
               onChangeText={setPassword}
@@ -79,14 +72,14 @@ export function AppLockRecoveryModal({ visible, onClose, onSubmit }: Props) {
             </Pressable>
           </View>
 
-          {error && <Text style={styles.modalError}>{error}</Text>}
+          {error && <SairaText style={styles.modalError}>{error}</SairaText>}
 
           <View style={styles.modalActions}>
             <Pressable
               onPress={onClose}
               style={[styles.modalBtn, { backgroundColor: p.line }]}
             >
-              <Text style={[styles.modalBtnText, { color: p.text }]}>Cancel</Text>
+              <SairaText style={[styles.modalBtnText, { color: p.text }]}>Cancel</SairaText>
             </Pressable>
             <Pressable
               onPress={handleSubmit}
@@ -99,7 +92,7 @@ export function AppLockRecoveryModal({ visible, onClose, onSubmit }: Props) {
               {recovering ? (
                 <ActivityIndicator size="small" color="#fff" />
               ) : (
-                <Text style={[styles.modalBtnText, { color: "#fff" }]}>Reset PIN</Text>
+                <SairaText style={[styles.modalBtnText, { color: "#fff" }]}>Reset PIN</SairaText>
               )}
             </Pressable>
           </View>

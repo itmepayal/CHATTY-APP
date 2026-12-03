@@ -1,3 +1,4 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, StatusBar, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -85,9 +86,9 @@ function Tile({
       </View>
 
       <View style={t.nameChip}>
-        <Text style={t.nameText} numberOfLines={1}>
+        <SairaText style={t.nameText} numberOfLines={1}>
           {p.self ? "You" : p.name}
-        </Text>
+        </SairaText>
       </View>
       {micOff && (
         <View style={t.micBadge}>
@@ -97,7 +98,7 @@ function Tile({
 
       {!!extra && extra > 0 && (
         <View style={t.moreOverlay}>
-          <Text style={t.moreText}>+{extra}</Text>
+          <SairaText style={t.moreText}>+{extra}</SairaText>
         </View>
       )}
     </View>
@@ -188,10 +189,10 @@ export default function VideoCall() {
           <Ionicons name="chevron-back" size={22} color="#fff" />
         </Pressable>
         <View style={s.titleWrap}>
-          <Text style={s.title} numberOfLines={1}>
+          <SairaText style={s.title} numberOfLines={1}>
             {title}
-          </Text>
-          <Text style={s.timer}>{fmtClock(seconds)}</Text>
+          </SairaText>
+          <SairaText style={s.timer}>{fmtClock(seconds)}</SairaText>
         </View>
         <Pressable
           onPress={() => setFront((f) => !f)}

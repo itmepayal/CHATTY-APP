@@ -1,5 +1,6 @@
+import { SairaText } from "../ui/SairaText";
 import React, { memo } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { alpha } from "../../theme/theme";
 import { fonts } from "../../theme/themes";
@@ -37,9 +38,9 @@ export const ThreadPreview = memo(function ThreadPreview({
       ]}
     >
       <Ionicons name="chatbubbles-outline" size={14} color={fg} />
-      <Text style={[s.text, { color: fg }]}>
+      <SairaText style={[s.text, { color: fg }]} numberOfLines={1}>
         {replyCount} {replyCount === 1 ? "reply" : "replies"} in thread
-      </Text>
+      </SairaText>
       <Ionicons name="chevron-forward" size={14} color={fg} />
     </Pressable>
   );
@@ -49,15 +50,18 @@ const s = StyleSheet.create({
   container: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    alignSelf: "stretch",
+    maxWidth: "100%",
+    minWidth: 170,
+    gap: 8,
     marginTop: 6,
     paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
+    paddingVertical: 8,
+    borderRadius: 12,
     minHeight: 32,
   },
   text: {
-    flex: 1,
+    flexShrink: 0,
     fontFamily: fonts.semiBold,
     fontSize: 12,
     includeFontPadding: false,

@@ -1,12 +1,6 @@
+import { SairaText } from "../../components/ui/SairaText";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  BackHandler,
-  Keyboard,
-  Share,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, BackHandler, Keyboard, Share, StyleSheet, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Text, UiPalette, fonts, usePalette, secondaryFonts} from "../../components/ui";
 import AppAlert from "../../components/common/AppAlert";
@@ -173,7 +167,7 @@ export default function RecoveryCodes() {
       >
         <View style={st.loadingBox}>
           <ActivityIndicator size="small" color={p.primary} />
-          <Text style={st.loadingText}>Checking two-factor status...</Text>
+          <SairaText style={st.loadingText}>Checking two-factor status...</SairaText>
         </View>
       </Page>
     );

@@ -145,6 +145,11 @@ export function isStoryExpired(story: Pick<StoryItem, "expiresAt">, nowMs = Date
   return Number.isFinite(ts) && ts <= nowMs;
 }
 
+/** The backend orders each owner's playback sequence oldest-first. */
+export function getFirstActiveStory(stories: StoryItem[], nowMs = Date.now()): StoryItem | null {
+  return stories.find((story) => !isStoryExpired(story, nowMs)) ?? null;
+}
+
 export function formatStoryTimeAgo(iso?: string | null, nowMs = Date.now()): string {
   if (!iso) return "";
   const ts = new Date(iso).getTime();
@@ -767,11 +772,6 @@ export const storiesStore = {
       0,
       Math.min(storyIndex, targetGroup.stories.length - 1),
     );
-    if (storyIndex === 0 && !targetGroup.isSelf && targetGroup.stories.length > 1) {
-      const unseenIdx = targetGroup.stories.findIndex((s) => !s.hasViewed);
-      if (unseenIdx !== -1) resolvedStoryIndex = unseenIdx;
-    }
-
     setState({
       feed: activeGroups,
       viewerOpen: true,

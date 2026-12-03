@@ -5,6 +5,7 @@ import {
   type CreatePollPayload,
   type DisappearingSeconds,
   type MessageReaction,
+  type LocationShareRecord,
   type MessageStatus,
   type MessageView,
   type PollActionResponse,
@@ -130,6 +131,7 @@ export type MessagesStoreState = {
   isAppForeground: boolean;
   pinnedChatIds: Record<string, boolean>;
   mutedChatIds: Record<string, boolean>;
+  activeLocationShares: LocationShareRecord[];
 };
 
 const createEmptyMeta = (): ConversationMeta => ({
@@ -173,6 +175,7 @@ const createInitialState = (
       : true,
   pinnedChatIds: {},
   mutedChatIds: {},
+  activeLocationShares: [],
 });
 
 let state: MessagesStoreState = createInitialState(null);
@@ -189,6 +192,7 @@ let appStateSub: { remove?: () => void } | null = null;
 let e2eeUnsubscribe: (() => void) | null = null;
 let disappearingInterval: ReturnType<typeof setInterval> | null = null;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
+let activeLocationFetch: Promise<LocationShareRecord[]> | null = null;
 
 function notify() {
   for (const fn of listeners) {
@@ -933,6 +937,37 @@ export function ensureMessagesLifecycleInitialized() {
       }
     },
     onNewMessage: handleSocketNewMessage,
+    onLocationUpdate: (payload) => {
+      const shareId = String(payload?.shareId || "");
+      if (!shareId || !Number.isFinite(payload?.lat) || !Number.isFinite(payload?.lng)) return;
+      setState((prev) => ({
+        ...prev,
+        activeLocationShares: prev.activeLocationShares.map((share) =>
+          String(share._id || share.id) === shareId
+            ? { ...share, lastLocation: { lat: payload.lat, lng: payload.lng, accuracy: payload.accuracy, heading: payload.heading, speed: payload.speed, updatedAt: payload.updatedAt } }
+            : share,
+        ),
+        conversations: Object.fromEntries(Object.entries(prev.conversations).map(([cid, messages]) => [cid, messages.map((message) =>
+          String(message.location?.shareId || "") === shareId && message.location
+            ? { ...message, location: { ...message.location, lat: payload.lat, lng: payload.lng, accuracy: payload.accuracy, isLive: true } }
+            : message,
+        )])),
+      }));
+      schedulePersist();
+    },
+    onLocationEnded: ({ shareId: endedId }) => {
+      const shareId = String(endedId || "");
+      setState((prev) => ({
+        ...prev,
+        activeLocationShares: prev.activeLocationShares.filter((share) => String(share._id || share.id) !== shareId),
+        conversations: Object.fromEntries(Object.entries(prev.conversations).map(([cid, messages]) => [cid, messages.map((message) =>
+          String(message.location?.shareId || "") === shareId && message.location
+            ? { ...message, location: { ...message.location, isLive: false } }
+            : message,
+        )])),
+      }));
+      schedulePersist();
+    },
     onMessagesDelivered: handleSocketMessagesDelivered,
     onMessagesSeen: handleSocketMessagesSeen,
     onConversationUpdated: (payload) => {
@@ -1693,6 +1728,47 @@ export const messagesStore = {
       }));
       return state.conversations[cid] || [];
     }
+  },
+
+  async fetchActiveLocationShares() {
+    if (activeLocationFetch) return activeLocationFetch;
+    activeLocationFetch = (async () => {
+      const response = await messagesApi.getActiveShares();
+      const shares = [...(response.mine || []), ...(response.forMe || [])];
+      const unique = new Map(shares.map((share) => [String(share._id || share.id), share]));
+      const active = [...unique.values()];
+      const activeIds = new Set(active.map((share) => String(share._id || share.id)));
+      const byId = new Map(active.map((share) => [String(share._id || share.id), share]));
+      setState((prev) => ({
+        ...prev,
+        activeLocationShares: active,
+        conversations: Object.fromEntries(Object.entries(prev.conversations).map(([cid, messages]) => [cid, messages.map((message) => {
+          const shareId = String(message.location?.shareId || "");
+          const session = byId.get(shareId);
+          if (!shareId || !message.location) return message;
+          if (!activeIds.has(shareId)) return message.location.isLive ? { ...message, location: { ...message.location, isLive: false } } : message;
+          const last = session?.lastLocation;
+          return last ? { ...message, location: { ...message.location, lat: last.lat, lng: last.lng, accuracy: last.accuracy ?? undefined, isLive: true } } : message;
+        })])),
+      }));
+      schedulePersist();
+      return active;
+    })().finally(() => { activeLocationFetch = null; });
+    return activeLocationFetch;
+  },
+
+  async stopDirectLocationShare(shareId: string) {
+    const sid = String(shareId);
+    await messagesApi.stopShare(sid);
+    setState((prev) => ({
+      ...prev,
+      activeLocationShares: prev.activeLocationShares.filter((share) => String(share._id || share.id) !== sid),
+      conversations: Object.fromEntries(Object.entries(prev.conversations).map(([cid, messages]) => [cid, messages.map((message) =>
+        String(message.location?.shareId || "") === sid && message.location
+          ? { ...message, location: { ...message.location, isLive: false } }
+          : message,
+      )])),
+    }));
   },
 
   async loadMoreMessages(userId: string): Promise<void> {

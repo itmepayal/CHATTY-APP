@@ -358,7 +358,7 @@ export type GroupLocationShare = {
   sharerId: string;
   messageId?: string;
   status: "active" | "stopped" | "expired";
-  expiresAt: string;
+  expiresAt: string | null;
   lastLocation?: {
     lat: number;
     lng: number;

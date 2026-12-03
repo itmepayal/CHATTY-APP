@@ -222,6 +222,7 @@ export function useConversation(
 
   return {
     currentUserId: s.activeUserId,
+    activeLocationShares: s.activeLocationShares,
     messages: visibleChronological,
     invertedMessages,
     allMessages,

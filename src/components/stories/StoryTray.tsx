@@ -1,11 +1,11 @@
 import { SairaText } from "../ui/SairaText";
-import React, { memo } from "react";
+import React, { memo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import {
   Avatar,
-  Text,
   fonts,
   secondaryFonts,
   usePalette,
@@ -13,6 +13,21 @@ import {
 import { useStoriesFeed } from "../../hooks/useStories";
 import { getAvatarTint } from "../../lib/contacts/contactHelpers";
 import { alpha } from "../../theme/theme";
+import { getFirstActiveStory } from "../../lib/stories/storiesStore";
+
+function StoryMediaThumbnail({ story, fallback }: { story: ReturnType<typeof getFirstActiveStory>; fallback: React.ReactNode }) {
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const uri = story?.mediaType === "image"
+    ? story.mediaUrl
+    : story?.mediaType === "video"
+      ? story.thumbnailUrl || ""
+      : "";
+  if (story?.mediaType === "video" && (!uri || failedUri === uri)) {
+    return <View style={s.videoPlaceholder}><Ionicons name="play" size={18} color="#FFFFFF" /></View>;
+  }
+  if (!uri || failedUri === uri) return <>{fallback}</>;
+  return <Image source={{ uri }} style={s.mediaThumbnail} contentFit="cover" transition={120} onError={() => setFailedUri(uri)} />;
+}
 
 export const StoryTray = memo(function StoryTray() {
   const p = usePalette();
@@ -33,6 +48,7 @@ export const StoryTray = memo(function StoryTray() {
   const selfGroup = selfFeedIndex >= 0 ? feed[selfFeedIndex] : null;
   const hasOwnStories = myStories.length > 0 || Boolean(selfGroup?.stories.length);
   const myStoryCount = myStories.length || selfGroup?.stories.length || 0;
+  const myFirstStory = getFirstActiveStory(myStories.length ? myStories : selfGroup?.stories ?? []);
   const otherEntries = feed
     .map((group, feedIndex) => ({ group, feedIndex }))
     .filter((entry) => !entry.group.isSelf);
@@ -132,11 +148,9 @@ export const StoryTray = memo(function StoryTray() {
                   style={s.gradientRing}
                 >
                   <View style={[s.ringInner, { backgroundColor: p.bg }]}>
-                    <Avatar
-                      name={selfGroup?.user.fullName || "You"}
-                      uri={selfGroup?.user.avatar ?? null}
-                      tint={getAvatarTint(selfGroup?.user._id || "me")}
-                      size={50}
+                    <StoryMediaThumbnail
+                      story={myFirstStory}
+                      fallback={<Avatar name={selfGroup?.user.fullName || "You"} uri={selfGroup?.user.avatar ?? null} tint={getAvatarTint(selfGroup?.user._id || "me")} size={50} />}
                     />
                   </View>
                 </LinearGradient>
@@ -197,12 +211,7 @@ export const StoryTray = memo(function StoryTray() {
                         style={s.gradientRing}
                       >
                         <View style={[s.ringInner, { backgroundColor: p.bg }]}>
-                          <Avatar
-                            name={displayName}
-                            uri={group.user.avatar ?? null}
-                            tint={getAvatarTint(group.user._id)}
-                            size={50}
-                          />
+                          <StoryMediaThumbnail story={getFirstActiveStory(group.stories)} fallback={<Avatar name={displayName} uri={group.user.avatar ?? null} tint={getAvatarTint(group.user._id)} size={50} />} />
                         </View>
                       </LinearGradient>
                     ) : (
@@ -213,12 +222,7 @@ export const StoryTray = memo(function StoryTray() {
                         ]}
                       >
                         <View style={[s.ringInner, { backgroundColor: p.bg }]}>
-                          <Avatar
-                            name={displayName}
-                            uri={group.user.avatar ?? null}
-                            tint={getAvatarTint(group.user._id)}
-                            size={50}
-                          />
+                          <StoryMediaThumbnail story={getFirstActiveStory(group.stories)} fallback={<Avatar name={displayName} uri={group.user.avatar ?? null} tint={getAvatarTint(group.user._id)} size={50} />} />
                         </View>
                       </View>
                     )}
@@ -269,6 +273,8 @@ export const StoryTray = memo(function StoryTray() {
 });
 
 const s = StyleSheet.create({
+  mediaThumbnail: { width: 50, height: 50, borderRadius: 25 },
+  videoPlaceholder: { width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", backgroundColor: "#475569" },
   container: {
     paddingTop: 10,
     paddingBottom: 12,

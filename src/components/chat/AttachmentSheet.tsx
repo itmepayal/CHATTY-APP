@@ -8,6 +8,7 @@ type Props = {
   onOpenCamera: (viewOnce?: boolean) => void;
   onCreatePoll: () => void;
   onScheduleMessage: () => void;
+  onSendGift?: () => void;
   onShareLocation?: () => void;
 };
 
@@ -18,6 +19,7 @@ export function AttachmentSheet({
   onOpenCamera,
   onCreatePoll,
   onScheduleMessage,
+  onSendGift,
   onShareLocation,
 }: Props) {
   return (
@@ -67,6 +69,16 @@ export function AttachmentSheet({
           onScheduleMessage();
         }}
       />
+      {onSendGift && (
+        <SheetAction
+          icon="gift-outline"
+          label="Send a Gift"
+          onPress={() => {
+            onClose();
+            onSendGift();
+          }}
+        />
+      )}
       {onShareLocation && (
         <SheetAction
           icon="location-outline"

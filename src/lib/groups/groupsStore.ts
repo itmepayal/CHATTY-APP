@@ -203,6 +203,7 @@ let socketUnsubscribe: (() => void) | null = null;
 let tokenUnsubscribe: (() => void) | null = null;
 let authUnsubscribe: (() => void) | null = null;
 let e2eeUnsubscribe: (() => void) | null = null;
+const activeGroupLocationFetches = new Map<string, ReturnType<typeof groupsApi.getActiveGroupLocationShares>>();
 let appStateSub: { remove?: () => void } | null = null;
 let disappearingInterval: ReturnType<typeof setInterval> | null = null;
 
@@ -859,7 +860,7 @@ export function ensureGroupsLifecycleInitialized() {
                   groupId: gid,
                   sharerId,
                   status: "active" as const,
-                  expiresAt: new Date(Date.now() + 60 * 60_000).toISOString(),
+                  expiresAt: null,
                   lastLocation: { lat, lng, accuracy, heading, speed, updatedAt },
                 },
               ];
@@ -3053,12 +3054,33 @@ export const groupsStore = {
   /* ---------------- 17. GROUP LOCATION SHARING ---------------- */
   async fetchActiveLocationShares(groupId: string) {
     const gid = String(groupId);
-    const active = await groupsApi.getActiveGroupLocationShares(gid);
-    setState((prev) => ({
-      ...prev,
-      activeSharesByGroup: { ...prev.activeSharesByGroup, [gid]: active },
-    }));
-    return active;
+    const existingFetch = activeGroupLocationFetches.get(gid);
+    if (existingFetch) return existingFetch;
+    const request = groupsApi.getActiveGroupLocationShares(gid).then((active) => {
+      const byId = new Map([...active.mine, ...active.inGroup].map((share) => [String(share._id || share.id), share]));
+      setState((prev) => ({
+        ...prev,
+        activeSharesByGroup: { ...prev.activeSharesByGroup, [gid]: active },
+        messagesByGroup: prev.messagesByGroup[gid]
+          ? {
+              ...prev.messagesByGroup,
+              [gid]: prev.messagesByGroup[gid].map((message) => {
+                const shareId = String(message.location?.shareId || "");
+                const share = byId.get(shareId);
+                if (!shareId || !message.location) return message;
+                if (!share) return message.location.isLive ? { ...message, location: { ...message.location, isLive: false } } : message;
+                const location = share.lastLocation;
+                return location
+                  ? { ...message, location: { ...message.location, lat: location.lat, lng: location.lng, accuracy: location.accuracy ?? undefined, isLive: true } }
+                  : message;
+              }),
+            }
+          : prev.messagesByGroup,
+      }));
+      return active;
+    }).finally(() => activeGroupLocationFetches.delete(gid));
+    activeGroupLocationFetches.set(gid, request);
+    return request;
   },
 
   async shareCurrentLocation(

@@ -47,6 +47,8 @@ import {
   getAvatarTint,
   getContactDisplayName,
 } from "../../lib/contacts/contactHelpers";
+import { BadgeArtwork } from "../../components/badges/BadgeArtwork";
+import { badgesStore, useBadgesStore } from "../../lib/badges/badgesStore";
 
 type ConfirmModal =
   | null
@@ -93,7 +95,12 @@ export default function ContactProfileScreen() {
 
   const [nicknameTarget, setNicknameTarget] = useState<EditNicknameTarget | null>(null);
   const [confirm, setConfirm] = useState<ConfirmModal>(null);
+  const badgeState = useBadgesStore();
   const { loadingUserStories, storiesDisabled } = useStoriesStore();
+
+  useFocusEffect(useCallback(() => {
+    if (userId) void badgesStore.loadUser(userId, true).catch(() => {});
+  }, [userId]));
 
   const handleBack = useCallback(() => {
     if (router.canGoBack?.()) {
@@ -113,6 +120,9 @@ export default function ContactProfileScreen() {
 
   const isSelf = Boolean(activeUserId && userId && activeUserId === userId);
   const person = contact ?? profile;
+  const publicBadgeData = badgeState.users[userId];
+  const loadingBadges = badgeState.loadingUsers[userId];
+  const badgesError = badgeState.userErrors[userId];
   const fullName = person?.fullName || "Unknown User";
   const nickname = contact?.nickname ?? null;
   const displayName = getContactDisplayName(person, nickname);
@@ -626,6 +636,22 @@ export default function ContactProfileScreen() {
           )}
 
           {/* About / Bio */}
+          {relationship !== "blocked" && (
+            <Pressable
+              onPress={() => router.push(`/gift-collection/${encodeURIComponent(userId)}` as never)}
+              accessibilityRole="button"
+              accessibilityLabel={`View ${fullName}'s public gift collection`}
+              style={({ pressed }) => [s.card, s.mutualRow, pressed && { opacity: 0.75 }]}
+            >
+              <Ionicons name="gift-outline" size={20} color={p.primary} />
+              <View style={{ flex: 1 }}>
+                <SairaText style={s.mutualName}>Gift collection</SairaText>
+                <SairaText style={s.mutualHandle}>View public gifts received</SairaText>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={p.muted} />
+            </Pressable>
+          )}
+
           {(bio || person?.isAboutRestricted) && (
             <>
               <SectionHeader title="About" />
@@ -659,6 +685,53 @@ export default function ContactProfileScreen() {
               </View>
             </>
           )}
+
+          {relationship !== "blocked" && publicBadgeData?.badges?.length ? (
+            <>
+              <SectionHeader title="Badges & achievements" count={publicBadgeData.badges.length} />
+              <View style={[s.card, { padding: 14, gap: 12 }]}>
+                {publicBadgeData.featuredBadge ? (
+                  <Pressable
+                    onPress={() => router.push({ pathname: "/badge/[badgeId]", params: { badgeId: publicBadgeData.featuredBadge!.slug, userId } } as never)}
+                    style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`View featured badge ${publicBadgeData.featuredBadge.name}`}
+                  >
+                    <BadgeArtwork badge={publicBadgeData.featuredBadge} size={48} />
+                    <View style={{ flex: 1 }}>
+                      <SairaText style={{ color: p.primary, fontFamily: "Saira_600SemiBold", fontSize: 10, letterSpacing: 0.7 }}>FEATURED BADGE</SairaText>
+                      <SairaText style={{ color: p.text, fontFamily: "Saira_600SemiBold" }}>{publicBadgeData.featuredBadge.name}</SairaText>
+                      <SairaText style={{ color: p.muted, fontSize: 12 }} numberOfLines={2}>{publicBadgeData.featuredBadge.description}</SairaText>
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color={p.muted} />
+                  </Pressable>
+                ) : null}
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+                  {publicBadgeData.badges.slice(0, 6).map((award) => {
+                    const badge = award.badge ?? award;
+                    const id = String(badge.slug || badge._id || award.badgeId || "");
+                    if (!id) return null;
+                    return (
+                      <Pressable
+                        key={String(award._id || id)}
+                        onPress={() => router.push({ pathname: "/badge/[badgeId]", params: { badgeId: id, userId } } as never)}
+                        style={{ width: 86, alignItems: "center", gap: 5 }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`View badge ${badge.name || id}`}
+                      >
+                        <BadgeArtwork badge={badge} size={46} />
+                        <SairaText style={{ color: p.text2, fontSize: 11, textAlign: "center" }} numberOfLines={2}>{badge.name || "Badge"}</SairaText>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            </>
+          ) : loadingBadges && relationship !== "blocked" ? (
+            <View style={[s.card, { padding: 14, flexDirection: "row", alignItems: "center", gap: 9 }]}><ActivityIndicator size="small" color={p.primary} /><SairaText style={{ color: p.muted }}>Loading badges…</SairaText></View>
+          ) : badgesError && relationship !== "blocked" ? (
+            <View style={[s.card, { padding: 14, flexDirection: "row", alignItems: "center", gap: 9 }]}><Ionicons name="alert-circle-outline" size={18} color={p.danger} /><SairaText style={{ color: p.text2, flex: 1 }}>{badgesError}</SairaText><Pressable onPress={() => void badgesStore.loadUser(userId, true).catch(() => {})}><SairaText style={{ color: p.primary, fontFamily: "Saira_600SemiBold" }}>Retry</SairaText></Pressable></View>
+          ) : null}
 
           {/* Mutual contacts */}
           {mutualContacts.length > 0 && (

@@ -1,4 +1,5 @@
 import { SairaText } from "../ui/SairaText";
+import { LocationMapPreview } from "./LocationMapPreview";
 import React, { memo, useCallback, useRef } from "react";
 import { ActivityIndicator, I18nManager, Linking, Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
@@ -7,12 +8,14 @@ import ReanimatedSwipeable, {
 } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import { useRouter } from "expo-router";
 import type { GroupChatMessage } from "../../lib/groups/groupsStore";
 import type { ChatMessage } from "../../lib/messages/messagesStore";
 import { alpha } from "../../theme/theme";
 import { fonts, secondaryFonts } from "../../theme/themes";
 import { BubbleReactions } from "./BubbleReactions";
 import { ForwardedLabel } from "./ForwardedLabel";
+import GiftBubble from "./GiftBubble";
 import { MessageStatusTicks } from "./MessageStatusTicks";
 import { PollCard } from "./PollCard";
 import { ThreadPreview } from "./ThreadPreview";
@@ -211,6 +214,7 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
   onRetryDecrypt,
   onLinkOrRestoreKeys,
 }: Props<T>) {
+  const router = useRouter();
   const swipeRef = useRef<SwipeableMethods | null>(null);
 
   const handleLongPress = useCallback(() => {
@@ -559,22 +563,38 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
         )}
 
         {message.location && Number.isFinite(message.location.lat) && (
-          <AttachmentCard
-            icon="location"
-            title={message.location.isLive ? "Live Location" : "Shared Location"}
-            subtitle={`${message.location.lat.toFixed(4)}, ${message.location.lng.toFixed(4)}`}
-            trailingIcon="open-outline"
-            accessibilityLabel="Open shared location in maps"
-            onPress={() => {
-              const { lat, lng } = message.location!;
-              void Linking.openURL(`https://maps.google.com/?q=${lat},${lng}`).catch(() => {});
-            }}
-            isMine={isMine}
-            tokens={tokens}
-            textColor={textColor}
-            subColor={subColor}
-            surfaceBg={surfaceBg}
-          />
+          <View style={{ overflow: "hidden", borderRadius: 14, marginBottom: 6 }}>
+            <LocationMapPreview markers={[{
+              id: String(message.location.shareId || message.id),
+              lat: message.location.lat,
+              lng: message.location.lng,
+              name: isMine ? "You" : message.sender?.fullName,
+            }]} />
+            <AttachmentCard
+              icon="location"
+              title={message.location.shareId ? (message.location.isLive ? "Live Location" : "Live Location Ended") : "Shared Location"}
+              subtitle={`${message.location.lat.toFixed(4)}, ${message.location.lng.toFixed(4)}`}
+              trailingIcon="open-outline"
+              accessibilityLabel="Open shared location in maps"
+              onPress={() => {
+                const { lat, lng } = message.location!;
+                router.push({
+                  pathname: "/location-map",
+                  params: {
+                    lat: String(lat),
+                    lng: String(lng),
+                    title: message.location?.isLive ? "Live shared location" : "Shared location",
+                    ...(isGroup ? { groupId: String((message as GroupChatMessage).groupId || "") } : {}),
+                  },
+                } as never);
+              }}
+              isMine={isMine}
+              tokens={tokens}
+              textColor={textColor}
+              subColor={subColor}
+              surfaceBg={surfaceBg}
+            />
+          </View>
         )}
 
         {message.sticker?.url && (
@@ -586,33 +606,14 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
         )}
 
         {message.gift?.name && (
-          <View style={[s.giftCard, { backgroundColor: surfaceBg }]}>
-            <View
-              style={[
-                s.giftEmojiWrap,
-                {
-                  backgroundColor: isMine
-                    ? alpha(tokens.bubbleOutText, 0.18)
-                    : alpha(tokens.primary, 0.16),
-                },
-              ]}
-            >
-              <SairaText style={{ fontSize: 22 }}>{message.gift.icon || "🎁"}</SairaText>
-            </View>
-            <View style={s.mediaTextCol}>
-              <SairaText style={[s.mediaCardTitle, { color: textColor }]} numberOfLines={1}>
-                {message.gift.name}
-              </SairaText>
-              {!!message.gift.message && (
-                <SairaText style={[s.mediaCardSub, { color: subColor }]} numberOfLines={2}>
-                  {message.gift.message}
-                </SairaText>
-              )}
-            </View>
-          </View>
+          <GiftBubble
+            gift={{ ...message.gift, image: message.gift.image || "", coinPrice: message.gift.coinPrice || 0 }}
+            note={message.gift.message}
+            mine={isMine}
+          />
         )}
 
-        {!!message.text && !message.poll?.question && (
+        {!!message.text && !message.poll?.question && !message.gift?.name && (
           <HighlightedText
             text={message.text}
             query={searchQuery}

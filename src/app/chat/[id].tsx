@@ -6,7 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
@@ -22,6 +22,7 @@ import {
   SearchBar,
 } from "../../components/ui";
 import { AttachmentSheet } from "../../components/chat/AttachmentSheet";
+import GiftStoreModal from "../../components/chat/GiftStoreModal";
 import { ChatConversationSkeleton } from "../../components/chat/ChatSkeleton";
 import { ChatHeader } from "../../components/chat/ChatHeader";
 import { Composer } from "../../components/chat/Composer";
@@ -57,6 +58,7 @@ import {
 } from "../../lib/contacts/contactHelpers";
 import { chatLockManager } from "../../lib/messages/chatLockManager";
 import { messagesApi } from "../../lib/api/messages.api";
+import { getDeviceCoordinates } from "../../lib/location/deviceLocation";
 import {
   messagesStore,
   type ChatMessage,
@@ -74,6 +76,7 @@ export default function ConversationScreen() {
 
   const {
     currentUserId,
+    activeLocationShares,
     messages,
     invertedMessages,
     pinnedMessages,
@@ -141,6 +144,8 @@ export default function ConversationScreen() {
   const [viewOnceMsg, setViewOnceMsg] = useState<ChatMessage | null>(null);
   const [previewImageUri, setPreviewImageUri] = useState<string | null>(null);
   const [attachmentSheetOpen, setAttachmentSheetOpen] = useState(false);
+  const [giftStoreOpen, setGiftStoreOpen] = useState(false);
+  const [stoppingLocationShare, setStoppingLocationShare] = useState<string | null>(null);
   const [pollSheetOpen, setPollSheetOpen] = useState(false);
   const [scheduleSheetOpen, setScheduleSheetOpen] = useState(false);
   const [scheduleInitialText, setScheduleInitialText] = useState("");
@@ -179,10 +184,13 @@ export default function ConversationScreen() {
   useFocusEffect(
     useCallback(() => {
       setScreenFocused(true);
+      void messagesStore.fetchActiveLocationShares().catch((err) =>
+        toast.error(err?.message || "Could not refresh active location shares"),
+      );
       return () => {
         setScreenFocused(false);
       };
-    }, [setScreenFocused]),
+    }, [setScreenFocused, toast]),
   );
 
   useEffect(() => {
@@ -227,6 +235,14 @@ export default function ConversationScreen() {
     userId,
   ]);
 
+  const conversationLocationShares = useMemo(
+    () => activeLocationShares.filter((share) =>
+      (String(share.sharerId) === String(currentUserId) && String(share.receiverId) === userId) ||
+      (String(share.receiverId) === String(currentUserId) && String(share.sharerId) === userId),
+    ),
+    [activeLocationShares, currentUserId, userId],
+  );
+
   const handleScroll = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
       const y = e.nativeEvent.contentOffset.y;
@@ -242,6 +258,31 @@ export default function ConversationScreen() {
     setNewWhileScrolled(0);
     listRef.current?.scrollToOffset({ offset: 0, animated: true });
   }, []);
+
+  const startLocationShare = useCallback(async (mode: "current" | "live", durationMin?: 15 | 60 | 480) => {
+    try {
+      const coords = await getDeviceCoordinates();
+      await messagesApi.startShare({ receiverId: userId, mode, ...coords, ...(durationMin ? { durationMin } : {}) });
+      await Promise.all([
+        messagesStore.fetchConversation(userId, { refresh: true }),
+        messagesStore.fetchActiveLocationShares(),
+      ]);
+      toast.success(mode === "live" ? "Live location started" : "Location shared");
+      scrollToBottom();
+    } catch (err: any) {
+      toast.error(err?.message || "Could not share location");
+    }
+  }, [userId, toast, scrollToBottom]);
+
+  const chooseLocationShare = useCallback(() => {
+    Alert.alert("Share location", "Choose how you want to share your location.", [
+      { text: "Current location", onPress: () => void startLocationShare("current") },
+      { text: "Live · 15 minutes", onPress: () => void startLocationShare("live", 15) },
+      { text: "Live · 1 hour", onPress: () => void startLocationShare("live", 60) },
+      { text: "Live · 8 hours", onPress: () => void startLocationShare("live", 480) },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  }, [startLocationShare]);
 
   const jumpToMessageId = useCallback(
     (targetId: string) => {
@@ -534,6 +575,25 @@ export default function ConversationScreen() {
           </>
         }
       />
+
+      {conversationLocationShares.length > 0 && !locked && (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: tokens.headerBg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: tokens.divider }}>
+          <Ionicons name="navigate" size={16} color={tokens.primary} />
+          <SairaText style={{ color: tokens.text, flex: 1 }} numberOfLines={1}>
+            {conversationLocationShares.some((share) => String(share.sharerId) === String(currentUserId)) ? "You are sharing live location" : `${peerSummary.name} is sharing live location`}
+            {conversationLocationShares[0]?.expiresAt ? ` · ends ${new Date(conversationLocationShares[0].expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}
+          </SairaText>
+          {conversationLocationShares.filter((share) => String(share.sharerId) === String(currentUserId)).map((share) => {
+            const shareId = String(share._id || share.id);
+            return <Pressable key={shareId} disabled={stoppingLocationShare === shareId} onPress={() => {
+              setStoppingLocationShare(shareId);
+              void messagesStore.stopDirectLocationShare(shareId).then(() => toast.info("Live location stopped")).catch((err: any) => toast.error(err?.message || "Could not stop live location")).finally(() => setStoppingLocationShare(null));
+            }} hitSlop={8}>
+              <SairaText style={{ color: tokens.danger }}>{stoppingLocationShare === shareId ? "Stopping…" : "Stop"}</SairaText>
+            </Pressable>;
+          })}
+        </View>
+      )}
 
       {/* In-chat Search Bar */}
       {searchOpen && (
@@ -1020,6 +1080,15 @@ export default function ConversationScreen() {
           setScheduleInitialText("");
           setScheduleSheetOpen(true);
         }}
+        onSendGift={() => setGiftStoreOpen(true)}
+        onShareLocation={chooseLocationShare}
+      />
+
+      <GiftStoreModal
+        visible={giftStoreOpen}
+        onClose={() => setGiftStoreOpen(false)}
+        recipientId={userId}
+        recipientName={peerSummary.name}
       />
 
       <CreatePollSheet

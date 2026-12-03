@@ -24,6 +24,7 @@ import { useCallHistory } from "../hooks/useCallHistory";
 import { initAppLockForUser, resetAppLock } from "../hooks/useAppLock";
 import { AppLockScreen } from "../components/security/AppLockScreen";
 import { ChatUnlockModal } from "../components/chat/ChatUnlockModal";
+import { LiveLocationTrackingBridge } from "../components/chat/LiveLocationTrackingBridge";
 import { chatLockManager } from "../lib/messages/chatLockManager";
 import { messagesStore } from "../lib/messages/messagesStore";
 import { savedMessagesStore } from "../lib/saved/savedMessagesStore";
@@ -226,6 +227,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       )}
       {authed === true ? <AppLockScreen /> : null}
       {authed === true ? <ChatUnlockModal /> : null}
+      {authed === true ? <LiveLocationTrackingBridge /> : null}
     </View>
   );
 }
@@ -611,6 +613,10 @@ function AppTabs() {
       <Tabs.Screen name="forward/[messageId]" options={{ title: "ForwardMessage" }} />
       <Tabs.Screen name="scheduled" options={{ title: "ScheduledMessages" }} />
       <Tabs.Screen name="saved" options={{ title: "SavedMessages" }} />
+      <Tabs.Screen name="gifts" options={{ title: "GiftStore", href: null }} />
+      <Tabs.Screen name="badges" options={{ title: "Badges", href: null }} />
+      <Tabs.Screen name="badge/[badgeId]" options={{ title: "BadgeDetail", href: null }} />
+      <Tabs.Screen name="gift-collection/[userId]" options={{ title: "GiftCollection", href: null }} />
       <Tabs.Screen name="contact/[userId]" options={{ title: "ContactProfile" }} />
       <Tabs.Screen name="contact-requests" options={{ title: "ContactRequests" }} />
       <Tabs.Screen name="call/[id]" options={{ title: "CallDetail" }} />

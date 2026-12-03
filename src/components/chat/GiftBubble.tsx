@@ -2,7 +2,7 @@ import { SairaText } from "../ui/SairaText";
 import React from "react";
 import { View, StyleSheet, Pressable } from "react-native";
 import { Image } from "expo-image";
-import { Text, fonts, colors, secondaryFonts} from "../ui";
+import { fonts, secondaryFonts} from "../ui";
 import { BASE_URL } from "../../lib/api/client";
 
 export type GiftData = {
@@ -11,7 +11,7 @@ export type GiftData = {
   name: string;
   image: string;
   coinPrice: number;
-  rarity?: "common" | "rare" | "epic" | "legendary";
+  rarity?: string;
   badge?: string;
   category?: string;
 };
@@ -118,7 +118,7 @@ export default function GiftBubble({
               mine ? styles.mineNoteText : styles.theirsNoteText,
             ]}
           >
-            "{note}"
+            &ldquo;{note}&rdquo;
           </SairaText>
         </View>
       )}

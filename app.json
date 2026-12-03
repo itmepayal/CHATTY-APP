@@ -4,6 +4,7 @@
     "slug": "chatty",
     "version": "1.0.0",
     "orientation": "portrait",
+    "newArchEnabled": true,
     "icon": "./assets/images/icon.png",
     "scheme": "chatty",
     "userInterfaceStyle": "automatic",
@@ -28,6 +29,7 @@
     },
     "plugins": [
       "expo-router",
+      "expo-dev-client",
       [
         "expo-splash-screen",
         {
@@ -46,6 +48,13 @@
       "expo-image",
       "expo-web-browser",
       "expo-video",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Chatty to access your location when you choose to view or share it."
+        }
+      ],
+      "@maplibre/maplibre-react-native",
       "./plugins/withCleartextTraffic",
       "expo-sharing"
     ],

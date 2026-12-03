@@ -78,6 +78,16 @@ const ITEMS: SettingItem[] = [
     keywords: "last seen online profile photo block",
   },
   {
+    id: "badges",
+    label: "Badges & achievements",
+    sub: "Your collection, progress and featured badge",
+    group: "Account",
+    icon: "ribbon-outline",
+    tint: ["#FEF3C7", "#B45309"],
+    route: "/badges",
+    keywords: "badges achievements awards collection medals progress",
+  },
+  {
     id: "receipts",
     label: "Read receipts",
     sub: "Let others see when you've read",
@@ -137,6 +147,16 @@ const ITEMS: SettingItem[] = [
     tint: ["#FEF3C7", "#B45309"],
     route: "/saved",
     keywords: "saved messages vault notes bookmarks folders tags",
+  },
+  {
+    id: "gifts",
+    label: "Gift Store & Wallet",
+    sub: "Browse gifts, coins and activity",
+    group: "Preferences",
+    icon: "gift-outline",
+    tint: ["#FCE7F3", "#BE185D"],
+    route: "/gifts",
+    keywords: "gifts coins wallet favorites marketplace",
   },
   {
     id: "scheduled",

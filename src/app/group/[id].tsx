@@ -6,7 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
@@ -16,7 +16,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   BottomSheet,
   EmptyState,
-  Field,
   FieldLabel,
   HeaderButton,
   PrimaryButton,
@@ -25,6 +24,7 @@ import {
 } from "../../components/ui";
 import { Segmented } from "../../components/settings/settings";
 import { AttachmentSheet } from "../../components/chat/AttachmentSheet";
+import GiftStoreModal from "../../components/chat/GiftStoreModal";
 import { ChatConversationSkeleton } from "../../components/chat/ChatSkeleton";
 import { ChatHeader } from "../../components/chat/ChatHeader";
 import { Composer } from "../../components/chat/Composer";
@@ -33,6 +33,7 @@ import { DateSeparator } from "../../components/chat/DateSeparator";
 import EmojiPicker from "../../components/chat/EmojiPicker";
 import { MessageActionsSheet } from "../../components/chat/MessageActionsSheet";
 import { MessageBubble } from "../../components/chat/MessageBubble";
+import { LocationMapPreview } from "../../components/chat/LocationMapPreview";
 import { PollVotersSheet } from "../../components/chat/PollVotersSheet";
 import { ReactionDetailsSheet } from "../../components/chat/ReactionDetailsSheet";
 import { SaveMessageSheet } from "../../components/chat/SaveMessageSheet";
@@ -52,6 +53,7 @@ import { useSavedMessagesStore } from "../../hooks/useSavedMessages";
 import { useToast } from "../../hooks/useToast";
 import { GROUP_MAX_PINS } from "../../lib/api/groups.api";
 import { messagesApi } from "../../lib/api/messages.api";
+import { getDeviceCoordinates } from "../../lib/location/deviceLocation";
 import { getAvatarTint } from "../../lib/contacts/contactHelpers";
 import type { GroupChatMessage } from "../../lib/groups/groupsStore";
 import { chatLockManager } from "../../lib/messages/chatLockManager";
@@ -104,7 +106,6 @@ export default function GroupConversationScreen() {
     redecrypt,
     shareCurrentLocation,
     startLiveLocation,
-    updateLiveLocation,
     stopLiveLocation,
     emitTyping,
   } = useGroupConversation(groupId);
@@ -143,6 +144,7 @@ export default function GroupConversationScreen() {
   const [viewOnceMsg, setViewOnceMsg] = useState<GroupChatMessage | null>(null);
   const [previewImageUri, setPreviewImageUri] = useState<string | null>(null);
   const [attachmentSheetOpen, setAttachmentSheetOpen] = useState(false);
+  const [giftStoreOpen, setGiftStoreOpen] = useState(false);
   const [pollSheetOpen, setPollSheetOpen] = useState(false);
   const [scheduleSheetOpen, setScheduleSheetOpen] = useState(false);
   const [scheduleInitialText, setScheduleInitialText] = useState("");
@@ -158,8 +160,7 @@ export default function GroupConversationScreen() {
   const [translatedText, setTranslatedText] = useState<string | null>(null);
   const [translateError, setTranslateError] = useState<string | null>(null);
   const [locationSheetOpen, setLocationSheetOpen] = useState(false);
-  const [locLat, setLocLat] = useState("");
-  const [locLng, setLocLng] = useState("");
+  const [locationMapOpen, setLocationMapOpen] = useState(false);
   const [liveDuration, setLiveDuration] = useState<15 | 60 | 480>(60);
   const [sharingLocation, setSharingLocation] = useState(false);
   const jumpedRef = useRef<string | null>(null);
@@ -294,75 +295,21 @@ export default function GroupConversationScreen() {
     }
   }, [jumpTo, invertedMessages]);
 
-  const readDeviceCoords = useCallback(
-    (): Promise<{ lat: number; lng: number; accuracy?: number } | null> =>
-      new Promise((resolve) => {
-        const nav = (globalThis as {
-          navigator?: {
-            geolocation?: {
-              getCurrentPosition: (
-                ok: (pos: {
-                  coords: { latitude: number; longitude: number; accuracy?: number };
-                }) => void,
-                err: () => void,
-                opts?: { enableHighAccuracy?: boolean; timeout?: number },
-              ) => void;
-            };
-          };
-        }).navigator;
-        if (!nav?.geolocation?.getCurrentPosition) {
-          resolve(null);
-          return;
-        }
-        nav.geolocation.getCurrentPosition(
-          (pos) =>
-            resolve({
-              lat: pos.coords.latitude,
-              lng: pos.coords.longitude,
-              accuracy: pos.coords.accuracy,
-            }),
-          () => resolve(null),
-          { enableHighAccuracy: true, timeout: 5000 },
-        );
-      }),
-    [],
-  );
-
   const openLocationSheet = useCallback(async () => {
     setLocationSheetOpen(true);
-    const coords = await readDeviceCoords();
-    if (coords) {
-      setLocLat(coords.lat.toFixed(6));
-      setLocLng(coords.lng.toFixed(6));
-    }
-  }, [readDeviceCoords]);
+  }, []);
 
   const submitLocation = useCallback(
     async (mode: "current" | "live") => {
       if (sharingLocation) return;
-      const lat = Number(locLat);
-      const lng = Number(locLng);
-      if (
-        !Number.isFinite(lat) ||
-        !Number.isFinite(lng) ||
-        lat < -90 ||
-        lat > 90 ||
-        lng < -180 ||
-        lng > 180
-      ) {
-        Alert.alert(
-          "Valid coordinates required",
-          "Enter valid latitude (-90..90) and longitude (-180..180), or allow GPS access.",
-        );
-        return;
-      }
       setSharingLocation(true);
       try {
+        const coords = await getDeviceCoordinates();
         if (mode === "current") {
-          await shareCurrentLocation({ lat, lng });
+          await shareCurrentLocation(coords);
           toast.success("Location shared");
         } else {
-          await startLiveLocation({ lat, lng }, liveDuration);
+          await startLiveLocation(coords, liveDuration);
           toast.success(`Live location started (${liveDuration}m)`);
         }
         setLocationSheetOpen(false);
@@ -375,8 +322,6 @@ export default function GroupConversationScreen() {
     },
     [
       sharingLocation,
-      locLat,
-      locLng,
       liveDuration,
       shareCurrentLocation,
       startLiveLocation,
@@ -384,21 +329,6 @@ export default function GroupConversationScreen() {
       scrollToBottom,
     ],
   );
-
-  useEffect(() => {
-    const shareId = myActiveLiveShare
-      ? String(myActiveLiveShare._id || myActiveLiveShare.id || "")
-      : "";
-    if (!shareId) return;
-    const timer = setInterval(() => {
-      void readDeviceCoords().then((coords) => {
-        if (coords) {
-          void updateLiveLocation(shareId, coords).catch(() => {});
-        }
-      });
-    }, 6000);
-    return () => clearInterval(timer);
-  }, [myActiveLiveShare, readDeviceCoords, updateLiveLocation]);
 
   const handleSendText = useCallback(
     async (text: string) => {
@@ -834,7 +764,8 @@ export default function GroupConversationScreen() {
       )}
 
       {(myActiveLiveShare || activeShares.inGroup.length > 0) && !locked && (
-        <View
+        <Pressable
+          onPress={() => setLocationMapOpen(true)}
           style={[
             s.offlineBar,
             {
@@ -871,7 +802,7 @@ export default function GroupConversationScreen() {
               <SairaText style={[s.retryText, { color: tokens.danger }]}>Stop</SairaText>
             </Pressable>
           )}
-        </View>
+        </Pressable>
       )}
 
       {undecryptedCount > 0 && !locked && (
@@ -1294,7 +1225,16 @@ export default function GroupConversationScreen() {
           setScheduleInitialText("");
           setScheduleSheetOpen(true);
         }}
+        onSendGift={() => setGiftStoreOpen(true)}
         onShareLocation={() => void openLocationSheet()}
+      />
+
+      <GiftStoreModal
+        visible={giftStoreOpen}
+        onClose={() => setGiftStoreOpen(false)}
+        groupId={groupId}
+        recipientName={groupName}
+        isGroup
       />
 
       <BottomSheet
@@ -1305,26 +1245,6 @@ export default function GroupConversationScreen() {
           Share Group Location
         </SairaText>
         <View style={{ gap: 12 }}>
-          <View style={s.coordRow}>
-            <View style={{ flex: 1 }}>
-              <FieldLabel>Latitude</FieldLabel>
-              <Field
-                value={locLat}
-                onChangeText={setLocLat}
-                placeholder="30.7333"
-                keyboardType="numeric"
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <FieldLabel>Longitude</FieldLabel>
-              <Field
-                value={locLng}
-                onChangeText={setLocLng}
-                placeholder="76.7794"
-                keyboardType="numeric"
-              />
-            </View>
-          </View>
           <View>
             <FieldLabel>Live Share Duration</FieldLabel>
             <Segmented
@@ -1359,6 +1279,59 @@ export default function GroupConversationScreen() {
             </SairaText>
           </Pressable>
         </View>
+      </BottomSheet>
+
+      <BottomSheet visible={locationMapOpen} onClose={() => setLocationMapOpen(false)}>
+        <SairaText style={[s.sheetTitle, { color: tokens.text }]}>Active group locations</SairaText>
+        <Pressable
+          onPress={() => {
+            setLocationMapOpen(false);
+            router.push({ pathname: "/location-map", params: { groupId } } as never);
+          }}
+          style={[s.offlineBar, { backgroundColor: alpha(tokens.primary, 0.1), borderBottomColor: "transparent", borderRadius: 12, marginBottom: 12 }]}
+          accessibilityRole="button"
+          accessibilityLabel="Open full group location map"
+        >
+          <Ionicons name="map-outline" size={16} color={tokens.primary} />
+          <SairaText style={[s.offlineText, { color: tokens.primary }]}>Open full map</SairaText>
+          <Ionicons name="chevron-forward" size={16} color={tokens.primary} />
+        </Pressable>
+        {(() => {
+          const active = [...activeShares.mine, ...activeShares.inGroup].filter((share, index, all) =>
+            all.findIndex((item) => String(item._id || item.id) === String(share._id || share.id)) === index,
+          );
+          const markers = active.flatMap((share) => {
+            const loc = share.lastLocation;
+            if (!loc || !Number.isFinite(loc.lat) || !Number.isFinite(loc.lng)) return [];
+            const member = group?.members?.find((item) => String(item.userId || item.id) === String(share.sharerId));
+            return [{ id: String(share._id || share.id), lat: loc.lat, lng: loc.lng, name: member?.fullName || member?.username || "Group member" }];
+          });
+          return (
+            <>
+              {markers.length ? <LocationMapPreview markers={markers} height={250} /> : (
+                <SairaText style={{ color: tokens.muted }}>No active coordinates are available yet.</SairaText>
+              )}
+              <View style={{ gap: 10, marginTop: 12 }}>
+                {active.map((share) => {
+                  const member = group?.members?.find((item) => String(item.userId || item.id) === String(share.sharerId));
+                  const isMine = String(share.sharerId) === String(currentUserId);
+                  return (
+                    <View key={String(share._id || share.id)} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                      {member?.avatar ? <Image source={{ uri: member.avatar }} style={{ width: 34, height: 34, borderRadius: 17 }} /> : null}
+                      <View style={{ flex: 1 }}>
+                        <SairaText style={{ color: tokens.text }}>{isMine ? "You" : member?.fullName || member?.username || "Group member"}</SairaText>
+                        {share.expiresAt ? <SairaText style={{ color: tokens.muted, fontSize: 11 }}>Ends {new Date(share.expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</SairaText> : null}
+                      </View>
+                      {isMine && <Pressable onPress={() => void stopLiveLocation(String(share._id || share.id)).then(() => toast.info("Live location stopped")).catch((err: any) => toast.error(err?.message || "Failed to stop live share"))}>
+                        <SairaText style={{ color: tokens.danger }}>Stop</SairaText>
+                      </Pressable>}
+                    </View>
+                  );
+                })}
+              </View>
+            </>
+          );
+        })()}
       </BottomSheet>
 
       <CreatePollSheet

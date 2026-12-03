@@ -44,6 +44,12 @@ export type NotificationSocketHandlers = {
   onOnlineUsers?: (payload: { online: string[]; hidden?: string[] }) => void;
   onPresenceUpdated?: (payload: { userId: string; isOnline: boolean; lastSeen: string | null }) => void;
   onNewMessage?: (payload: any) => void;
+  onGiftWalletUpdated?: (payload: { balance?: number; totalSpent?: number; totalReceived?: number }) => void;
+  onGiftReceived?: (payload: any) => void;
+  onBadgeUnlocked?: (payload: any) => void;
+  onBadgeProgress?: (payload: { badgeSlug: string; currentProgress: number; targetProgress: number; percentage: number }) => void;
+  onBadgeRevoked?: (payload: { badgeId?: string; badgeSlug?: string }) => void;
+  onBadgeCatalogUpdated?: (payload: any) => void;
   onMessagesDelivered?: (payload: any) => void;
   onMessagesSeen?: (payload: any) => void;
   onMessageEdited?: (payload: any) => void;
@@ -278,6 +284,41 @@ const handleSocketIoEvent = (eventName: string, payload: any) => {
     emitToSubscribers((h) => h.onCallEvent?.({ eventName, payload }));
   }
   switch (eventName) {
+    case "gift:wallet:updated": {
+      emitToSubscribers((h) => h.onGiftWalletUpdated?.({
+        balance: Number.isFinite(payload?.balance) ? payload.balance : undefined,
+        totalSpent: Number.isFinite(payload?.totalSpent) ? payload.totalSpent : undefined,
+        totalReceived: Number.isFinite(payload?.totalReceived) ? payload.totalReceived : undefined,
+      }));
+      break;
+    }
+    case "message:gift:received": {
+      if (payload && typeof payload === "object") emitToSubscribers((h) => h.onGiftReceived?.(payload));
+      break;
+    }
+    case "badge:unlocked": {
+      if (payload && typeof payload === "object") emitToSubscribers((h) => h.onBadgeUnlocked?.(payload));
+      break;
+    }
+    case "badge:progress": {
+      if (payload && typeof payload === "object" && payload.badgeSlug) {
+        emitToSubscribers((h) => h.onBadgeProgress?.({
+          badgeSlug: String(payload.badgeSlug),
+          currentProgress: Number(payload.currentProgress) || 0,
+          targetProgress: Math.max(1, Number(payload.targetProgress) || 1),
+          percentage: Math.max(0, Math.min(100, Number(payload.percentage) || 0)),
+        }));
+      }
+      break;
+    }
+    case "badge:revoked": {
+      if (payload && typeof payload === "object") emitToSubscribers((h) => h.onBadgeRevoked?.({ badgeId: payload.badgeId, badgeSlug: payload.badgeSlug }));
+      break;
+    }
+    case "badge:catalog:updated": {
+      if (payload && typeof payload === "object") emitToSubscribers((h) => h.onBadgeCatalogUpdated?.(payload));
+      break;
+    }
     case "notification:new": {
       const normalized = normalizeNotificationItem(payload);
       if (normalized) {

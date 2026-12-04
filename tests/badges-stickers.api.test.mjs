@@ -190,10 +190,12 @@ it("uses only the confirmed user-facing sticker marketplace, library, and creato
   assert.equal(requests[16].body.entries.find(([name]) => name === "metadata")[1], '[{"name":"cat"}]');
 });
 
-it("keeps the Badges route registered and makes the profile section navigate to it", () => {
+it("keeps the Badges route registered without href: null and makes the profile section navigate to it", () => {
   const layout = fs.readFileSync(path.join(APP_DIR, "src/app/_layout.tsx"), "utf8");
   const profileBadges = fs.readFileSync(path.join(APP_DIR, "src/components/badges/ProfileBadgesPreview.tsx"), "utf8");
-  assert.match(layout, /<Tabs\.Screen name="badges" options=\{\{ title: "Badges", href: null \}\} \/>/);
+  assert.match(layout, /<Tabs\.Screen name="badges" options=\{\{ title: "Badges" \}\} \/>/);
+  assert.doesNotMatch(layout, /<Tabs\.Screen[^>]*name="badges(?:\/[^"]*)?"[^>]*href:\s*null/);
+  assert.doesNotMatch(layout, /<Tabs\.Screen[^>]*name="badge\/\[badgeId\]"[^>]*href:\s*null/);
   assert.match(layout, /name="badges\/featured"/);
   assert.match(layout, /name="badges\/user\/\[userId\]"/);
   assert.match(layout, /name="badge\/\[badgeId\]"/);

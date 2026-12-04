@@ -37,6 +37,7 @@ import { messagesStore } from "../lib/messages/messagesStore";
 import { savedMessagesStore } from "../lib/saved/savedMessagesStore";
 import { scheduledStore } from "../lib/scheduled/scheduledStore";
 import { twoFactorStore } from "../lib/security/twoFactorStore";
+import { badgesStore } from "../lib/badges/badgesStore";
 import { authState } from "../lib/storage/authState";
 import { tokenStorage } from "../lib/storage/tokenStorage";
 import { ToastProvider, toast, toastService } from "../components/toast";
@@ -196,6 +197,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       chatLockManager.reset();
       void resetAppLock({ clearStorage: true });
       twoFactorStore.reset();
+      badgesStore.reset();
       toastService.reset();
     }
   }, [authed]);
@@ -629,19 +631,19 @@ function AppTabs() {
         options={{ title: "StickerMarketplace", href: null }}
       />
       <Tabs.Screen name="ai" options={{ title: "AiStudio", href: null }} />
-      <Tabs.Screen name="badges" options={{ title: "Badges", href: null }} />
+      <Tabs.Screen name="badges" options={{ title: "Badges" }} />
 
       <Tabs.Screen
         name="badges/featured"
-        options={{ title: "FeaturedBadgePicker", href: null }}
+        options={{ title: "FeaturedBadgePicker" }}
       />
       <Tabs.Screen
         name="badges/user/[userId]"
-        options={{ title: "UserBadges", href: null }}
+        options={{ title: "UserBadges" }}
       />
       <Tabs.Screen
         name="badge/[badgeId]"
-        options={{ title: "BadgeDetail", href: null }}
+        options={{ title: "BadgeDetail" }}
       />
       <Tabs.Screen
         name="gift-collection/[userId]"

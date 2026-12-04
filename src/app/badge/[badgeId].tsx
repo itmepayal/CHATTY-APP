@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -13,6 +13,7 @@ import {
   HeaderButton,
   Screen,
   ScreenTop,
+  fonts,
   usePalette,
   useScrolled,
 } from "../../components/ui";
@@ -24,12 +25,16 @@ import {
   type EarnedBadge,
 } from "../../lib/api/badges.api";
 import { badgesStore, useBadgesStore } from "../../lib/badges/badgesStore";
+import { alpha } from "../../theme/theme";
 
 export default function BadgeDetailScreen() {
   const p = usePalette();
   const router = useRouter();
   const toast = useToast();
   const store = useBadgesStore();
+  const mountedRef = useRef(true);
+  const retryAbortRef = useRef<AbortController | null>(null);
+
   const { badgeId: rawBadgeId, userId: rawUserId } = useLocalSearchParams<{
     badgeId: string;
     userId?: string;
@@ -37,10 +42,19 @@ export default function BadgeDetailScreen() {
   const badgeId = Array.isArray(rawBadgeId) ? rawBadgeId[0] : rawBadgeId || "";
   const userId = Array.isArray(rawUserId) ? rawUserId[0] : rawUserId || "";
   const isOwner = !userId;
+
   const [detail, setDetail] = useState<BadgeItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const { scrolled, onScroll } = useScrolled();
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      retryAbortRef.current?.abort();
+    };
+  }, []);
 
   const award = useMemo<EarnedBadge | undefined>(() => {
     const rows = isOwner ? store.myBadges : store.users[userId]?.badges || [];
@@ -50,6 +64,7 @@ export default function BadgeDetailScreen() {
         String(item.badge?._id ?? item.badgeId) === badgeId,
     );
   }, [badgeId, isOwner, store.myBadges, store.users, userId]);
+
   const knownBadge = useMemo(() => {
     const candidate = award?.badge ?? award;
     return candidate?.name
@@ -58,45 +73,79 @@ export default function BadgeDetailScreen() {
           (item) => item.slug === badgeId || item._id === badgeId,
         ) ?? null);
   }, [award, badgeId, store.catalog]);
+
   const achievement = store.achievements.find(
-    (item) => item.slug === (detail?.slug || badgeId),
+    (item) =>
+      item.slug === (detail?.slug || badgeId) ||
+      item._id === (detail?._id || badgeId),
   );
   const badge = detail ?? knownBadge;
   const isFeatured = Boolean(
     award?.isFeatured ||
-    (isOwner &&
-      store.featuredBadge &&
-      (store.featuredBadge.slug === badge?.slug ||
-        store.featuredBadge._id === badge?._id)),
+      (isOwner &&
+        store.featuredBadge &&
+        (store.featuredBadge.slug === badge?.slug ||
+          store.featuredBadge._id === badge?._id)),
   );
 
-  const load = useCallback(async (signal = new AbortController().signal) => {
-    if (!badgeId) {
-      setError("Badge ID is missing.");
-      setLoading(false);
-      return;
+  const goBack = useCallback(() => {
+    if (router.canGoBack?.()) {
+      router.back();
+    } else {
+      router.replace("/badges" as never);
     }
-    setLoading(true);
-    setError("");
-    try {
-      const requests = [
-        badgesApi.getDetail(badgeId, signal).then((value) => {
-          if (!signal.aborted) setDetail(value);
-        }),
-        isOwner ? badgesStore.loadOverview() : badgesStore.loadUser(userId),
-      ];
-      const [detailResult] = await Promise.allSettled(requests);
-      if (detailResult.status === "rejected" && !signal.aborted) throw detailResult.reason;
-    } catch (err) {
-      if (!signal.aborted) {
-        const message =
-          err instanceof Error ? err.message : "Could not load this badge.";
-        setError(message);
+  }, [router]);
+
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!badgeId) {
+        if (mountedRef.current) {
+          setError("Badge ID is missing.");
+          setLoading(false);
+        }
+        return;
       }
-    } finally {
-      if (!signal.aborted) setLoading(false);
-    }
-  }, [badgeId, isOwner, userId]);
+
+      retryAbortRef.current?.abort();
+      const controller = signal ? null : new AbortController();
+      if (controller) retryAbortRef.current = controller;
+      const activeSignal = signal ?? controller!.signal;
+
+      if (mountedRef.current) {
+        setLoading(true);
+        setError("");
+      }
+
+      try {
+        const [detailResult] = await Promise.allSettled([
+          badgesApi.getDetail(badgeId, activeSignal).then((value) => {
+            if (!activeSignal.aborted && mountedRef.current) {
+              setDetail(value);
+            }
+          }),
+          isOwner ? badgesStore.loadOverview() : badgesStore.loadUser(userId),
+        ]);
+        if (
+          detailResult.status === "rejected" &&
+          !activeSignal.aborted &&
+          mountedRef.current
+        ) {
+          throw detailResult.reason;
+        }
+      } catch (err) {
+        if (!activeSignal.aborted && mountedRef.current) {
+          const message =
+            err instanceof Error ? err.message : "Could not load this badge.";
+          setError(message);
+        }
+      } finally {
+        if (!activeSignal.aborted && mountedRef.current) {
+          setLoading(false);
+        }
+      }
+    },
+    [badgeId, isOwner, userId],
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -111,17 +160,61 @@ export default function BadgeDetailScreen() {
       await badgesStore.setFeatured(
         isFeatured ? null : String(badge?.slug || badge?._id || badgeId),
       );
-      toast.success(
-        isFeatured
-          ? "Featured badge removed."
-          : "Badge featured on your profile.",
-      );
+      if (mountedRef.current) {
+        toast.success(
+          isFeatured
+            ? "Featured badge removed."
+            : "Badge featured on your profile.",
+        );
+      }
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Could not update featured badge.",
-      );
+      if (mountedRef.current) {
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : "Could not update featured badge.",
+        );
+      }
     }
   };
+
+  function Pill({ text, tone = p.primary }: { text: string; tone?: string }) {
+    return (
+      <View style={[s.pill, { backgroundColor: alpha(tone, 0.12) }]}>
+        <SairaText
+          style={{ color: tone, fontSize: 11, textTransform: "capitalize" }}
+        >
+          {text}
+        </SairaText>
+      </View>
+    );
+  }
+
+  function InfoRow({
+    title,
+    value,
+    icon,
+  }: {
+    title: string;
+    value: string;
+    icon: keyof typeof Ionicons.glyphMap;
+  }) {
+    return (
+      <View style={s.infoRow}>
+        <Ionicons name={icon} size={18} color={p.primary} />
+        <View style={{ flex: 1 }}>
+          <SairaText style={{ color: p.text, fontFamily: fonts.semiBold }}>
+            {title}
+          </SairaText>
+          <SairaText style={{ color: p.muted, fontSize: 13 }}>
+            {value}
+          </SairaText>
+        </View>
+      </View>
+    );
+  }
+
+  const showNonBlockingError = Boolean(error && !award);
 
   return (
     <Screen>
@@ -130,11 +223,7 @@ export default function BadgeDetailScreen() {
         subtitle={badge?.category?.replaceAll("_", " ") || "Achievement"}
         scrolled={scrolled}
         actions={
-          <HeaderButton
-            icon="arrow-back"
-            label="Go back"
-            onPress={() => router.back()}
-          />
+          <HeaderButton icon="arrow-back" label="Go back" onPress={goBack} />
         }
       />
       <ScrollView
@@ -172,6 +261,7 @@ export default function BadgeDetailScreen() {
                   text={award ? "Earned" : "Locked"}
                   tone={award ? p.online : p.muted}
                 />
+                {isFeatured ? <Pill text="Featured" tone={p.primary} /> : null}
               </View>
             </View>
 
@@ -205,9 +295,16 @@ export default function BadgeDetailScreen() {
               ) : null}
               {badge.rewards?.coins ? (
                 <InfoRow
-                  title="Reward"
+                  title="Coin reward"
                   value={`${badge.rewards.coins} coins`}
                   icon="sparkles-outline"
+                />
+              ) : null}
+              {badge.rewards?.title ? (
+                <InfoRow
+                  title="Profile title"
+                  value={badge.rewards.title}
+                  icon="ribbon-outline"
                 />
               ) : null}
               {!award && achievement ? (
@@ -234,18 +331,33 @@ export default function BadgeDetailScreen() {
             {isOwner && award ? (
               <Pressable
                 onPress={() => void toggleFeatured()}
-                style={[s.action, { backgroundColor: p.primary }]}
+                disabled={store.updatingFeatured}
+                style={[
+                  s.action,
+                  {
+                    backgroundColor: isFeatured ? p.surface : p.primary,
+                    borderWidth: isFeatured ? 1 : 0,
+                    borderColor: p.line,
+                  },
+                ]}
                 accessibilityRole="button"
               >
-                <Ionicons
-                  name={isFeatured ? "star" : "star-outline"}
-                  size={18}
-                  color={p.onPrimary}
-                />
+                {store.updatingFeatured ? (
+                  <ActivityIndicator
+                    size="small"
+                    color={isFeatured ? p.primary : p.onPrimary}
+                  />
+                ) : (
+                  <Ionicons
+                    name={isFeatured ? "star" : "star-outline"}
+                    size={18}
+                    color={isFeatured ? p.primary : p.onPrimary}
+                  />
+                )}
                 <SairaText
                   style={{
-                    color: p.onPrimary,
-                    fontFamily: "Saira_600SemiBold",
+                    color: isFeatured ? p.text : p.onPrimary,
+                    fontFamily: fonts.semiBold,
                   }}
                 >
                   {isFeatured
@@ -254,7 +366,8 @@ export default function BadgeDetailScreen() {
                 </SairaText>
               </Pressable>
             ) : null}
-            {error ? (
+
+            {showNonBlockingError ? (
               <SairaText style={{ color: p.danger, textAlign: "center" }}>
                 {error}
               </SairaText>
@@ -266,9 +379,12 @@ export default function BadgeDetailScreen() {
             <SairaText style={{ color: p.text2, textAlign: "center" }}>
               {error || "This badge could not be found."}
             </SairaText>
-            <Pressable onPress={() => void load()}>
+            <Pressable
+              onPress={() => void load()}
+              style={[s.retryBtn, { backgroundColor: alpha(p.primary, 0.12) }]}
+            >
               <SairaText
-                style={{ color: p.primary, fontFamily: "Saira_600SemiBold" }}
+                style={{ color: p.primary, fontFamily: fonts.semiBold }}
               >
                 Retry
               </SairaText>
@@ -278,41 +394,6 @@ export default function BadgeDetailScreen() {
       </ScrollView>
     </Screen>
   );
-
-  function Pill({ text, tone = p.primary }: { text: string; tone?: string }) {
-    return (
-      <View style={[s.pill, { backgroundColor: `${tone}18` }]}>
-        <SairaText
-          style={{ color: tone, fontSize: 11, textTransform: "capitalize" }}
-        >
-          {text}
-        </SairaText>
-      </View>
-    );
-  }
-  function InfoRow({
-    title,
-    value,
-    icon,
-  }: {
-    title: string;
-    value: string;
-    icon: keyof typeof Ionicons.glyphMap;
-  }) {
-    return (
-      <View style={s.infoRow}>
-        <Ionicons name={icon} size={18} color={p.primary} />
-        <View style={{ flex: 1 }}>
-          <SairaText style={{ color: p.text, fontFamily: "Saira_600SemiBold" }}>
-            {title}
-          </SairaText>
-          <SairaText style={{ color: p.muted, fontSize: 13 }}>
-            {value}
-          </SairaText>
-        </View>
-      </View>
-    );
-  }
 }
 
 const s = StyleSheet.create({
@@ -329,7 +410,7 @@ const s = StyleSheet.create({
     padding: 24,
     gap: 10,
   },
-  name: { fontFamily: "Saira_700Bold", fontSize: 23, textAlign: "center" },
+  name: { fontFamily: fonts.bold, fontSize: 23, textAlign: "center" },
   chips: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -360,5 +441,10 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 12,
+  },
+  retryBtn: {
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
   },
 });

@@ -692,7 +692,7 @@ export default function ContactProfileScreen() {
               <View style={[s.card, { padding: 14, gap: 12 }]}>
                 {publicBadgeData.featuredBadge ? (
                   <Pressable
-                    onPress={() => router.push({ pathname: "/badge/[badgeId]", params: { badgeId: publicBadgeData.featuredBadge!.slug, userId } })}
+                    onPress={() => router.push({ pathname: "/badge/[badgeId]", params: { badgeId: String(publicBadgeData.featuredBadge!.slug || publicBadgeData.featuredBadge!._id), userId } })}
                     style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
                     accessibilityRole="button"
                     accessibilityLabel={`View featured badge ${publicBadgeData.featuredBadge.name}`}

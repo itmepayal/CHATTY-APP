@@ -1,6 +1,6 @@
 import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Keyboard, Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { BottomSheet } from "../ui";
@@ -35,6 +35,10 @@ type Props = {
   onClearReply: () => void;
   onCancelEdit: () => void;
   onOpenAttachments: () => void;
+  onOpenStickers?: () => void;
+  smartReplySuggestions?: string[];
+  onSelectSmartReply?: (text: string) => void;
+  insertedDraft?: { id: string; text: string } | null;
   onOpenScheduledList: () => void;
   onTypingChange?: (typing: boolean) => void;
   onSendText: (text: string) => void;
@@ -64,6 +68,10 @@ export function Composer({
   onClearReply,
   onCancelEdit,
   onOpenAttachments,
+  onOpenStickers,
+  smartReplySuggestions = [],
+  onSelectSmartReply,
+  insertedDraft,
   onOpenScheduledList,
   onTypingChange,
   onSendText,
@@ -105,6 +113,13 @@ export function Composer({
       setTimeout(() => inputRef.current?.focus(), 60);
     }
   }, [editingMessage]);
+
+  useEffect(() => {
+    if (!insertedDraft) return;
+    setText(insertedDraft.text);
+    setSelection({ start: insertedDraft.text.length, end: insertedDraft.text.length });
+    inputRef.current?.focus();
+  }, [insertedDraft?.id]);
 
   useEffect(() => {
     if (draftResetKey !== undefined && draftResetKey > 0) {
@@ -290,7 +305,31 @@ export function Composer({
 
           {contextBanner}
 
+          {smartReplySuggestions.length > 0 && !text.trim() && !editingMessage && (
+            <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={s.smartReplies}>
+              {smartReplySuggestions.map((suggestion, index) => (
+                <Pressable key={`${index}-${suggestion}`} onPress={() => { handleChangeText(suggestion); onSelectSmartReply?.(suggestion); }} style={[s.smartReply, { backgroundColor: tokens.composerInputBg, borderColor: tokens.divider }]} accessibilityRole="button">
+                  <SairaText numberOfLines={1} style={{ color: tokens.text, fontSize: 12 }}>{suggestion}</SairaText>
+                </Pressable>
+              ))}
+            </ScrollView>
+          )}
+
           <View style={s.row}>
+            {!editingMessage && onOpenStickers && (
+              <Pressable
+                onPress={onOpenStickers}
+                accessibilityRole="button"
+                accessibilityLabel="Open sticker picker"
+                style={({ pressed }) => [
+                  s.iconBtn,
+                  { backgroundColor: tokens.composerInputBg, borderColor: tokens.divider },
+                  pressed && { opacity: 0.72, transform: [{ scale: 0.95 }] },
+                ]}
+              >
+                <Ionicons name="happy-outline" size={22} color={tokens.text} />
+              </Pressable>
+            )}
             {!editingMessage && !hideAttachButton && (
               <Pressable
                 onPress={onOpenAttachments}
@@ -432,6 +471,8 @@ const s = StyleSheet.create({
     alignItems: "flex-end",
     gap: 8,
   },
+  smartReplies: { gap: 8, paddingVertical: 2 },
+  smartReply: { maxWidth: 220, borderWidth: StyleSheet.hairlineWidth, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 7 },
   iconBtn: {
     width: 42,
     height: 42,

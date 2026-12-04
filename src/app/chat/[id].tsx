@@ -22,6 +22,7 @@ import {
   SearchBar,
 } from "../../components/ui";
 import { AttachmentSheet } from "../../components/chat/AttachmentSheet";
+import { StickerPickerSheet } from "../../components/chat/StickerPickerSheet";
 import GiftStoreModal from "../../components/chat/GiftStoreModal";
 import { ChatConversationSkeleton } from "../../components/chat/ChatSkeleton";
 import { ChatHeader } from "../../components/chat/ChatHeader";
@@ -58,6 +59,9 @@ import {
 } from "../../lib/contacts/contactHelpers";
 import { chatLockManager } from "../../lib/messages/chatLockManager";
 import { messagesApi } from "../../lib/api/messages.api";
+import { aiApi } from "../../lib/api/ai.api";
+import { takeAiDraft } from "../../lib/ai/aiDraftBridge";
+import { storeAiConversationContext } from "../../lib/ai/aiContextBridge";
 import { getDeviceCoordinates } from "../../lib/location/deviceLocation";
 import {
   messagesStore,
@@ -144,8 +148,28 @@ export default function ConversationScreen() {
   const [viewOnceMsg, setViewOnceMsg] = useState<ChatMessage | null>(null);
   const [previewImageUri, setPreviewImageUri] = useState<string | null>(null);
   const [attachmentSheetOpen, setAttachmentSheetOpen] = useState(false);
+  const [smartReplySuggestions, setSmartReplySuggestions] = useState<string[]>([]);
+  const [insertedAiDraft, setInsertedAiDraft] = useState<{ id: string; text: string } | null>(null);
+  const smartReplyForRef = useRef("");
+  const [stickerPickerOpen, setStickerPickerOpen] = useState(false);
   const [giftStoreOpen, setGiftStoreOpen] = useState(false);
   const [stoppingLocationShare, setStoppingLocationShare] = useState<string | null>(null);
+
+  useFocusEffect(useCallback(() => { const draft = takeAiDraft(userId); if (draft) setInsertedAiDraft(draft); }, [userId]));
+
+  useEffect(() => {
+    const latestIncoming = [...messages].reverse().find((message) => String(message.senderId) !== String(currentUserId) && typeof message.text === "string" && message.text.trim() && !message.decryptFailed);
+    const key = latestIncoming ? String(latestIncoming.id) : "";
+    if (!latestIncoming || !key || key === smartReplyForRef.current) return;
+    smartReplyForRef.current = key;
+    setSmartReplySuggestions([]);
+    const controller = new AbortController();
+    const context = messages.filter((message) => typeof message.text === "string" && message.text.trim()).slice(-8).map((message) => ({ role: String(message.senderId) === String(currentUserId) ? "user" : "assistant", content: message.text }));
+    void aiApi.smartReplies(context, { role: "assistant", content: latestIncoming.text }, controller.signal).then((data) => {
+      if (!controller.signal.aborted) setSmartReplySuggestions(Array.isArray(data?.suggestions) ? data.suggestions.filter((item): item is string => typeof item === "string" && item.trim().length > 0).slice(0, 4) : []);
+    }).catch(() => { if (!controller.signal.aborted) setSmartReplySuggestions([]); });
+    return () => controller.abort();
+  }, [messages, currentUserId]);
   const [pollSheetOpen, setPollSheetOpen] = useState(false);
   const [scheduleSheetOpen, setScheduleSheetOpen] = useState(false);
   const [scheduleInitialText, setScheduleInitialText] = useState("");
@@ -321,6 +345,13 @@ export default function ConversationScreen() {
     },
     [replyingTo, sendMessage, scrollToBottom, toast],
   );
+
+  const handleSendSticker = useCallback(async (sticker: import("../../lib/api/stickers.api").Sticker) => {
+    try {
+      await sendMessage({ text: "", messageType: "sticker", sticker: { stickerId: String(sticker._id || sticker.id || sticker.stickerId || ""), packId: sticker.packId, packName: sticker.packName, url: sticker.url || "", thumbnailUrl: sticker.thumbnailUrl, name: sticker.name, altText: sticker.altText, isAnimated: sticker.isAnimated, format: sticker.format } });
+      setReplyingTo(null); scrollToBottom();
+    } catch (err: any) { toast.error(err?.message || "Failed to send sticker"); }
+  }, [sendMessage, scrollToBottom, toast]);
 
   const handleSaveEdit = useCallback(
     async (messageId: string, text: string) => {
@@ -850,6 +881,8 @@ export default function ConversationScreen() {
         )}
 
         <Composer
+          insertedDraft={insertedAiDraft}
+          smartReplySuggestions={smartReplySuggestions}
           replyingTo={replyingTo}
           replySenderName={
             replyingTo
@@ -872,6 +905,7 @@ export default function ConversationScreen() {
           onClearReply={() => setReplyingTo(null)}
           onCancelEdit={() => setEditingMessage(null)}
           onOpenAttachments={() => setAttachmentSheetOpen(true)}
+          onOpenStickers={() => setStickerPickerOpen(true)}
           onOpenScheduledList={() =>
             router.push(
               `/scheduled?userId=${encodeURIComponent(userId)}` as never,
@@ -1081,8 +1115,12 @@ export default function ConversationScreen() {
           setScheduleSheetOpen(true);
         }}
         onSendGift={() => setGiftStoreOpen(true)}
+        onPickSticker={() => setStickerPickerOpen(true)}
+        onOpenAi={() => { const text = messages.filter((message) => typeof message.text === "string" && message.text.trim() && !message.decryptFailed).slice(-30).map((message) => `${String(message.senderId) === String(currentUserId) ? "You" : peerSummary.name}: ${message.text}`).join("\n"); storeAiConversationContext(userId, { text, title: peerSummary.name }); router.push({ pathname: "/ai", params: { chatId: userId, isGroup: "false" } }); }}
         onShareLocation={chooseLocationShare}
       />
+
+      <StickerPickerSheet visible={stickerPickerOpen} onClose={() => setStickerPickerOpen(false)} onSelect={(sticker) => void handleSendSticker(sticker)} />
 
       <GiftStoreModal
         visible={giftStoreOpen}

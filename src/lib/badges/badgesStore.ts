@@ -36,6 +36,7 @@ export type BadgesState = {
   loadingCatalog: boolean;
   loadingMine: boolean;
   loadingAchievements: boolean;
+  errors: { catalog?: string; mine?: string; achievements?: string };
   error?: string;
   loadedAt: { catalog: number; mine: number; achievements: number };
 };
@@ -55,6 +56,7 @@ const initial: BadgesState = {
   loadingCatalog: false,
   loadingMine: false,
   loadingAchievements: false,
+  errors: {},
   loadedAt: { catalog: 0, mine: 0, achievements: 0 },
 };
 
@@ -125,13 +127,14 @@ export const badgesStore = {
   async loadCatalog(force = false) {
     if (!force && cacheFresh("catalog")) return state.catalog;
     return dedupe("catalog", async () => {
-      patchState({ loadingCatalog: true, error: undefined });
+      patchState({ loadingCatalog: true, errors: { ...state.errors, catalog: undefined } });
       try {
         const data = await badgesApi.getCatalog();
-        patchState({ catalog: data.badges ?? [], categories: data.categories ?? [], loadedAt: { ...state.loadedAt, catalog: Date.now() } });
+        patchState({ catalog: data.badges ?? [], categories: data.categories ?? [], errors: { ...state.errors, catalog: undefined }, loadedAt: { ...state.loadedAt, catalog: Date.now() } });
         return state.catalog;
       } catch (error) {
-        patchState({ error: getErrorMessage(error) });
+        const message = getErrorMessage(error);
+        patchState({ error: message, errors: { ...state.errors, catalog: message } });
         throw error;
       } finally {
         patchState({ loadingCatalog: false });
@@ -142,13 +145,14 @@ export const badgesStore = {
   async loadMine(force = false) {
     if (!force && cacheFresh("mine")) return state.myBadges;
     return dedupe("mine", async () => {
-      patchState({ loadingMine: true, error: undefined });
+      patchState({ loadingMine: true, errors: { ...state.errors, mine: undefined } });
       try {
         const data = await badgesApi.getMine();
-        patchState({ myBadges: data.badges ?? [], featuredBadge: data.featuredBadge ?? null, visibility: data.badgeVisibility ?? "public", loadedAt: { ...state.loadedAt, mine: Date.now() } });
+        patchState({ myBadges: data.badges ?? [], featuredBadge: data.featuredBadge ?? null, visibility: data.badgeVisibility ?? "public", errors: { ...state.errors, mine: undefined }, loadedAt: { ...state.loadedAt, mine: Date.now() } });
         return state.myBadges;
       } catch (error) {
-        patchState({ error: getErrorMessage(error) });
+        const message = getErrorMessage(error);
+        patchState({ error: message, errors: { ...state.errors, mine: message } });
         throw error;
       } finally {
         patchState({ loadingMine: false });
@@ -159,13 +163,14 @@ export const badgesStore = {
   async loadAchievements(force = false) {
     if (!force && cacheFresh("achievements")) return state.achievements;
     return dedupe("achievements", async () => {
-      patchState({ loadingAchievements: true, error: undefined });
+      patchState({ loadingAchievements: true, errors: { ...state.errors, achievements: undefined } });
       try {
         const data = await badgesApi.getAchievements();
-        patchState({ achievements: data.achievements ?? [], stats: data.stats ?? state.stats, loadedAt: { ...state.loadedAt, achievements: Date.now() } });
+        patchState({ achievements: data.achievements ?? [], stats: data.stats ?? state.stats, errors: { ...state.errors, achievements: undefined }, loadedAt: { ...state.loadedAt, achievements: Date.now() } });
         return state.achievements;
       } catch (error) {
-        patchState({ error: getErrorMessage(error) });
+        const message = getErrorMessage(error);
+        patchState({ error: message, errors: { ...state.errors, achievements: message } });
         throw error;
       } finally {
         patchState({ loadingAchievements: false });
@@ -202,35 +207,39 @@ export const badgesStore = {
   },
 
   async setFeatured(badgeId: string | null) {
-    const previous = state;
-    const selected = badgeId
-      ? state.myBadges
-          .map((entry) => entry.badge ?? entry)
-          .find((badge) => (badge.slug === badgeId || badge._id === badgeId) && "description" in badge) as BadgeItem | undefined ?? null
-      : null;
-    patchState({ featuredBadge: selected, myBadges: state.myBadges.map((entry) => ({ ...entry, isFeatured: badgeId ? (entry.badge?.slug ?? entry.badgeSlug ?? entry.slug) === badgeId || String(entry.badge?._id ?? entry.badgeId) === badgeId : false })) });
-    try {
-      const result = await badgesApi.setFeatured(badgeId);
-      patchState({ featuredBadge: result.featuredBadge ?? null });
-      return result.featuredBadge ?? null;
-    } catch (error) {
-      state = previous;
-      emit();
-      throw error;
-    }
+    return dedupe("featured", async () => {
+      const previousFeatured = state.featuredBadge;
+      const previousBadges = state.myBadges;
+      const selected = badgeId
+        ? state.myBadges
+            .map((entry) => entry.badge ?? entry)
+            .find((badge) => (badge.slug === badgeId || badge._id === badgeId) && "description" in badge) as BadgeItem | undefined ?? null
+        : null;
+      patchState({ featuredBadge: selected, myBadges: state.myBadges.map((entry) => ({ ...entry, isFeatured: badgeId ? (entry.badge?.slug ?? entry.badgeSlug ?? entry.slug) === badgeId || String(entry.badge?._id ?? entry.badgeId) === badgeId : false })) });
+      try {
+        const result = await badgesApi.setFeatured(badgeId);
+        patchState({ featuredBadge: result.featuredBadge ?? null });
+        return result.featuredBadge ?? null;
+      } catch (error) {
+        patchState({ featuredBadge: previousFeatured, myBadges: previousBadges });
+        throw error;
+      }
+    });
   },
 
   async setVisibility(visibility: BadgeVisibility) {
-    const previous = state.visibility;
-    patchState({ visibility });
-    try {
-      const result = await badgesApi.setVisibility(visibility);
-      patchState({ visibility: result.visibility });
-      return result.visibility;
-    } catch (error) {
-      patchState({ visibility: previous });
-      throw error;
-    }
+    return dedupe("visibility", async () => {
+      const previous = state.visibility;
+      patchState({ visibility });
+      try {
+        const result = await badgesApi.setVisibility(visibility);
+        patchState({ visibility: result.visibility });
+        return result.visibility;
+      } catch (error) {
+        patchState({ visibility: previous });
+        throw error;
+      }
+    });
   },
 };
 

@@ -24,6 +24,7 @@ import {
 } from "../../components/ui";
 import { Segmented } from "../../components/settings/settings";
 import { AttachmentSheet } from "../../components/chat/AttachmentSheet";
+import { StickerPickerSheet } from "../../components/chat/StickerPickerSheet";
 import GiftStoreModal from "../../components/chat/GiftStoreModal";
 import { ChatConversationSkeleton } from "../../components/chat/ChatSkeleton";
 import { ChatHeader } from "../../components/chat/ChatHeader";
@@ -53,6 +54,9 @@ import { useSavedMessagesStore } from "../../hooks/useSavedMessages";
 import { useToast } from "../../hooks/useToast";
 import { GROUP_MAX_PINS } from "../../lib/api/groups.api";
 import { messagesApi } from "../../lib/api/messages.api";
+import { aiApi } from "../../lib/api/ai.api";
+import { takeAiDraft } from "../../lib/ai/aiDraftBridge";
+import { storeAiConversationContext } from "../../lib/ai/aiContextBridge";
 import { getDeviceCoordinates } from "../../lib/location/deviceLocation";
 import { getAvatarTint } from "../../lib/contacts/contactHelpers";
 import type { GroupChatMessage } from "../../lib/groups/groupsStore";
@@ -144,6 +148,26 @@ export default function GroupConversationScreen() {
   const [viewOnceMsg, setViewOnceMsg] = useState<GroupChatMessage | null>(null);
   const [previewImageUri, setPreviewImageUri] = useState<string | null>(null);
   const [attachmentSheetOpen, setAttachmentSheetOpen] = useState(false);
+  const [smartReplySuggestions, setSmartReplySuggestions] = useState<string[]>([]);
+  const [insertedAiDraft, setInsertedAiDraft] = useState<{ id: string; text: string } | null>(null);
+  const smartReplyForRef = useRef("");
+  const [stickerPickerOpen, setStickerPickerOpen] = useState(false);
+
+  useFocusEffect(useCallback(() => { const draft = takeAiDraft(groupId); if (draft) setInsertedAiDraft(draft); }, [groupId]));
+
+  useEffect(() => {
+    const latestIncoming = [...messages].reverse().find((message) => String(message.senderId) !== String(currentUserId) && typeof message.text === "string" && message.text.trim() && !message.decryptFailed);
+    const key = latestIncoming ? String(latestIncoming.id) : "";
+    if (!latestIncoming || !key || key === smartReplyForRef.current) return;
+    smartReplyForRef.current = key;
+    setSmartReplySuggestions([]);
+    const controller = new AbortController();
+    const context = messages.filter((message) => typeof message.text === "string" && message.text.trim()).slice(-8).map((message) => ({ role: String(message.senderId) === String(currentUserId) ? "user" : "assistant", content: message.text }));
+    void aiApi.smartReplies(context, { role: "assistant", content: latestIncoming.text }, controller.signal).then((data) => {
+      if (!controller.signal.aborted) setSmartReplySuggestions(Array.isArray(data?.suggestions) ? data.suggestions.filter((item): item is string => typeof item === "string" && item.trim().length > 0).slice(0, 4) : []);
+    }).catch(() => { if (!controller.signal.aborted) setSmartReplySuggestions([]); });
+    return () => controller.abort();
+  }, [messages, currentUserId]);
   const [giftStoreOpen, setGiftStoreOpen] = useState(false);
   const [pollSheetOpen, setPollSheetOpen] = useState(false);
   const [scheduleSheetOpen, setScheduleSheetOpen] = useState(false);
@@ -347,6 +371,13 @@ export default function GroupConversationScreen() {
     },
     [replyingTo, sendMessage, scrollToBottom, toast],
   );
+
+  const handleSendSticker = useCallback(async (sticker: import("../../lib/api/stickers.api").Sticker) => {
+    try {
+      await sendMessage({ text: "", messageType: "sticker", sticker: { stickerId: String(sticker._id || sticker.id || sticker.stickerId || ""), packId: sticker.packId, packName: sticker.packName, url: sticker.url || "", thumbnailUrl: sticker.thumbnailUrl, name: sticker.name, altText: sticker.altText, isAnimated: sticker.isAnimated, format: sticker.format } });
+      setReplyingTo(null); scrollToBottom();
+    } catch (err: any) { toast.error(err?.message || "Failed to send sticker"); }
+  }, [sendMessage, scrollToBottom, toast]);
 
   const handleSaveEdit = useCallback(
     async (messageId: string, text: string) => {
@@ -991,6 +1022,8 @@ export default function GroupConversationScreen() {
         )}
 
         <Composer
+          insertedDraft={insertedAiDraft}
+          smartReplySuggestions={smartReplySuggestions}
           replyingTo={replyingTo}
           replySenderName={
             replyingTo ? resolveSenderName(replyingTo) : undefined
@@ -1009,6 +1042,7 @@ export default function GroupConversationScreen() {
           onClearReply={() => setReplyingTo(null)}
           onCancelEdit={() => setEditingMessage(null)}
           onOpenAttachments={() => setAttachmentSheetOpen(true)}
+          onOpenStickers={() => setStickerPickerOpen(true)}
           onOpenScheduledList={() =>
             router.push(
               `/scheduled?groupId=${encodeURIComponent(groupId)}` as never,
@@ -1226,8 +1260,12 @@ export default function GroupConversationScreen() {
           setScheduleSheetOpen(true);
         }}
         onSendGift={() => setGiftStoreOpen(true)}
+        onPickSticker={() => setStickerPickerOpen(true)}
+        onOpenAi={() => { const text = messages.filter((message) => typeof message.text === "string" && message.text.trim() && !message.decryptFailed).slice(-30).map((message) => `${String(message.senderId) === String(currentUserId) ? "You" : "Group member"}: ${message.text}`).join("\n"); storeAiConversationContext(groupId, { text, title: groupName }); router.push({ pathname: "/ai", params: { chatId: groupId, isGroup: "true" } }); }}
         onShareLocation={() => void openLocationSheet()}
       />
+
+      <StickerPickerSheet visible={stickerPickerOpen} onClose={() => setStickerPickerOpen(false)} onSelect={(sticker) => void handleSendSticker(sticker)} />
 
       <GiftStoreModal
         visible={giftStoreOpen}

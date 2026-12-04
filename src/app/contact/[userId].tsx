@@ -692,7 +692,7 @@ export default function ContactProfileScreen() {
               <View style={[s.card, { padding: 14, gap: 12 }]}>
                 {publicBadgeData.featuredBadge ? (
                   <Pressable
-                    onPress={() => router.push({ pathname: "/badge/[badgeId]", params: { badgeId: publicBadgeData.featuredBadge!.slug, userId } } as never)}
+                    onPress={() => router.push({ pathname: "/badge/[badgeId]", params: { badgeId: publicBadgeData.featuredBadge!.slug, userId } })}
                     style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
                     accessibilityRole="button"
                     accessibilityLabel={`View featured badge ${publicBadgeData.featuredBadge.name}`}
@@ -714,7 +714,7 @@ export default function ContactProfileScreen() {
                     return (
                       <Pressable
                         key={String(award._id || id)}
-                        onPress={() => router.push({ pathname: "/badge/[badgeId]", params: { badgeId: id, userId } } as never)}
+                        onPress={() => router.push({ pathname: "/badge/[badgeId]", params: { badgeId: id, userId } })}
                         style={{ width: 86, alignItems: "center", gap: 5 }}
                         accessibilityRole="button"
                         accessibilityLabel={`View badge ${badge.name || id}`}
@@ -725,6 +725,10 @@ export default function ContactProfileScreen() {
                     );
                   })}
                 </View>
+                <Pressable onPress={() => router.push({ pathname: "/badges/user/[userId]", params: { userId } })} accessibilityRole="button" style={{ minHeight: 40, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                  <SairaText style={{ color: p.primary, fontFamily: "Saira_600SemiBold", fontSize: 12 }}>View all public badges</SairaText>
+                  <Ionicons name="chevron-forward" size={15} color={p.primary} />
+                </Pressable>
               </View>
             </>
           ) : loadingBadges && relationship !== "blocked" ? (

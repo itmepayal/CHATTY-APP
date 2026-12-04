@@ -1,6 +1,6 @@
 import { SairaText } from "../ui/SairaText";
 import { LocationMapPreview } from "./LocationMapPreview";
-import React, { memo, useCallback, useRef } from "react";
+import React, { memo, useCallback, useRef, useState } from "react";
 import { ActivityIndicator, I18nManager, Linking, Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import ReanimatedSwipeable, {
@@ -12,6 +12,7 @@ import { useRouter } from "expo-router";
 import type { GroupChatMessage } from "../../lib/groups/groupsStore";
 import type { ChatMessage } from "../../lib/messages/messagesStore";
 import { alpha } from "../../theme/theme";
+import { BASE_URL } from "../../lib/api/client";
 import { fonts, secondaryFonts } from "../../theme/themes";
 import { BubbleReactions } from "./BubbleReactions";
 import { ForwardedLabel } from "./ForwardedLabel";
@@ -63,6 +64,27 @@ type Props<T extends BubbleMessage = ChatMessage> = {
   onRetryDecrypt?: (messageId: string) => void;
   onLinkOrRestoreKeys?: () => void;
 };
+
+const SERVER_ORIGIN = BASE_URL.replace(/\/api\/v1\/?$/, "");
+const resolveStickerUri = (value?: string | null) => {
+  if (typeof value !== "string" || !value.trim()) return "";
+  const uri = value.trim();
+  if (/^(https?:|file:|content:|data:)/i.test(uri)) return uri;
+  return `${SERVER_ORIGIN}${uri.startsWith("/") ? "" : "/"}${uri}`;
+};
+
+function StickerMessageImage({ uri, name, color }: { uri: string; name?: string; color: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!uri || failed) {
+    return (
+      <View style={[s.stickerImg, { alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: "rgba(127,127,127,0.12)" }]}>
+        <Ionicons name="image-outline" size={28} color={color} />
+        {!!name && <SairaText numberOfLines={1} style={{ color, fontSize: 10, marginTop: 4 }}>{name}</SairaText>}
+      </View>
+    );
+  }
+  return <Image source={{ uri }} style={s.stickerImg} contentFit="contain" onError={() => setFailed(true)} accessibilityLabel={name || "Sticker"} />;
+}
 
 function AttachmentCard({
   icon,
@@ -597,11 +619,11 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
           </View>
         )}
 
-        {message.sticker?.url && (
-          <Image
-            source={{ uri: message.sticker.url }}
-            style={s.stickerImg}
-            contentFit="contain"
+        {(message.sticker?.url || message.messageType === "sticker") && (
+          <StickerMessageImage
+            uri={resolveStickerUri(message.sticker?.url || message.sticker?.thumbnailUrl)}
+            name={message.sticker?.name}
+            color={subColor}
           />
         )}
 
@@ -664,6 +686,7 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
           !message.file?.url &&
           !(message.location && Number.isFinite(message.location.lat)) &&
           !message.sticker?.url &&
+          message.messageType !== "sticker" &&
           !message.gift?.name &&
           !message.storyReply && (
             <SairaText style={[s.deletedText, { color: subColor }]}>

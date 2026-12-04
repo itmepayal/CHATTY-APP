@@ -6,7 +6,18 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Animated, DimensionValue, Easing, Image, Pressable, ScrollView, StyleProp, Switch, View, ViewStyle } from "react-native";
+import {
+  Animated,
+  DimensionValue,
+  Easing,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleProp,
+  Switch,
+  View,
+  ViewStyle,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -26,7 +37,10 @@ import { alpha, makeUseStyles, useTheme } from "../theme/theme";
 import { SettingsHeader } from "../components/settings/SettingHeader";
 import { useNotificationUnreadCount } from "../lib/notifications/notificationStore";
 import { privacyStore, usePrivacyStore } from "../lib/privacy/privacyStore";
-import { twoFactorStore, useTwoFactorState } from "../lib/security/twoFactorStore";
+import {
+  twoFactorStore,
+  useTwoFactorState,
+} from "../lib/security/twoFactorStore";
 import { userApi, UserProfile } from "../lib/api/user.api";
 
 /* ───────────────────────── Data ───────────────────────── */

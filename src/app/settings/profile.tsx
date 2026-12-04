@@ -28,6 +28,7 @@ import {
 import { alpha, makeUseStyles, useTheme } from "../../theme/theme";
 import { apiErrorMessage } from "../../lib/api/auth.api";
 import { userApi, UserProfile } from "../../lib/api/user.api";
+import { ProfileBadgesPreview } from "../../components/badges/ProfileBadgesPreview";
 
 /* ───────────────────────── Form helpers ───────────────────────── */
 
@@ -1079,6 +1080,7 @@ export default function Profile() {
             {joined ? `${joined} · ` : ""}
             Clear an optional field and save to remove it.
           </SairaText>
+          <ProfileBadgesPreview />
         </Animated.View>
       )}
 

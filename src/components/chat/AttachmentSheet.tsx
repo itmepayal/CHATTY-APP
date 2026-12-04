@@ -10,6 +10,8 @@ type Props = {
   onScheduleMessage: () => void;
   onSendGift?: () => void;
   onShareLocation?: () => void;
+  onPickSticker?: () => void;
+  onOpenAi?: () => void;
 };
 
 export function AttachmentSheet({
@@ -21,6 +23,8 @@ export function AttachmentSheet({
   onScheduleMessage,
   onSendGift,
   onShareLocation,
+  onPickSticker,
+  onOpenAi,
 }: Props) {
   return (
     <ActionSheet
@@ -79,6 +83,10 @@ export function AttachmentSheet({
           }}
         />
       )}
+      {onPickSticker && (
+        <SheetAction icon="happy-outline" label="Send a Sticker" onPress={() => { onClose(); onPickSticker(); }} />
+      )}
+      {onOpenAi && <SheetAction icon="sparkles-outline" label="AI Studio" onPress={() => { onClose(); onOpenAi(); }} />}
       {onShareLocation && (
         <SheetAction
           icon="location-outline"

@@ -1,7 +1,14 @@
 import { SairaText } from "../components/ui/SairaText";
 import "../lib/polyfills/crypto";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, Keyboard, LayoutChangeEvent, Platform, Pressable, View } from "react-native";
+import {
+  Animated,
+  Keyboard,
+  LayoutChangeEvent,
+  Platform,
+  Pressable,
+  View,
+} from "react-native";
 import { Tabs, useRouter, useSegments } from "expo-router";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import * as Linking from "expo-linking";
@@ -521,20 +528,20 @@ function AppTabs() {
           tabBarBadge: totalUnread > 0 ? totalUnread : undefined,
         }}
       />
-      <Tabs.Screen name="calls" options={{ title: "Calls", tabBarBadge: missedUnseenCount > 0 ? missedUnseenCount : undefined }} />
+      <Tabs.Screen
+        name="calls"
+        options={{
+          title: "Calls",
+          tabBarBadge: missedUnseenCount > 0 ? missedUnseenCount : undefined,
+        }}
+      />
       <Tabs.Screen name="groups" options={{ title: "Groups" }} />
       <Tabs.Screen name="settings" options={{ title: "Settings" }} />
 
       {/* Settings sub-screens */}
-      <Tabs.Screen
-        name="settings/security"
-        options={{ title: "Security" }}
-      />
+      <Tabs.Screen name="settings/security" options={{ title: "Security" }} />
       <Tabs.Screen name="settings/privacy" options={{ title: "Privacy" }} />
-      <Tabs.Screen
-        name="settings/app-lock"
-        options={{ title: "AppLock" }}
-      />
+      <Tabs.Screen name="settings/app-lock" options={{ title: "AppLock" }} />
       <Tabs.Screen
         name="settings/appearance"
         options={{ title: "Appearance" }}
@@ -548,10 +555,7 @@ function AppTabs() {
         options={{ title: "Notifications" }}
       />
       <Tabs.Screen name="settings/profile" options={{ title: "Profile" }} />
-      <Tabs.Screen
-        name="settings/sessions"
-        options={{ title: "Sessions" }}
-      />
+      <Tabs.Screen name="settings/sessions" options={{ title: "Sessions" }} />
       <Tabs.Screen
         name="settings/change-password"
         options={{ title: "ChangePassword" }}
@@ -581,10 +585,7 @@ function AppTabs() {
         options={{ title: "DeleteAccount" }}
       />
       <Tabs.Screen name="settings/logout" options={{ title: "Logout" }} />
-      <Tabs.Screen
-        name="settings/help"
-        options={{ title: "HelpSupport" }}
-      />
+      <Tabs.Screen name="settings/help" options={{ title: "HelpSupport" }} />
 
       {/* Auth */}
       <Tabs.Screen name="auth/login" options={{ title: "Login" }} />
@@ -606,30 +607,59 @@ function AppTabs() {
       <Tabs.Screen name="index" options={{ title: "GetStarted" }} />
       <Tabs.Screen name="chat/[id]" options={{ title: "ChatScreen" }} />
       <Tabs.Screen name="chat-info/[id]" options={{ title: "ChatInfo" }} />
-      <Tabs.Screen name="chat-thread/[messageId]" options={{ title: "ChatThread" }} />
+      <Tabs.Screen
+        name="chat-thread/[messageId]"
+        options={{ title: "ChatThread" }}
+      />
       <Tabs.Screen name="group/[id]" options={{ title: "GroupScreen" }} />
       <Tabs.Screen name="group-info/[id]" options={{ title: "GroupInfo" }} />
-      <Tabs.Screen name="group-thread/[messageId]" options={{ title: "GroupThread" }} />
-      <Tabs.Screen name="forward/[messageId]" options={{ title: "ForwardMessage" }} />
+      <Tabs.Screen
+        name="group-thread/[messageId]"
+        options={{ title: "GroupThread" }}
+      />
+      <Tabs.Screen
+        name="forward/[messageId]"
+        options={{ title: "ForwardMessage" }}
+      />
       <Tabs.Screen name="scheduled" options={{ title: "ScheduledMessages" }} />
       <Tabs.Screen name="saved" options={{ title: "SavedMessages" }} />
       <Tabs.Screen name="gifts" options={{ title: "GiftStore", href: null }} />
-      <Tabs.Screen name="badges" options={{ title: "Badges", href: null }} />
-      <Tabs.Screen name="badge/[badgeId]" options={{ title: "BadgeDetail", href: null }} />
-      <Tabs.Screen name="gift-collection/[userId]" options={{ title: "GiftCollection", href: null }} />
-      <Tabs.Screen name="contact/[userId]" options={{ title: "ContactProfile" }} />
-      <Tabs.Screen name="contact-requests" options={{ title: "ContactRequests" }} />
-      <Tabs.Screen name="call/[id]" options={{ title: "CallDetail" }} />
       <Tabs.Screen
-        name="video-call/[id]"
-        options={{ title: "VideoCall" }}
+        name="stickers"
+        options={{ title: "StickerMarketplace", href: null }}
       />
+      <Tabs.Screen name="ai" options={{ title: "AiStudio", href: null }} />
+      <Tabs.Screen name="badges" options={{ title: "Badges", href: null }} />
+
+      <Tabs.Screen
+        name="badges/featured"
+        options={{ title: "FeaturedBadgePicker", href: null }}
+      />
+      <Tabs.Screen
+        name="badges/user/[userId]"
+        options={{ title: "UserBadges", href: null }}
+      />
+      <Tabs.Screen
+        name="badge/[badgeId]"
+        options={{ title: "BadgeDetail", href: null }}
+      />
+      <Tabs.Screen
+        name="gift-collection/[userId]"
+        options={{ title: "GiftCollection", href: null }}
+      />
+      <Tabs.Screen
+        name="contact/[userId]"
+        options={{ title: "ContactProfile" }}
+      />
+      <Tabs.Screen
+        name="contact-requests"
+        options={{ title: "ContactRequests" }}
+      />
+      <Tabs.Screen name="call/[id]" options={{ title: "CallDetail" }} />
+      <Tabs.Screen name="video-call/[id]" options={{ title: "VideoCall" }} />
       <Tabs.Screen name="new-chat" options={{ title: "NewChat" }} />
       <Tabs.Screen name="new-group" options={{ title: "NewGroup" }} />
-      <Tabs.Screen
-        name="notifications"
-        options={{ title: "Notifications" }}
-      />
+      <Tabs.Screen name="notifications" options={{ title: "Notifications" }} />
     </Tabs>
   );
 }
@@ -643,8 +673,6 @@ export default function RootLayout() {
     if ((loaded || fontError) && themeReady) SplashScreen.hideAsync();
   }, [loaded, fontError, themeReady]);
 
-  // Keep the native splash visible until bundled fonts load (or fall back
-  // gracefully on error so startup never hangs on a blank screen).
   if (!loaded && !fontError) return null;
 
   return (

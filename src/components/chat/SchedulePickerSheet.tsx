@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -643,7 +644,7 @@ const s = StyleSheet.create({
   textBox: {
     minHeight: 74,
     maxHeight: 130,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 12,
     fontFamily: secondaryFonts.regular,
@@ -660,7 +661,7 @@ const s = StyleSheet.create({
   presetChip: {
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     justifyContent: "center",
   },
@@ -675,7 +676,7 @@ const s = StyleSheet.create({
   dayChip: {
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     justifyContent: "center",
   },
@@ -684,7 +685,7 @@ const s = StyleSheet.create({
     fontSize: 12,
   },
   timeBox: {
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 12,
     gap: 10,
@@ -702,7 +703,7 @@ const s = StyleSheet.create({
   stepBtn: {
     width: 44,
     height: 30,
-    borderRadius: 9,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -721,7 +722,7 @@ const s = StyleSheet.create({
   periodBtn: {
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 11,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     marginLeft: 4,
   },
@@ -737,7 +738,7 @@ const s = StyleSheet.create({
   nudgeChip: {
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
   },
   nudgeText: {
@@ -746,7 +747,7 @@ const s = StyleSheet.create({
   },
   summaryBox: {
     marginTop: 12,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -765,7 +766,7 @@ const s = StyleSheet.create({
   countdownBadge: {
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 8,
+    borderRadius: RADIUS.global,
   },
   countdownText: {
     fontFamily: fonts.semiBold,

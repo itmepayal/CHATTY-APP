@@ -1,3 +1,4 @@
+import { RADIUS } from "../theme/radius";
 import { StyleSheet } from "react-native";
 import { makeUseStyles } from "../theme/theme";
 import { alpha } from "../theme/theme";
@@ -27,7 +28,7 @@ export const useStyles = makeUseStyles((t) => {
     avatarCircle: {
       width: AVATAR,
       height: AVATAR,
-      borderRadius: AVATAR / 2,
+      borderRadius: RADIUS.full,
       backgroundColor: alpha(c.primary, 0.1),
       borderWidth: 3,
       borderColor: c.surface,
@@ -53,7 +54,7 @@ export const useStyles = makeUseStyles((t) => {
       bottom: 2,
       width: 28,
       height: 28,
-      borderRadius: 14,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
       borderWidth: 2.5,
@@ -86,7 +87,7 @@ export const useStyles = makeUseStyles((t) => {
       marginBottom: 6,
     },
     strengthBars: { flex: 1, flexDirection: "row", gap: 6 },
-    strengthBar: { flex: 1, height: 4, borderRadius: 2 },
+    strengthBar: { flex: 1, height: 4, borderRadius: RADIUS.full },
     strengthLabel: {
       fontFamily: f.semiBold,
       fontSize: 11,

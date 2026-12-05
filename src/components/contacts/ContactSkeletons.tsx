@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import React, { useEffect, useRef } from "react";
 import { Animated, View } from "react-native";
 import { alpha } from "../../theme/theme";
@@ -30,7 +31,7 @@ function ContactSkeletonRow({ p }: { p: UiPalette }) {
       style={{
         width: w as any,
         height: h,
-        borderRadius: 6,
+        borderRadius: RADIUS.full,
         backgroundColor: alpha(p.muted, 0.18),
       }}
     />
@@ -51,7 +52,7 @@ function ContactSkeletonRow({ p }: { p: UiPalette }) {
         style={{
           width: 48,
           height: 48,
-          borderRadius: 24,
+          borderRadius: RADIUS.global,
           backgroundColor: alpha(p.muted, 0.2),
         }}
       />

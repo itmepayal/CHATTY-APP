@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -1440,7 +1441,7 @@ const st = StyleSheet.create({
   topBtn: {
     width: 38,
     height: 38,
-    borderRadius: 19,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1456,7 +1457,7 @@ const st = StyleSheet.create({
   shareBtn: {
     minWidth: 82,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.global,
     paddingHorizontal: 14,
     alignItems: "center",
     justifyContent: "center",
@@ -1475,14 +1476,14 @@ const st = StyleSheet.create({
     flexDirection: "row",
     marginHorizontal: 14,
     marginTop: 10,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     padding: 4,
     gap: 4,
   },
   modeTab: {
     flex: 1,
     height: 36,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     borderColor: "transparent",
     flexDirection: "row",
@@ -1503,7 +1504,7 @@ const st = StyleSheet.create({
     marginTop: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
   },
   errorText: {
@@ -1523,12 +1524,12 @@ const st = StyleSheet.create({
   },
   progressTrack: {
     height: 5,
-    borderRadius: 99,
+    borderRadius: RADIUS.full,
     overflow: "hidden",
   },
   progressFill: {
     height: "100%",
-    borderRadius: 99,
+    borderRadius: RADIUS.full,
   },
   progressText: {
     fontFamily: secondaryFonts.medium,
@@ -1544,7 +1545,7 @@ const st = StyleSheet.create({
   },
   textCanvas: {
     height: 360,
-    borderRadius: 24,
+    borderRadius: RADIUS.global,
     padding: 22,
     justifyContent: "center",
     alignItems: "center",
@@ -1585,7 +1586,7 @@ const st = StyleSheet.create({
   gradientDotWrap: {
     width: 38,
     height: 38,
-    borderRadius: 19,
+    borderRadius: RADIUS.global,
     padding: 2,
     justifyContent: "center",
     alignItems: "center",
@@ -1593,7 +1594,7 @@ const st = StyleSheet.create({
   gradientDot: {
     width: "100%",
     height: "100%",
-    borderRadius: 18,
+    borderRadius: RADIUS.global,
   },
   inlineControls: {
     flexDirection: "row",
@@ -1606,7 +1607,7 @@ const st = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 11,
     paddingVertical: 7,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
   },
   chipLabel: {
     fontFamily: fonts.semiBold,
@@ -1616,11 +1617,11 @@ const st = StyleSheet.create({
   colorSwatch: {
     width: 28,
     height: 28,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
   },
   mediaPreviewBox: {
     height: 390,
-    borderRadius: 24,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     overflow: "hidden",
     position: "relative",
@@ -1654,7 +1655,7 @@ const st = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 10,
     paddingVertical: 7,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     backgroundColor: "rgba(15,23,42,0.72)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.2)",
@@ -1668,7 +1669,7 @@ const st = StyleSheet.create({
   previewMetaPill: {
     paddingHorizontal: 9,
     paddingVertical: 6,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     backgroundColor: "rgba(15,23,42,0.6)",
   },
   previewMetaText: {
@@ -1683,7 +1684,7 @@ const st = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     backgroundColor: "rgba(15,23,42,0.72)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.2)",
@@ -1696,7 +1697,7 @@ const st = StyleSheet.create({
   },
   pickerCard: {
     height: 300,
-    borderRadius: 24,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     borderStyle: "dashed",
     paddingHorizontal: 22,
@@ -1707,7 +1708,7 @@ const st = StyleSheet.create({
   pickerIconBadge: {
     width: 68,
     height: 68,
-    borderRadius: 34,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1731,7 +1732,7 @@ const st = StyleSheet.create({
     gap: 7,
     paddingHorizontal: 18,
     paddingVertical: 11,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
   },
   pickActionText: {
     fontFamily: fonts.semiBold,
@@ -1739,7 +1740,7 @@ const st = StyleSheet.create({
     includeFontPadding: false,
   },
   captionBox: {
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 9,
@@ -1769,7 +1770,7 @@ const st = StyleSheet.create({
   overlayCountPill: {
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
   },
   overlayCountText: {
     fontFamily: fonts.semiBold,
@@ -1782,7 +1783,7 @@ const st = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
   },
   addTextStickerLabel: {
@@ -1798,7 +1799,7 @@ const st = StyleSheet.create({
   stickerBtn: {
     width: 44,
     height: 44,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -1817,7 +1818,7 @@ const st = StyleSheet.create({
     gap: 7,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
   },
   privacyBtnText: {
     fontFamily: fonts.semiBold,
@@ -1840,13 +1841,13 @@ const st = StyleSheet.create({
     zIndex: 60,
   },
   textStickerSheet: {
-    borderRadius: 22,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     padding: 16,
     gap: 12,
   },
   textStickerInput: {
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 18,
@@ -1854,7 +1855,7 @@ const st = StyleSheet.create({
   },
   saveStickerBtn: {
     height: 44,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
     marginTop: 2,
@@ -1875,8 +1876,8 @@ const st = StyleSheet.create({
     zIndex: 50,
   },
   privacyPanel: {
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    borderTopLeftRadius: RADIUS.global,
+    borderTopRightRadius: RADIUS.global,
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 16,
     paddingTop: 14,
@@ -1902,7 +1903,7 @@ const st = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
   },
   privacyOptTitle: {

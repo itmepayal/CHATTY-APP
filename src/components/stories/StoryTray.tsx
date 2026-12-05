@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React, { memo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -150,7 +151,7 @@ export const StoryTray = memo(function StoryTray() {
                   <View style={[s.ringInner, { backgroundColor: p.bg }]}>
                     <StoryMediaThumbnail
                       story={myFirstStory}
-                      fallback={<Avatar name={selfGroup?.user.fullName || "You"} uri={selfGroup?.user.avatar ?? null} tint={getAvatarTint(selfGroup?.user._id || "me")} size={50} />}
+                      fallback={<Avatar name={selfGroup?.user.fullName || "You"} uri={selfGroup?.user.avatar ?? null} tint={getAvatarTint(selfGroup?.user._id || "me")} size={38} />}
                     />
                   </View>
                 </LinearGradient>
@@ -211,7 +212,7 @@ export const StoryTray = memo(function StoryTray() {
                         style={s.gradientRing}
                       >
                         <View style={[s.ringInner, { backgroundColor: p.bg }]}>
-                          <StoryMediaThumbnail story={getFirstActiveStory(group.stories)} fallback={<Avatar name={displayName} uri={group.user.avatar ?? null} tint={getAvatarTint(group.user._id)} size={50} />} />
+                          <StoryMediaThumbnail story={getFirstActiveStory(group.stories)} fallback={<Avatar name={displayName} uri={group.user.avatar ?? null} tint={getAvatarTint(group.user._id)} size={38} />} />
                         </View>
                       </LinearGradient>
                     ) : (
@@ -222,7 +223,7 @@ export const StoryTray = memo(function StoryTray() {
                         ]}
                       >
                         <View style={[s.ringInner, { backgroundColor: p.bg }]}>
-                          <StoryMediaThumbnail story={getFirstActiveStory(group.stories)} fallback={<Avatar name={displayName} uri={group.user.avatar ?? null} tint={getAvatarTint(group.user._id)} size={50} />} />
+                          <StoryMediaThumbnail story={getFirstActiveStory(group.stories)} fallback={<Avatar name={displayName} uri={group.user.avatar ?? null} tint={getAvatarTint(group.user._id)} size={38} />} />
                         </View>
                       </View>
                     )}
@@ -273,11 +274,11 @@ export const StoryTray = memo(function StoryTray() {
 });
 
 const s = StyleSheet.create({
-  mediaThumbnail: { width: 50, height: 50, borderRadius: 25 },
-  videoPlaceholder: { width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", backgroundColor: "#475569" },
+  mediaThumbnail: { width: 38, height: 38, borderRadius: RADIUS.full },
+  videoPlaceholder: { width: 38, height: 38, borderRadius: RADIUS.full, alignItems: "center", justifyContent: "center", backgroundColor: "#475569" },
   container: {
-    paddingTop: 10,
-    paddingBottom: 12,
+    paddingTop: 6,
+    paddingBottom: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   headerRow: {
@@ -285,7 +286,7 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 16,
-    marginBottom: 8,
+    marginBottom: 5,
   },
   heading: {
     fontFamily: fonts.semiBold,
@@ -306,7 +307,7 @@ const s = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
   },
   manageText: {
     fontFamily: fonts.semiBold,
@@ -319,44 +320,44 @@ const s = StyleSheet.create({
     alignItems: "center",
   },
   item: {
-    width: 66,
+    width: 54,
     alignItems: "center",
     gap: 5,
   },
   ringWrap: {
-    width: 60,
-    height: 60,
+    width: 46,
+    height: 46,
     alignItems: "center",
     justifyContent: "center",
   },
   gradientRing: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    padding: 2.5,
+    width: 46,
+    height: 46,
+    borderRadius: RADIUS.global,
+    padding: 2,
     alignItems: "center",
     justifyContent: "center",
   },
   seenRing: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    width: 46,
+    height: 46,
+    borderRadius: RADIUS.global,
     borderWidth: 2,
     padding: 2,
     alignItems: "center",
     justifyContent: "center",
   },
   ringInner: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
+    width: 42,
+    height: 42,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
   addRing: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.global,
     borderWidth: 1.5,
     borderStyle: "dashed",
     alignItems: "center",
@@ -368,7 +369,7 @@ const s = StyleSheet.create({
     bottom: 0,
     width: 20,
     height: 20,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     borderWidth: 2,
     alignItems: "center",
     justifyContent: "center",
@@ -379,7 +380,7 @@ const s = StyleSheet.create({
     bottom: 0,
     minWidth: 18,
     height: 18,
-    borderRadius: 9,
+    borderRadius: RADIUS.global,
     borderWidth: 1.5,
     paddingHorizontal: 4,
     alignItems: "center",
@@ -397,13 +398,13 @@ const s = StyleSheet.create({
     includeFontPadding: false,
   },
   skeletonCircle: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
+    width: 38,
+    height: 38,
+    borderRadius: RADIUS.global,
   },
   skeletonLine: {
     width: 44,
     height: 10,
-    borderRadius: 5,
+    borderRadius: RADIUS.full,
   },
 });

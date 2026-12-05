@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, {
   useCallback,
@@ -6,13 +7,13 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { ActivityIndicator, Animated, KeyboardAvoidingView, Platform, Pressable, RefreshControlProps, ScrollView, StyleSheet, Switch, TextInput, TextInputProps, View } from "react-native";
+import { ActivityIndicator, Animated, KeyboardAvoidingView, Platform, Pressable, RefreshControlProps, ScrollView, StyleSheet, Switch, TextInputProps, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { alpha } from "../../theme/theme";
 import { secondaryFonts } from "../../theme/typography";
-import { Text, fonts, usePalette, UiPalette } from "./../ui";
+import { fonts, usePalette, UiPalette } from "./../ui";
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 export type Tint = readonly [string, string];
@@ -162,6 +163,16 @@ export function Page({
   );
 }
 
+/** Shared bottom action region for sticky settings actions. */
+export function SettingsFooter({ children }: { children: React.ReactNode }) {
+  const s = useSettingsStyles();
+  return (
+    <View style={[s.footer, { flexDirection: "row", alignItems: "center" }]}>
+      {children}
+    </View>
+  );
+}
+
 export function HeaderPill({
   icon,
   label,
@@ -235,6 +246,9 @@ export function SectionTitle({
   );
 }
 
+export const SettingsHeader = ScreenHeader;
+export const SettingsSection = SectionTitle;
+
 export function SectionLabel({ children }: { children: string }) {
   const s = useSettingsStyles();
   return <SairaText style={s.sectionLabel}>{children}</SairaText>;
@@ -255,6 +269,8 @@ export function Divider() {
   return <View style={s.divider} />;
 }
 
+export const SettingsDivider = Divider;
+
 export function SettingsGroup({
   danger,
   children,
@@ -265,6 +281,8 @@ export function SettingsGroup({
   const s = useSettingsStyles();
   return <View style={[s.group, danger && s.groupDanger]}>{children}</View>;
 }
+
+export const SettingsCard = SettingsGroup;
 
 export const Card = SettingsGroup;
 
@@ -493,6 +511,8 @@ export function IconTile({
   );
 }
 
+export const SettingsIconContainer = IconTile;
+
 export function Setting({
   icon,
   tint,
@@ -554,6 +574,8 @@ export function Setting({
     </Pressable>
   );
 }
+
+export const SettingsRow = Setting;
 
 export function NavRow({
   icon,
@@ -643,6 +665,8 @@ export function ToggleRow({
   );
 }
 
+export const SettingsToggle = ToggleRow;
+
 export function OptionRow({
   label,
   sub,
@@ -700,7 +724,7 @@ export function Segmented<T extends string>({
     0,
     options.findIndex((o) => o.value === value),
   );
-  const pos = useRef(new Animated.Value(idx)).current;
+  const [pos] = useState(() => new Animated.Value(idx));
 
   useEffect(() => {
     Animated.spring(pos, {
@@ -880,6 +904,67 @@ export function Button({
   );
 }
 
+export const SettingsButton = Button;
+
+export type SettingsCategoryItem = {
+  label: string;
+  path: string;
+  icon: IconName;
+};
+
+/** Horizontally scrollable settings route selector for narrow screens. */
+export function SettingsCategorySelector({
+  items,
+  activePath,
+  onSelect,
+}: {
+  items: readonly SettingsCategoryItem[];
+  activePath: string;
+  onSelect: (path: string) => void;
+}) {
+  const p = usePalette();
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 10 }}
+      accessibilityRole="tablist"
+    >
+      {items.map((item) => {
+        const active = item.path === activePath;
+        return (
+          <Pressable
+            key={item.path}
+            onPress={() => !active && onSelect(item.path)}
+            accessibilityRole="tab"
+            accessibilityLabel={item.label}
+            accessibilityState={{ selected: active }}
+            style={({ pressed }) => [
+              {
+                minHeight: 40,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 7,
+                borderWidth: 1,
+                borderColor: active ? p.primary : p.line,
+                backgroundColor: active ? alpha(p.primary, 0.12) : p.card,
+                paddingHorizontal: 13,
+                borderRadius: RADIUS.global,
+              },
+              pressed && { opacity: 0.75 },
+            ]}
+          >
+            <Ionicons name={item.icon} size={15} color={active ? p.primary : p.muted} />
+            <SairaText style={{ color: active ? p.primary : p.text2, fontSize: 13 }}>
+              {item.label}
+            </SairaText>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
 /** Footer button (Cancel / primary / danger) with loading spinner. */
 export function ActionButton({
   label,
@@ -1001,7 +1086,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
     backBtn: {
       width: 40,
       height: 40,
-      borderRadius: 20,
+      borderRadius: RADIUS.global,
       backgroundColor: p.surface,
       borderWidth: 1,
       borderColor: p.line,
@@ -1011,7 +1096,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
     headerIcon: {
       width: 40,
       height: 40,
-      borderRadius: 13,
+      borderRadius: RADIUS.global,
       backgroundColor: alpha(p.primary, 0.14),
       alignItems: "center",
       justifyContent: "center",
@@ -1038,7 +1123,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
       gap: 5,
       height: 32,
       paddingHorizontal: 12,
-      borderRadius: 16,
+      borderRadius: RADIUS.global,
     },
     pillText: {
       fontFamily: fonts.semiBold,
@@ -1089,7 +1174,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
     },
 
     group: {
-      borderRadius: 18,
+      borderRadius: RADIUS.global,
       borderWidth: 1,
       borderColor: p.line,
       backgroundColor: p.card,
@@ -1110,7 +1195,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
     iconTile: {
       width: 34,
       height: 34,
-      borderRadius: 10,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -1142,7 +1227,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
     heroRing: {
       width: 96,
       height: 96,
-      borderRadius: 48,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
       marginBottom: 6,
@@ -1150,7 +1235,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
     heroCore: {
       width: 68,
       height: 68,
-      borderRadius: 34,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -1183,7 +1268,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
     introIcon: {
       width: 42,
       height: 42,
-      borderRadius: 13,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -1210,7 +1295,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
     stepDot: {
       width: 30,
       height: 30,
-      borderRadius: 15,
+      borderRadius: RADIUS.global,
       borderWidth: 1.5,
       borderColor: p.line,
       backgroundColor: p.surface,
@@ -1233,7 +1318,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
     stepLine: {
       flex: 1,
       height: 2,
-      borderRadius: 1,
+      borderRadius: RADIUS.full,
       marginTop: 14,
       backgroundColor: p.line,
     },
@@ -1244,7 +1329,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
       flex: 1,
       maxWidth: 52,
       height: 60,
-      borderRadius: 14,
+      borderRadius: RADIUS.global,
       borderWidth: 1.5,
       borderColor: p.line,
       backgroundColor: p.surface,
@@ -1269,7 +1354,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
     radio: {
       width: 20,
       height: 20,
-      borderRadius: 10,
+      borderRadius: RADIUS.global,
       borderWidth: 2,
       borderColor: p.line,
       alignItems: "center",
@@ -1279,7 +1364,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
     radioDot: {
       width: 10,
       height: 10,
-      borderRadius: 5,
+      borderRadius: RADIUS.full,
       backgroundColor: p.primary,
     },
 
@@ -1288,13 +1373,13 @@ export const makeSettingsStyles = (p: UiPalette) =>
       alignItems: "center",
       gap: 10,
       padding: 14,
-      borderRadius: 16,
+      borderRadius: RADIUS.global,
       borderWidth: 1,
     },
     bannerIcon: {
       width: 30,
       height: 30,
-      borderRadius: 9,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -1310,7 +1395,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
     seg: {
       flexDirection: "row",
       padding: 3,
-      borderRadius: 12,
+      borderRadius: RADIUS.global,
       backgroundColor: p.surface,
     },
     segThumb: {
@@ -1318,7 +1403,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
       top: 3,
       bottom: 3,
       left: 3,
-      borderRadius: 9,
+      borderRadius: RADIUS.global,
       backgroundColor: p.card,
       shadowColor: "#000",
       shadowOpacity: 0.08,
@@ -1352,7 +1437,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
       alignItems: "center",
       gap: 8,
       backgroundColor: p.surface,
-      borderRadius: 14,
+      borderRadius: RADIUS.global,
       borderWidth: 1.5,
       borderColor: "transparent",
       paddingHorizontal: 14,
@@ -1382,7 +1467,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
 
     button: {
       height: 50,
-      borderRadius: 25,
+      borderRadius: RADIUS.global,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
@@ -1398,7 +1483,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
     actionBtn: {
       minWidth: 0,
       height: 48,
-      borderRadius: 14,
+      borderRadius: RADIUS.global,
       paddingHorizontal: 14,
       flexDirection: "row",
       alignItems: "center",

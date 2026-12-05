@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import React, { memo, useMemo, useState } from "react";
 import { ActivityIndicator, Image, Pressable, StyleSheet, View } from "react-native";
 import { Camera, Map, Marker, type CameraRef } from "@maplibre/maplibre-react-native";
@@ -108,9 +109,9 @@ export default function NativeLocationMapPreview({
 const s = StyleSheet.create({
   container: { width: "100%", overflow: "hidden" },
   empty: { alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
-  marker: { width: 44, height: 44, borderRadius: 22, borderWidth: 3, backgroundColor: "#FFFFFF", overflow: "visible", elevation: 5, shadowColor: "#000000", shadowOpacity: 0.22, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } },
-  markerImage: { width: "100%", height: "100%", borderRadius: 22 },
-  markerFallback: { flex: 1, borderRadius: 22, alignItems: "center", justifyContent: "center" },
-  liveDot: { position: "absolute", right: -1, bottom: -1, width: 13, height: 13, borderWidth: 2, borderRadius: 7 },
+  marker: { width: 44, height: 44, borderRadius: RADIUS.full, borderWidth: 3, backgroundColor: "#FFFFFF", overflow: "visible", elevation: 5, shadowColor: "#000000", shadowOpacity: 0.22, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } },
+  markerImage: { width: "100%", height: "100%", borderRadius: RADIUS.global },
+  markerFallback: { flex: 1, borderRadius: RADIUS.global, alignItems: "center", justifyContent: "center" },
+  liveDot: { position: "absolute", right: -1, bottom: -1, width: 13, height: 13, borderWidth: 2, borderRadius: RADIUS.full },
   statusOverlay: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", gap: 8, padding: 20 },
 });

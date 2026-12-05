@@ -135,7 +135,8 @@ export function useConversation(
   );
 
   const sendMessage = useCallback(
-    (payload: SendMessagePayload) => messagesStore.sendMessage(cid, payload),
+    (payload: SendMessagePayload, onUploadProgress?: (percent: number) => void) =>
+      messagesStore.sendMessage(cid, payload, onUploadProgress),
     [cid],
   );
 

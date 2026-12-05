@@ -1795,6 +1795,7 @@ export const messagesStore = {
   async sendMessage(
     userId: string,
     payload: SendMessagePayload,
+    onUploadProgress?: (percent: number) => void,
   ): Promise<ChatMessage | null> {
     const cid = String(userId);
     if (!cid) return null;
@@ -1936,11 +1937,17 @@ export const messagesStore = {
       optimistic.cryptoState = localPlaintext ? "decrypted" : "decrypting";
     }
 
-    upsertMessageInChat(cid, optimistic);
+    const deferOptimisticUntilSent = Boolean(payload.isVoice || payload.isVideo);
+    if (!deferOptimisticUntilSent) upsertMessageInChat(cid, optimistic);
     if ((wirePayload.encrypted || wirePayload.e2ee) && localPlaintext && senderId) {
       await setCachedPlaintext(senderId, clientId, localPlaintext);
     }
-    const saved = await transmitOptimistic(cid, clientId, wirePayload);
+    const saved = await transmitOptimistic(
+      cid,
+      clientId,
+      wirePayload,
+      deferOptimisticUntilSent ? onUploadProgress : undefined,
+    );
     if (saved && (saved.encrypted || saved.e2ee)) {
       if (localPlaintext) {
         const savedId = String(saved.id || saved._id || "");
@@ -3041,11 +3048,13 @@ async function transmitOptimistic(
   chatId: string,
   clientId: string,
   payload: SendMessagePayload,
+  onUploadProgress?: (percent: number) => void,
 ): Promise<ChatMessage | null> {
   try {
     const saved = await messagesApi.sendMessage(chatId, payload, {
       onProgress: (percent) => {
         patchMessageInChat(chatId, clientId, { uploadProgress: percent });
+        onUploadProgress?.(percent);
       },
     });
     const reconciled: ChatMessage = {

@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React, { memo } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
@@ -157,7 +158,7 @@ const makeStyles = (p: UiPalette) =>
     iconWrap: {
       width: 42,
       height: 42,
-      borderRadius: 13,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
       marginTop: 1,
@@ -168,7 +169,7 @@ const makeStyles = (p: UiPalette) =>
       right: -2,
       width: 10,
       height: 10,
-      borderRadius: 5,
+      borderRadius: RADIUS.full,
       backgroundColor: p.primary,
       borderWidth: 2,
     },
@@ -197,7 +198,7 @@ const makeStyles = (p: UiPalette) =>
     moreBtn: {
       width: 28,
       height: 28,
-      borderRadius: 8,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
       marginTop: -2,
@@ -220,7 +221,7 @@ const makeStyles = (p: UiPalette) =>
     catPill: {
       paddingHorizontal: 8,
       paddingVertical: 3,
-      borderRadius: 999,
+      borderRadius: RADIUS.full,
       backgroundColor: p.surface,
     },
     catText: {

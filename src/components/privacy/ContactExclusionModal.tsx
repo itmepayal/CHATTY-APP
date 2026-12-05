@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
@@ -435,7 +436,7 @@ const st = StyleSheet.create({
   headerIcon: {
     width: 40,
     height: 40,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -453,7 +454,7 @@ const st = StyleSheet.create({
   closeBtn: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -469,7 +470,7 @@ const st = StyleSheet.create({
     gap: 8,
     height: 44,
     paddingHorizontal: 13,
-    borderRadius: 13,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
   },
   searchInput: {
@@ -488,7 +489,7 @@ const st = StyleSheet.create({
   countPill: {
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
   },
   countText: {
     fontFamily: fonts.semiBold,
@@ -503,7 +504,7 @@ const st = StyleSheet.create({
   metaPill: {
     minHeight: 34,
     paddingHorizontal: 12,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -524,7 +525,7 @@ const st = StyleSheet.create({
   emptyIcon: {
     width: 56,
     height: 56,
-    borderRadius: 18,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 4,
@@ -544,18 +545,18 @@ const st = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 11,
     minHeight: 62,
-    borderRadius: 15,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
   },
   avatarImg: {
     width: 42,
     height: 42,
-    borderRadius: 21,
+    borderRadius: RADIUS.global,
   },
   avatarPlaceholder: {
     width: 42,
     height: 42,
-    borderRadius: 21,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -576,7 +577,7 @@ const st = StyleSheet.create({
   checkCircle: {
     width: 24,
     height: 24,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: 1.5,
     alignItems: "center",
     justifyContent: "center",

@@ -1,16 +1,16 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
-import React, { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import emojiCatalog from "rn-emoji-keyboard/src/assets/emojis.json";
 import {
   IconName,
-  Text,
   SURFACE,
   TEXT_2,
   MUTED,
   LINE,
   colors,
-  fonts,
   secondaryFonts,
 } from "../ui";
 
@@ -236,6 +236,15 @@ const DATA: Record<Exclude<CatKey, "recent">, string[]> = {
   ],
 };
 
+const normalizeSearchText = (value: string) =>
+  value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const SEARCHABLE_EMOJIS = emojiCatalog.flatMap((category) =>
+  category.data.map((item) => ({
+    emoji: item.emoji,
+    searchText: normalizeSearchText(`${category.title} ${item.name} ${(item.keywords || []).join(" ")}`),
+  })),
+);
+
 /* -------------------------------------------------------------------------- */
 /*  Component                                                                 */
 /* -------------------------------------------------------------------------- */
@@ -255,11 +264,51 @@ export default function EmojiPicker({
   onBackspace,
 }: Props) {
   const [cat, setCat] = useState<CatKey>(recent.length ? "recent" : "smileys");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const searchInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    const focusTimer = setTimeout(() => searchInputRef.current?.focus(), 60);
+    return () => clearTimeout(focusTimer);
+  }, [searchOpen]);
+
+  const openSearch = useCallback(() => {
+    if (searchOpen) {
+      setSearchOpen(false);
+      setSearchQuery("");
+      Keyboard.dismiss();
+      return;
+    }
+    setSearchOpen(true);
+  }, [searchOpen]);
+
+  const closeSearch = useCallback(() => {
+    setSearchQuery("");
+    setSearchOpen(false);
+    Keyboard.dismiss();
+  }, []);
+
+  const selectCategory = useCallback((category: CatKey) => {
+    setCat(category);
+    setSearchQuery("");
+    setSearchOpen(false);
+    Keyboard.dismiss();
+  }, []);
 
   const list = useMemo(
     () => (cat === "recent" ? recent : DATA[cat]),
     [cat, recent],
   );
+
+  const searchResults = useMemo(() => {
+    const query = normalizeSearchText(searchQuery.trim());
+    if (!query) return [];
+    return SEARCHABLE_EMOJIS.filter((item) => item.searchText.includes(query)).map((item) => item.emoji);
+  }, [searchQuery]);
+
+  const visibleList = searchOpen && searchQuery.trim() ? searchResults : list;
 
   return (
     <View>
@@ -290,7 +339,7 @@ export default function EmojiPicker({
           return (
             <Pressable
               key={c.key}
-              onPress={() => !disabled && setCat(c.key)}
+              onPress={() => !disabled && selectCategory(c.key)}
               accessibilityRole="tab"
               accessibilityLabel={c.label}
               accessibilityState={{ selected: on, disabled }}
@@ -304,7 +353,49 @@ export default function EmojiPicker({
             </Pressable>
           );
         })}
+        <Pressable
+          onPress={openSearch}
+          accessibilityRole="tab"
+          accessibilityLabel={searchOpen ? "Close emoji search" : "Search emojis"}
+          accessibilityState={{ selected: searchOpen }}
+          style={[s.tab, searchOpen && s.tabOn]}
+        >
+          <Ionicons
+            name={searchOpen ? "close" : "search-outline"}
+            size={19}
+            color={searchOpen ? colors.primary : MUTED}
+          />
+        </Pressable>
       </View>
+
+      {searchOpen && (
+        <View style={s.searchWrap}>
+          <Ionicons name="search-outline" size={17} color={MUTED} />
+          <TextInput
+            ref={searchInputRef}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search emojis"
+            placeholderTextColor={MUTED}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+            accessibilityLabel="Search emojis by name or keyword"
+            style={s.searchInput}
+          />
+          {!!searchQuery && (
+            <Pressable
+              onPress={closeSearch}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Clear emoji search"
+              style={s.clearSearch}
+            >
+              <Ionicons name="close-circle" size={18} color={MUTED} />
+            </Pressable>
+          )}
+        </View>
+      )}
 
       {/* Grid */}
       <ScrollView
@@ -313,10 +404,10 @@ export default function EmojiPicker({
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {list.map((e, i) => (
+        {visibleList.length ? visibleList.map((e, i) => (
           <Pressable
             key={`${e}-${i}`}
-            onPress={() => onPick(e)}
+            onPress={() => { Keyboard.dismiss(); onPick(e); }}
             accessibilityRole="button"
             accessibilityLabel={`Emoji ${e}`}
             style={({ pressed }) => [
@@ -326,7 +417,12 @@ export default function EmojiPicker({
           >
             <SairaText style={s.emoji}>{e}</SairaText>
           </Pressable>
-        ))}
+        )) : searchOpen && searchQuery.trim() ? (
+          <View style={s.emptySearch}>
+            <Ionicons name="search-outline" size={22} color={MUTED} />
+            <SairaText style={s.emptySearchText}>No emojis found</SairaText>
+          </View>
+        ) : null}
       </ScrollView>
     </View>
   );
@@ -342,7 +438,7 @@ const s = StyleSheet.create({
     paddingLeft: 14,
     paddingRight: 8,
     height: 44,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     backgroundColor: SURFACE,
   },
   previewText: {
@@ -356,7 +452,7 @@ const s = StyleSheet.create({
   backBtn: {
     width: 32,
     height: 32,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -367,6 +463,44 @@ const s = StyleSheet.create({
     marginBottom: 6,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: LINE,
+  },
+  searchWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
+    height: 42,
+    marginHorizontal: 12,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    borderRadius: RADIUS.global,
+    backgroundColor: SURFACE,
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    height: "100%",
+    paddingVertical: 0,
+    color: TEXT_2,
+    fontFamily: secondaryFonts.regular,
+    fontSize: 14,
+  },
+  clearSearch: {
+    width: 32,
+    height: 32,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptySearch: {
+    width: "100%",
+    minHeight: 110,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  emptySearchText: {
+    color: MUTED,
+    fontFamily: secondaryFonts.medium,
+    fontSize: 13,
   },
   tab: {
     flex: 1,
@@ -386,7 +520,7 @@ const s = StyleSheet.create({
   cell: {
     width: `${100 / 8}%`,
     height: 44,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },

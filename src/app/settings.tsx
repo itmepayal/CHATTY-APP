@@ -1,12 +1,13 @@
+import { RADIUS } from "../theme/radius";
 import { SairaText } from "../components/ui/SairaText";
 import React, {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import {
+  AccessibilityInfo,
   Animated,
   DimensionValue,
   Easing,
@@ -15,6 +16,7 @@ import {
   ScrollView,
   StyleProp,
   Switch,
+  TextStyle,
   View,
   ViewStyle,
 } from "react-native";
@@ -25,8 +27,6 @@ import {
   Avatar,
   EmptyState,
   IconName,
-  Text,
-  Tint,
   fonts,
   listContentStyle,
   space,
@@ -45,7 +45,12 @@ import { userApi, UserProfile } from "../lib/api/user.api";
 
 /* ───────────────────────── Data ───────────────────────── */
 
-type Group = "Account" | "Preferences" | "Support";
+type Group =
+  | "Account"
+  | "Personalization"
+  | "Messaging"
+  | "Social"
+  | "Support";
 
 type SettingItem = {
   id: string;
@@ -53,16 +58,13 @@ type SettingItem = {
   sub: string;
   value?: string;
   valueLoading?: boolean;
+  badge?: number;
   group: Group;
   icon: IconName;
-  tint: Tint;
   route?: string;
   toggle?: boolean;
   keywords: string;
 };
-
-// Avatar ka default rang (photo na ho to)
-const PROFILE_TINT: Tint = ["#FFE8D6", "#C2410C"];
 
 // Profile ek baar aa gayi to dobara screen kholne par skeleton na dikhe
 let cachedProfile: UserProfile | null = null;
@@ -77,7 +79,6 @@ const ITEMS: SettingItem[] = [
     sub: "Password, two-factor, devices",
     group: "Account",
     icon: "shield-checkmark-outline",
-    tint: ["#EDE9FE", "#6D28D9"],
     route: "/settings/security",
     keywords: "password passkey 2fa two factor login devices sessions delete",
   },
@@ -87,9 +88,26 @@ const ITEMS: SettingItem[] = [
     sub: "Last seen, profile photo, blocked",
     group: "Account",
     icon: "lock-closed-outline",
-    tint: ["#DBEAFE", "#1D4ED8"],
     route: "/settings/privacy",
     keywords: "last seen online profile photo block",
+  },
+  {
+    id: "sessions",
+    label: "Active sessions",
+    sub: "Review devices signed in to your account",
+    group: "Account",
+    icon: "phone-portrait-outline",
+    route: "/settings/sessions",
+    keywords: "devices sessions logged in activity",
+  },
+  {
+    id: "blocked",
+    label: "Blocked contacts",
+    sub: "Manage people you have blocked",
+    group: "Account",
+    icon: "person-remove-outline",
+    route: "/settings/privacy",
+    keywords: "block blocked contacts people",
   },
   {
     id: "badges",
@@ -97,90 +115,118 @@ const ITEMS: SettingItem[] = [
     sub: "Your collection, progress and featured badge",
     group: "Account",
     icon: "ribbon-outline",
-    tint: ["#FEF3C7", "#B45309"],
     route: "/badges",
     keywords: "badges achievements awards collection medals progress",
   },
   {
-    id: "receipts",
-    label: "Read receipts",
-    sub: "Let others see when you've read",
-    group: "Account",
-    icon: "checkmark-done-outline",
-    tint: ["#E0F2FE", "#0369A1"],
-    toggle: true,
-    keywords: "read receipts seen blue ticks",
-  },
-  {
     id: "notifications",
-    label: "Notifications",
+    label: "Notifications & sounds",
     sub: "Messages, groups, calls",
-    group: "Preferences",
+    group: "Personalization",
     icon: "notifications-outline",
-    tint: ["#FEF3C7", "#B45309"],
     route: "/settings/notifications-settings",
+    badge: 0,
     keywords: "alerts sound mute quiet hours do not disturb mention",
   },
   {
-    id: "push",
-    label: "Push notifications",
-    sub: "Get alerts for new messages",
-    group: "Preferences",
-    icon: "megaphone-outline",
-    tint: ["#FFEDD5", "#C2410C"],
-    toggle: true,
-    keywords: "push alerts banner",
-  },
-  {
     id: "appearance",
-    label: "Appearance",
+    label: "Appearance & themes",
     sub: "Theme, text size, bubble style",
     value: "Light",
-    group: "Preferences",
+    group: "Personalization",
     icon: "color-palette-outline",
-    tint: ["#FCE7F3", "#BE185D"],
     route: "/settings/appearance",
     keywords: "theme dark mode light font size bubble spacing",
   },
   {
     id: "chat",
-    label: "Chat settings",
-    sub: "Enter key, downloads, disappearing",
-    group: "Preferences",
+    label: "Chat preferences",
+    sub: "Downloads, disappearing messages and composer",
+    group: "Personalization",
     icon: "chatbubble-ellipses-outline",
-    tint: ["#D1FAE5", "#047857"],
     route: "/settings/chat-settings",
-    keywords: "disappearing messages archived link preview enter",
+    keywords: "disappearing messages archived link preview enter download",
+  },
+  {
+    id: "ai",
+    label: "AI & tools",
+    sub: "Composer assistant, writing preferences and accessibility",
+    group: "Personalization",
+    icon: "sparkles-outline",
+    route: "/settings/ai-tools",
+    keywords: "ai assistant writer rewrite grammar tone accessibility motion",
+  },
+  {
+    id: "receipts",
+    label: "Read receipts",
+    sub: "Let others see when you have read their messages",
+    group: "Messaging",
+    icon: "checkmark-done-outline",
+    toggle: true,
+    keywords: "read receipts seen blue ticks privacy",
+  },
+  {
+    id: "typing",
+    label: "Typing indicators",
+    sub: "Show when you are actively typing in a chat",
+    group: "Messaging",
+    icon: "ellipsis-horizontal-circle-outline",
+    toggle: true,
+    keywords: "typing indicators privacy status",
+  },
+  {
+    id: "message-preview",
+    label: "Message previews",
+    sub: "Choose what appears in notification previews",
+    group: "Messaging",
+    icon: "eye-outline",
+    route: "/settings/notifications-settings",
+    keywords: "message preview notification privacy hide",
+  },
+  {
+    id: "scheduled",
+    label: "Scheduled messages",
+    sub: "Manage upcoming auto-send messages",
+    group: "Messaging",
+    icon: "calendar-outline",
+    route: "/scheduled",
+    keywords: "scheduled messages queue timer reminder send later",
+  },
+  {
+    id: "groups",
+    label: "Groups & communities",
+    sub: "Your group conversations",
+    group: "Social",
+    icon: "people-outline",
+    route: "/groups",
+    keywords: "groups communities members",
+  },
+  {
+    id: "calls",
+    label: "Calls",
+    sub: "Recent call history",
+    group: "Social",
+    icon: "call-outline",
+    route: "/calls",
+    keywords: "calls audio video history missed incoming outgoing",
   },
   {
     id: "saved",
-    label: "Saved Messages",
-    sub: "Notes, bookmarks, folders & tags",
-    group: "Preferences",
+    label: "Saved messages",
+    sub: "Notes, bookmarks, folders and tags",
+    group: "Personalization",
     icon: "bookmark-outline",
-    tint: ["#FEF3C7", "#B45309"],
     route: "/saved",
     keywords: "saved messages vault notes bookmarks folders tags",
   },
   {
     id: "gifts",
-    label: "Gift Store & Wallet",
+    label: "Gift store & wallet",
     sub: "Browse gifts, coins and activity",
-    group: "Preferences",
+    group: "Personalization",
     icon: "gift-outline",
-    tint: ["#FCE7F3", "#BE185D"],
     route: "/gifts",
     keywords: "gifts coins wallet favorites marketplace",
-  },
-  {
-    id: "scheduled",
-    label: "Scheduled Messages",
-    sub: "Manage upcoming auto-send messages",
-    group: "Preferences",
-    icon: "calendar-outline",
-    tint: ["#EDE9FE", "#6D28D9"],
-    route: "/scheduled",
-    keywords: "scheduled messages queue timer reminder send later",
   },
   {
     id: "help",
@@ -188,15 +234,18 @@ const ITEMS: SettingItem[] = [
     sub: "FAQ, contact us, report a problem",
     group: "Support",
     icon: "help-circle-outline",
-    tint: ["#FFE8D6", "#C2410C"],
     route: "/settings/help",
     keywords: "faq contact feedback report bug about version",
   },
 ];
 
-const TABS = ["All", "Account", "Preferences", "Support"] as const;
-type Tab = (typeof TABS)[number];
-const GROUPS: Group[] = ["Account", "Preferences", "Support"];
+const GROUPS: Group[] = [
+  "Account",
+  "Personalization",
+  "Messaging",
+  "Social",
+  "Support",
+];
 
 const prettyName = (n: string) => n.charAt(0).toUpperCase() + n.slice(1);
 
@@ -215,7 +264,7 @@ const useStyles = makeUseStyles((t) => ({
     marginHorizontal: space.screen,
     marginTop: 16,
     padding: 14,
-    borderRadius: 20,
+    borderRadius: RADIUS.global,
     backgroundColor: t.colors.card,
     borderWidth: 1,
     borderColor: t.colors.hairline,
@@ -247,21 +296,9 @@ const useStyles = makeUseStyles((t) => ({
   avatarImg: {
     width: PROFILE_AVATAR,
     height: PROFILE_AVATAR,
-    borderRadius: PROFILE_AVATAR / 2,
+    borderRadius: RADIUS.full,
     backgroundColor: alpha(t.colors.muted, 0.15),
   },
-  onlineDot: {
-    position: "absolute",
-    right: 0,
-    bottom: 0,
-    width: 13,
-    height: 13,
-    borderRadius: 7,
-    backgroundColor: "#22C55E",
-    borderWidth: 2,
-    borderColor: t.colors.card,
-  },
-
   /* Skeleton (profile card jitni hi height, taaki layout jump na ho) */
   skelLines: { gap: 4 },
   skelChevron: { marginLeft: 8 },
@@ -281,7 +318,7 @@ const useStyles = makeUseStyles((t) => ({
   },
   card: {
     marginHorizontal: space.screen,
-    borderRadius: 18,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     borderColor: t.colors.hairline,
     backgroundColor: t.colors.card,
@@ -308,7 +345,7 @@ const useStyles = makeUseStyles((t) => ({
   iconBox: {
     width: ICON_BOX,
     height: ICON_BOX,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -349,7 +386,7 @@ const useStyles = makeUseStyles((t) => ({
   logoutIcon: {
     width: ICON_BOX,
     height: ICON_BOX,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: alpha(t.colors.error, 0.1),
@@ -390,9 +427,29 @@ function Bone({
   style?: StyleProp<ViewStyle>;
 }) {
   const { colors } = useTheme();
-  const pulse = useRef(new Animated.Value(0)).current;
+  const [pulse] = useState(() => new Animated.Value(0));
+  const [reduceMotion, setReduceMotion] = useState(false);
 
   useEffect(() => {
+    let active = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
+      if (active) setReduceMotion(enabled);
+    });
+    const subscription = AccessibilityInfo.addEventListener(
+      "reduceMotionChanged",
+      setReduceMotion,
+    );
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      pulse.setValue(0);
+      return;
+    }
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulse, {
@@ -411,7 +468,7 @@ function Bone({
     );
     loop.start();
     return () => loop.stop();
-  }, [pulse]);
+  }, [pulse, reduceMotion]);
 
   const opacity = pulse.interpolate({
     inputRange: [0, 1],
@@ -426,7 +483,7 @@ function Bone({
           height,
           borderRadius: radius,
           backgroundColor: alpha(colors.muted, 0.18),
-          opacity,
+          opacity: reduceMotion ? 0.75 : opacity,
         },
         style,
       ]}
@@ -481,49 +538,70 @@ function ProfileSkeleton() {
 
 function ProfileCard({
   profile,
+  loadError,
   onPress,
+  onRetry,
 }: {
   profile: UserProfile | null;
+  loadError: boolean;
   onPress: () => void;
+  onRetry: () => void;
 }) {
   const st = useStyles();
   const p = usePalette();
 
   const name = profile?.fullName?.trim() || "Your profile";
   const username = profile?.username?.trim();
-  const email = profile?.email || "Tap to edit your profile";
+  const email = loadError && !profile
+    ? "Profile could not load · Retry"
+    : profile?.email?.trim() || "Email not added";
   const avatarUrl = profile?.avatar?.url;
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={loadError && !profile ? onRetry : onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${name}. ${email}. Edit profile`}
+      accessibilityLabel={
+        loadError && !profile
+          ? "Profile could not load. Retry loading profile"
+          : `${name}. ${email}. Edit profile`
+      }
       style={({ pressed }) => [st.profile, pressed && st.profilePressed]}
     >
-      {avatarUrl ? (
+      {avatarUrl && failedAvatarUrl !== avatarUrl ? (
         <View style={st.avatarWrap}>
-          <Image source={{ uri: avatarUrl }} style={st.avatarImg} />
-          <View style={st.onlineDot} />
+          <Image
+            source={{ uri: avatarUrl }}
+            style={st.avatarImg}
+            onError={() => setFailedAvatarUrl(avatarUrl)}
+            accessibilityLabel={`${name} profile photo`}
+          />
         </View>
       ) : (
-        <Avatar name={name} tint={PROFILE_TINT} size={PROFILE_AVATAR} online />
+        <Avatar
+          name={name}
+          tint={[alpha(p.primary, 0.15), p.primary]}
+          size={PROFILE_AVATAR}
+        />
       )}
 
       <View style={st.profileBody}>
         <SairaText style={st.profileName} numberOfLines={1}>
           {name}
         </SairaText>
-        {username ? (
-          <SairaText style={st.profileUser} numberOfLines={1}>
-            @{username}
-          </SairaText>
-        ) : null}
+        <SairaText style={st.profileUser} numberOfLines={1}>
+          {username ? `@${username}` : "Username not set"}
+        </SairaText>
         <SairaText style={st.profileEmail} numberOfLines={1}>
           {email}
         </SairaText>
       </View>
-      <Ionicons name="chevron-forward" size={18} color={p.muted} />
+      {loadError && !profile ? (
+        <Ionicons name="refresh-outline" size={18} color={p.primary} />
+      ) : (
+        <Ionicons name="chevron-forward" size={18} color={p.muted} />
+      )}
     </Pressable>
   );
 }
@@ -532,51 +610,86 @@ type RowProps = {
   item: SettingItem;
   last: boolean;
   on: boolean;
+  query: string;
   onOpen: (path: string) => void;
   onToggle: (id: string, v: boolean) => void;
 };
 
-function SettingRow({ item, last, on, onOpen, onToggle }: RowProps) {
+function HighlightedText({
+  text,
+  query,
+  style,
+  numberOfLines = 1,
+}: {
+  text: string;
+  query: string;
+  style: StyleProp<TextStyle>;
+  numberOfLines?: number;
+}) {
+  const p = usePalette();
+  const { colors } = useTheme();
+  const needle = query.trim();
+  const index = needle ? text.toLowerCase().indexOf(needle.toLowerCase()) : -1;
+  if (index < 0) return <SairaText style={style} numberOfLines={numberOfLines}>{text}</SairaText>;
+  return (
+    <SairaText style={style} numberOfLines={numberOfLines}>
+      {text.slice(0, index)}
+      <SairaText
+        style={{
+          color: p.primary,
+          backgroundColor: alpha(colors.primary, 0.14),
+          fontFamily: fonts.semiBold,
+        }}
+      >
+        {text.slice(index, index + needle.length)}
+      </SairaText>
+      {text.slice(index + needle.length)}
+    </SairaText>
+  );
+}
+
+function SettingRow({ item, last, on, query, onOpen, onToggle }: RowProps) {
   const st = useStyles();
   const p = usePalette();
   const { colors } = useTheme();
 
   const left = (
     <>
-      <View style={[st.iconBox, { backgroundColor: item.tint[0] }]}>
-        <Ionicons name={item.icon} size={18} color={item.tint[1]} />
+      <View style={[st.iconBox, { backgroundColor: alpha(colors.primary, 0.12) }]}>
+        <Ionicons name={item.icon} size={18} color={colors.primary} />
       </View>
       <View style={st.rowBody}>
-        <SairaText style={st.rowTitle} numberOfLines={1}>
-          {item.label}
-        </SairaText>
-        <SairaText style={st.rowSub} numberOfLines={1}>
-          {item.sub}
-        </SairaText>
+        <HighlightedText text={item.label} query={query} style={st.rowTitle} />
+        <HighlightedText text={item.sub} query={query} style={st.rowSub} />
       </View>
     </>
   );
 
   if (item.toggle) {
     return (
-      <Pressable
-        onPress={() => onToggle(item.id, !on)}
-        accessibilityRole="switch"
-        accessibilityState={{ checked: on }}
-        accessibilityLabel={`${item.label}. ${item.sub}`}
-        style={({ pressed }) => [st.row, pressed && st.rowPressed]}
-      >
-        {left}
-        <View style={st.rowRight}>
-          <Switch
-            value={on}
-            onValueChange={(v) => onToggle(item.id, v)}
-            trackColor={{ false: colors.border, true: colors.primary }}
-            thumbColor="#FFFFFF"
-          />
-        </View>
+      <View style={st.row}>
+        <Pressable
+          onPress={() => onToggle(item.id, !on)}
+          accessibilityRole="button"
+          accessibilityLabel={`${item.label}. ${item.sub}`}
+          style={({ pressed }) => [
+            { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center" },
+            pressed && st.rowPressed,
+          ]}
+        >
+          {left}
+        </Pressable>
+        <Switch
+          value={on}
+          onValueChange={(v) => onToggle(item.id, v)}
+          accessibilityRole="switch"
+          accessibilityLabel={item.label}
+          accessibilityState={{ checked: on }}
+          trackColor={{ false: colors.border, true: colors.primary }}
+          thumbColor={colors.white}
+        />
         {!last && <View style={st.rowDivider} />}
-      </Pressable>
+      </View>
     );
   }
 
@@ -592,7 +705,13 @@ function SettingRow({ item, last, on, onOpen, onToggle }: RowProps) {
     >
       {left}
       <View style={st.rowRight}>
-        {item.valueLoading ? (
+        {item.badge ? (
+          <View style={{ minWidth: 20, height: 20, borderRadius: RADIUS.global, paddingHorizontal: 6, alignItems: "center", justifyContent: "center", backgroundColor: alpha(colors.primary, 0.12), marginRight: 6 }}>
+            <SairaText style={{ color: colors.primary, fontFamily: fonts.semiBold, fontSize: 10 }}>
+              {item.badge > 99 ? "99+" : item.badge}
+            </SairaText>
+          </View>
+        ) : item.valueLoading ? (
           <Bone width={42} height={12} radius={6} style={{ marginRight: 8 }} />
         ) : item.value ? (
           <SairaText style={st.rowValue}>{item.value}</SairaText>
@@ -621,16 +740,28 @@ export default function Settings() {
   );
   const openLogout = useCallback(() => go("/settings/logout"), [go]);
 
-  const [tab, setTab] = useState<Tab>("All");
   const [query, setQuery] = useState("");
-  const [flags, setFlags] = useState<Record<string, boolean>>({
-    push: true,
-  });
 
   /* ── user profile (asli data) ── */
   const [profile, setProfile] = useState<UserProfile | null>(cachedProfile);
   // Skeleton sirf tab jab cache bhi khali ho (pehli baar)
   const [profileLoading, setProfileLoading] = useState(!cachedProfile);
+  const [profileError, setProfileError] = useState(false);
+
+  const retryProfile = useCallback(async () => {
+    setProfileLoading(true);
+    setProfileError(false);
+    try {
+      const user = await userApi.getProfile();
+      if (!user) throw new Error("Profile unavailable");
+      cachedProfile = user;
+      setProfile(user);
+    } catch {
+      setProfileError(true);
+    } finally {
+      setProfileLoading(false);
+    }
+  }, []);
 
   // Tabs me screen mounted rehti hai, isliye har focus par naya data lo
   // (Edit profile se wapas aate hi naam/photo update dikhe)
@@ -644,10 +775,15 @@ export default function Settings() {
           const u = await userApi.getProfile();
           if (u) {
             cachedProfile = u;
-            if (alive) setProfile(u);
+            if (alive) {
+              setProfile(u);
+              setProfileError(false);
+            }
+          } else if (alive) {
+            setProfileError(true);
           }
         } catch {
-          // error par purana data hi dikhta rahe
+          if (alive) setProfileError(true);
         } finally {
           if (alive) setProfileLoading(false);
         }
@@ -659,19 +795,21 @@ export default function Settings() {
   );
 
   const q = query.trim().toLowerCase();
-  const showExtras = !q && tab === "All"; // profile + logout sirf default view me
-
   const setFlag = useCallback((id: string, v: boolean) => {
     if (id === "receipts") {
       void privacyStore.setPrivacy("readReceipts", v);
       return;
     }
-    setFlags((f) => ({ ...f, [id]: v }));
+    if (id === "typing") {
+      void privacyStore.setPrivacy("typingIndicator", v);
+    }
   }, []);
 
   const items = useMemo<SettingItem[]>(
     () =>
       ITEMS.map((i) => {
+        if (i.id === "notifications")
+          return { ...i, badge: unreadNotifications };
         if (i.id === "appearance")
           return { ...i, value: prettyName(themeName) };
         if (i.id === "account") {
@@ -688,12 +826,11 @@ export default function Settings() {
         }
         return i;
       }),
-    [themeName, profile, profileLoading, tfState.twoFactorEnabled],
+    [themeName, profile, profileLoading, tfState.twoFactorEnabled, unreadNotifications],
   );
 
   const sections = useMemo(() => {
     const filtered = items.filter((i) => {
-      if (tab !== "All" && i.group !== tab) return false;
       if (!q) return true;
       return (
         i.label.toLowerCase().includes(q) ||
@@ -706,23 +843,19 @@ export default function Settings() {
       title: g,
       data: filtered.filter((i) => i.group === g),
     })).filter((s) => s.data.length > 0);
-  }, [items, q, tab]);
+  }, [items, q]);
 
   const showSkeleton = profileLoading && !profile;
 
   return (
     <View style={{ flex: 1, backgroundColor: p.bg }}>
-      <StatusBar style={p.onPrimary === "#FFFFFF" ? "light" : "dark"} />
+      <StatusBar style={p.isDarkBg ? "light" : "dark"} />
 
       <SettingsHeader
         title="Settings"
-        subtitle="Manage your account and app"
+        subtitle="Manage your account and preferences."
         query={query}
         onChangeQuery={setQuery}
-        tabs={TABS}
-        activeTab={tab}
-        onChangeTab={setTab}
-        onLogout={openLogout}
         onBell={() => go("/notifications")}
         bellDot={unreadNotifications > 0}
         bellCount={unreadNotifications}
@@ -733,15 +866,16 @@ export default function Settings() {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={listContentStyle}
       >
-        {showExtras &&
-          (showSkeleton ? (
-            <ProfileSkeleton />
-          ) : (
-            <ProfileCard
-              profile={profile}
-              onPress={() => go("/settings/profile")}
-            />
-          ))}
+        {showSkeleton ? (
+          <ProfileSkeleton />
+        ) : (
+          <ProfileCard
+            profile={profile}
+            loadError={profileError}
+            onPress={() => go("/settings/profile")}
+            onRetry={() => void retryProfile()}
+          />
+        )}
 
         {sections.length === 0 ? (
           <EmptyState
@@ -763,10 +897,13 @@ export default function Settings() {
                     key={item.id}
                     item={item}
                     last={i === sec.data.length - 1}
+                    query={query}
                     on={
                       item.id === "receipts"
                         ? privacyState.readReceipts
-                        : !!flags[item.id]
+                        : item.id === "typing"
+                          ? privacyState.typingIndicator
+                          : false
                     }
                     onOpen={go}
                     onToggle={setFlag}
@@ -777,29 +914,25 @@ export default function Settings() {
           ))
         )}
 
-        {showExtras && (
-          <>
-            <View style={[st.card, st.logoutCard]}>
-              <Pressable
-                onPress={openLogout}
-                accessibilityRole="button"
-                accessibilityLabel="Log out"
-                style={({ pressed }) => [
-                  st.logoutRow,
-                  pressed && st.logoutPressed,
-                ]}
-              >
-                <View style={st.logoutIcon}>
-                  <Ionicons name="log-out-outline" size={18} color={p.danger} />
-                </View>
-                <SairaText style={st.logoutText}>Log out</SairaText>
-                <Ionicons name="chevron-forward" size={16} color={p.danger} />
-              </Pressable>
+        <View style={[st.card, st.logoutCard]}>
+          <Pressable
+            onPress={openLogout}
+            accessibilityRole="button"
+            accessibilityLabel="Log out"
+            style={({ pressed }) => [
+              st.logoutRow,
+              pressed && st.logoutPressed,
+            ]}
+          >
+            <View style={st.logoutIcon}>
+              <Ionicons name="log-out-outline" size={18} color={p.danger} />
             </View>
+            <SairaText style={st.logoutText}>Log out</SairaText>
+            <Ionicons name="chevron-forward" size={16} color={p.danger} />
+          </Pressable>
+        </View>
 
-            <SairaText style={st.version}>Chatty v1.0.0</SairaText>
-          </>
-        )}
+        <SairaText style={st.version}>Chatty v1.0.0</SairaText>
       </ScrollView>
     </View>
   );

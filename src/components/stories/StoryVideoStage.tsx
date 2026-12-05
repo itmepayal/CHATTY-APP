@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
@@ -336,7 +337,7 @@ const st = StyleSheet.create({
   loadingPill: {
     width: 48,
     height: 48,
-    borderRadius: 24,
+    borderRadius: RADIUS.global,
     backgroundColor: "rgba(15,23,42,0.72)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.18)",
@@ -373,7 +374,7 @@ const st = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
   },
   actionText: {
     fontFamily: fonts.semiBold,

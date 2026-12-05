@@ -1,3 +1,4 @@
+import { RADIUS } from "../theme/radius";
 import { SairaText } from "../components/ui/SairaText";
 import React, { useCallback, useMemo, useState } from "react";
 import { Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
@@ -105,6 +106,15 @@ export default function ScheduledMessagesScreen() {
   );
 
   const [filterKind, setFilterKind] = useState<FilterKind>("All");
+  const [expandedMessageIds, setExpandedMessageIds] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleExpandedMessage = useCallback((messageId: string) => {
+    setExpandedMessageIds((current) => {
+      const next = new Set(current);
+      if (next.has(messageId)) next.delete(messageId);
+      else next.add(messageId);
+      return next;
+    });
+  }, []);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
@@ -412,11 +422,13 @@ export default function ScheduledMessagesScreen() {
             onOpenViewOnce={noopVoid}
             onOpenImagePreview={setPreviewImageUri}
             onRetrySend={noopVoid}
+            expandedMessageIds={expandedMessageIds}
+            onToggleExpandedMessage={toggleExpandedMessage}
           />
         </View>
       );
     },
-    [currentUserId, searchOpen, searchQuery, timelineEntries, tokens],
+    [currentUserId, searchOpen, searchQuery, timelineEntries, tokens, expandedMessageIds, toggleExpandedMessage],
   );
 
   const editRecipientLabel = useMemo(() => {
@@ -955,7 +967,7 @@ const s = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: StyleSheet.hairlineWidth,
     maxWidth: "100%",
   },
@@ -966,7 +978,7 @@ const s = StyleSheet.create({
     includeFontPadding: false,
   },
   sheetPreview: {
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -999,7 +1011,7 @@ const s = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 8,
     paddingVertical: 9,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
   },
   recipientName: {
     fontFamily: fonts.semiBold,
@@ -1029,7 +1041,7 @@ const s = StyleSheet.create({
     zIndex: 10,
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: RADIUS.global,
     backgroundColor: "rgba(255,255,255,0.2)",
     alignItems: "center",
     justifyContent: "center",

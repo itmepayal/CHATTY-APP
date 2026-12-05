@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -26,6 +27,45 @@ import {
 } from "../../lib/api/badges.api";
 import { badgesStore, useBadgesStore } from "../../lib/badges/badgesStore";
 import { alpha } from "../../theme/theme";
+
+function DetailPill({ text, tone }: { text: string; tone?: string }) {
+  const p = usePalette();
+  const color = tone || p.primary;
+  return (
+    <View style={[s.pill, { backgroundColor: alpha(color, 0.12) }]}>
+      <SairaText
+        style={{ color, fontSize: 11, textTransform: "capitalize" }}
+      >
+        {text}
+      </SairaText>
+    </View>
+  );
+}
+
+function DetailInfoRow({
+  title,
+  value,
+  icon,
+}: {
+  title: string;
+  value: string;
+  icon: keyof typeof Ionicons.glyphMap;
+}) {
+  const p = usePalette();
+  return (
+    <View style={s.infoRow}>
+      <Ionicons name={icon} size={18} color={p.primary} />
+      <View style={{ flex: 1 }}>
+        <SairaText style={{ color: p.text, fontFamily: fonts.semiBold }}>
+          {title}
+        </SairaText>
+        <SairaText style={{ color: p.muted, fontSize: 13 }}>
+          {value}
+        </SairaText>
+      </View>
+    </View>
+  );
+}
 
 export default function BadgeDetailScreen() {
   const p = usePalette();
@@ -178,42 +218,6 @@ export default function BadgeDetailScreen() {
     }
   };
 
-  function Pill({ text, tone = p.primary }: { text: string; tone?: string }) {
-    return (
-      <View style={[s.pill, { backgroundColor: alpha(tone, 0.12) }]}>
-        <SairaText
-          style={{ color: tone, fontSize: 11, textTransform: "capitalize" }}
-        >
-          {text}
-        </SairaText>
-      </View>
-    );
-  }
-
-  function InfoRow({
-    title,
-    value,
-    icon,
-  }: {
-    title: string;
-    value: string;
-    icon: keyof typeof Ionicons.glyphMap;
-  }) {
-    return (
-      <View style={s.infoRow}>
-        <Ionicons name={icon} size={18} color={p.primary} />
-        <View style={{ flex: 1 }}>
-          <SairaText style={{ color: p.text, fontFamily: fonts.semiBold }}>
-            {title}
-          </SairaText>
-          <SairaText style={{ color: p.muted, fontSize: 13 }}>
-            {value}
-          </SairaText>
-        </View>
-      </View>
-    );
-  }
-
   const showNonBlockingError = Boolean(error && !award);
 
   return (
@@ -254,14 +258,16 @@ export default function BadgeDetailScreen() {
               </SairaText>
               <View style={s.chips}>
                 {badge.category ? (
-                  <Pill text={badge.category.replaceAll("_", " ")} />
+                  <DetailPill text={badge.category.replaceAll("_", " ")} />
                 ) : null}
-                {badge.rarity ? <Pill text={badge.rarity} /> : null}
-                <Pill
+                {badge.rarity ? <DetailPill text={badge.rarity} /> : null}
+                <DetailPill
                   text={award ? "Earned" : "Locked"}
                   tone={award ? p.online : p.muted}
                 />
-                {isFeatured ? <Pill text="Featured" tone={p.primary} /> : null}
+                {isFeatured ? (
+                  <DetailPill text="Featured" tone={p.primary} />
+                ) : null}
               </View>
             </View>
 
@@ -271,7 +277,7 @@ export default function BadgeDetailScreen() {
                 { backgroundColor: p.card, borderColor: p.line },
               ]}
             >
-              <InfoRow
+              <DetailInfoRow
                 title="How to earn it"
                 value={
                   badge.criteria?.description ||
@@ -280,28 +286,28 @@ export default function BadgeDetailScreen() {
                 icon="checkmark-circle-outline"
               />
               {badge.criteria?.threshold != null ? (
-                <InfoRow
+                <DetailInfoRow
                   title="Target"
                   value={String(badge.criteria.threshold)}
                   icon="flag-outline"
                 />
               ) : null}
               {award?.unlockedAt ? (
-                <InfoRow
+                <DetailInfoRow
                   title="Earned on"
                   value={new Date(award.unlockedAt).toLocaleDateString()}
                   icon="calendar-outline"
                 />
               ) : null}
               {badge.rewards?.coins ? (
-                <InfoRow
+                <DetailInfoRow
                   title="Coin reward"
                   value={`${badge.rewards.coins} coins`}
                   icon="sparkles-outline"
                 />
               ) : null}
               {badge.rewards?.title ? (
-                <InfoRow
+                <DetailInfoRow
                   title="Profile title"
                   value={badge.rewards.title}
                   icon="ribbon-outline"
@@ -406,7 +412,7 @@ const s = StyleSheet.create({
   hero: {
     alignItems: "center",
     borderWidth: 1,
-    borderRadius: 22,
+    borderRadius: RADIUS.global,
     padding: 24,
     gap: 10,
   },
@@ -418,19 +424,19 @@ const s = StyleSheet.create({
     gap: 7,
     marginTop: 3,
   },
-  pill: { borderRadius: 20, paddingHorizontal: 11, paddingVertical: 6 },
+  pill: { borderRadius: RADIUS.global, paddingHorizontal: 11, paddingVertical: 6 },
   infoCard: {
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 18,
+    borderRadius: RADIUS.global,
     padding: 15,
     gap: 14,
   },
   infoRow: { flexDirection: "row", alignItems: "flex-start", gap: 11 },
-  progressTrack: { height: 7, borderRadius: 4, overflow: "hidden" },
-  progressFill: { height: "100%", borderRadius: 4 },
+  progressTrack: { height: 7, borderRadius: RADIUS.full, overflow: "hidden" },
+  progressFill: { height: "100%", borderRadius: RADIUS.full },
   action: {
     minHeight: 48,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -443,7 +449,7 @@ const s = StyleSheet.create({
     gap: 12,
   },
   retryBtn: {
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     paddingHorizontal: 16,
     paddingVertical: 8,
   },

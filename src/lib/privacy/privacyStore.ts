@@ -16,6 +16,8 @@ import { toast } from "../../components/toast/toastService";
 export type PrivacyStoreState = {
   privacy: PrivacySettings;
   blockedUsers: BlockedUserItem[];
+  favoriteUserIds: string[];
+  savingFavoriteIds: string[];
   contacts: PrivacyContactItem[];
   groups: PrivacyGroupSummary[];
   loading: boolean;
@@ -42,6 +44,8 @@ const DEFAULT_PRIVACY = normalizePrivacySettings({});
 const INITIAL_STATE: PrivacyStoreState = {
   privacy: DEFAULT_PRIVACY,
   blockedUsers: [],
+  favoriteUserIds: [],
+  savingFavoriteIds: [],
   contacts: [],
   groups: [],
   loading: false,
@@ -67,6 +71,7 @@ const privacySyncListeners = new Set<(p: PrivacySettings) => void>();
 
 let loadSeq = 0;
 let blockedSeq = 0;
+let relationSeq = 0;
 let contactsSeq = 0;
 let groupsSeq = 0;
 let socketUnsubscribe: (() => void) | null = null;
@@ -194,9 +199,13 @@ const attachRealtimeListeners = () => {
       void savePrivacyCache(normalized);
       emitPrivacySync(normalized);
     },
-    onRelationsUpdated({ blockedUsers }) {
+    onRelationsUpdated({ blockedUsers, favorites }) {
+      relationSeq += 1;
       if (Array.isArray(blockedUsers)) {
         void privacyStore.fetchBlockedUsers();
+      }
+      if (Array.isArray(favorites)) {
+        setState({ favoriteUserIds: [...new Set(favorites.map(String))] });
       }
     },
   });
@@ -314,6 +323,18 @@ export const privacyStore = {
         blockedError: formatPrivacyError(e, "Failed to load blocked contacts."),
       });
       return state.blockedUsers;
+    }
+  },
+
+  async fetchMyRelations(): Promise<void> {
+    const seq = ++relationSeq;
+    try {
+      const relations = await privacyApi.getMyRelations();
+      if (seq !== relationSeq) return;
+      setState({ favoriteUserIds: relations.favorites });
+    } catch (e: unknown) {
+      // Keep the last known relationship state; actions surface their own errors.
+      console.warn("[privacyStore] failed to refresh user relations:", e);
     }
   },
 
@@ -522,8 +543,9 @@ export const privacyStore = {
   ): Promise<boolean> {
     const cleanId = userId.trim();
     if (!cleanId) return false;
+    relationSeq += 1;
     const prevBlocked = state.blockedUsers;
-
+    const prevFavorites = state.favoriteUserIds;
     if (!prevBlocked.some((u) => u.id === cleanId)) {
       const optimisticUser: BlockedUserItem = {
         id: cleanId,
@@ -535,6 +557,7 @@ export const privacyStore = {
       };
       setState({
         blockedUsers: [optimisticUser, ...prevBlocked],
+        favoriteUserIds: prevFavorites.filter((id) => id !== cleanId),
         blockedError: undefined,
         savingCount: state.savingCount + 1,
       });
@@ -543,9 +566,10 @@ export const privacyStore = {
     }
 
     try {
-      await privacyApi.blockUser(cleanId);
+      const relations = await privacyApi.blockUser(cleanId);
       setState((prev) => ({
         ...prev,
+        favoriteUserIds: relations.favorites,
         savingCount: Math.max(0, prev.savingCount - 1),
         lastSavedAt: Date.now(),
       }));
@@ -562,6 +586,7 @@ export const privacyStore = {
       setState((prev) => ({
         ...prev,
         blockedUsers: prevBlocked,
+        favoriteUserIds: prevFavorites,
         savingCount: Math.max(0, prev.savingCount - 1),
         blockedError: errMsg,
       }));
@@ -573,6 +598,7 @@ export const privacyStore = {
   async unblockUser(userId: string): Promise<boolean> {
     const cleanId = userId.trim();
     if (!cleanId) return false;
+    relationSeq += 1;
     const prevBlocked = state.blockedUsers;
 
     setState((prev) => ({
@@ -583,9 +609,10 @@ export const privacyStore = {
     }));
 
     try {
-      await privacyApi.unblockUser(cleanId);
+      const relations = await privacyApi.unblockUser(cleanId);
       setState((prev) => ({
         ...prev,
+        favoriteUserIds: relations.favorites,
         savingCount: Math.max(0, prev.savingCount - 1),
         lastSavedAt: Date.now(),
       }));
@@ -604,9 +631,37 @@ export const privacyStore = {
     }
   },
 
+  async setUserFavorite(userId: string, favorite: boolean): Promise<boolean> {
+    const cleanId = userId.trim();
+    if (!cleanId || state.savingFavoriteIds.includes(cleanId)) return false;
+    relationSeq += 1;
+    setState((prev) => ({
+      ...prev,
+      savingFavoriteIds: [...new Set([...prev.savingFavoriteIds, cleanId])],
+    }));
+    try {
+      const relations = await privacyApi.setFavorite(cleanId, favorite);
+      setState((prev) => ({
+        ...prev,
+        favoriteUserIds: relations.favorites,
+        savingFavoriteIds: prev.savingFavoriteIds.filter((id) => id !== cleanId),
+      }));
+      toast.success(favorite ? "Added to favorites" : "Removed from favorites");
+      return true;
+    } catch (e: unknown) {
+      setState((prev) => ({
+        ...prev,
+        savingFavoriteIds: prev.savingFavoriteIds.filter((id) => id !== cleanId),
+      }));
+      toast.error(formatPrivacyError(e, "Could not update favorites."));
+      return false;
+    }
+  },
+
   reset({ clearStorage = false }: { clearStorage?: boolean } = {}) {
     loadSeq += 1;
     blockedSeq += 1;
+    relationSeq += 1;
     contactsSeq += 1;
     groupsSeq += 1;
     detachRealtimeListeners();

@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../../components/ui/SairaText";
 import React, {
   useCallback,
@@ -6,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Animated, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, UIManager, View, useWindowDimensions } from "react-native";
+import { Animated, DeviceEventEmitter, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, UIManager, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
@@ -112,6 +113,11 @@ export function useAppearance() {
     return () => {
       active = false;
     };
+  }, []);
+
+  useEffect(() => {
+    const subscription = DeviceEventEmitter.addListener("app-appearance-updated", (appearance: Appearance) => setState({ ...APPEARANCE_DEFAULTS, ...appearance }));
+    return () => subscription.remove();
   }, []);
 
   const update = useCallback(
@@ -649,7 +655,7 @@ const makeStyles = (p: UiPalette) =>
     },
     card: {
       padding: 7,
-      borderRadius: 14,
+      borderRadius: RADIUS.global,
       borderWidth: 1.5,
       borderColor: p.line,
       backgroundColor: p.card,
@@ -657,17 +663,17 @@ const makeStyles = (p: UiPalette) =>
     cardOn: { borderColor: p.primary },
     mock: {
       height: 84,
-      borderRadius: 9,
+      borderRadius: RADIUS.global,
       borderWidth: 1,
       padding: 7,
       gap: 5,
       overflow: "hidden",
     },
     mockHead: { flexDirection: "row", alignItems: "center", gap: 6 },
-    mockAvatar: { width: 13, height: 13, borderRadius: 7 },
-    mockLine: { height: 3, borderRadius: 2 },
-    mockDot: { width: 5, height: 5, borderRadius: 3 },
-    mockBubble: { height: 13, borderRadius: 7 },
+    mockAvatar: { width: 13, height: 13, borderRadius: RADIUS.full },
+    mockLine: { height: 3, borderRadius: RADIUS.full },
+    mockDot: { width: 5, height: 5, borderRadius: RADIUS.full },
+    mockBubble: { height: 13, borderRadius: RADIUS.full },
     cardFoot: {
       flexDirection: "row",
       alignItems: "center",
@@ -693,7 +699,7 @@ const makeStyles = (p: UiPalette) =>
     checkOff: {
       width: 18,
       height: 18,
-      borderRadius: 9,
+      borderRadius: RADIUS.global,
       borderWidth: 1.5,
       borderColor: p.line,
       alignItems: "center",
@@ -705,7 +711,7 @@ const makeStyles = (p: UiPalette) =>
       left: -1.5,
       width: 18,
       height: 18,
-      borderRadius: 9,
+      borderRadius: RADIUS.global,
       backgroundColor: p.primary,
       alignItems: "center",
       justifyContent: "center",
@@ -713,7 +719,7 @@ const makeStyles = (p: UiPalette) =>
     moreBtn: {
       marginTop: 12,
       height: 40,
-      borderRadius: 12,
+      borderRadius: RADIUS.global,
       backgroundColor: p.surface,
       flexDirection: "row",
       alignItems: "center",
@@ -733,7 +739,7 @@ const makeStyles = (p: UiPalette) =>
       alignItems: "center",
       paddingVertical: 16,
       paddingHorizontal: 12,
-      borderRadius: 20,
+      borderRadius: RADIUS.global,
       backgroundColor: alpha(p.primary, 0.08),
       borderWidth: 1,
       borderColor: alpha(p.primary, 0.18),
@@ -741,7 +747,7 @@ const makeStyles = (p: UiPalette) =>
     phone: {
       width: "86%",
       maxWidth: 300,
-      borderRadius: 26,
+      borderRadius: RADIUS.global,
       borderWidth: 5,
       borderColor: alpha(p.text, 0.85),
       backgroundColor: alpha(p.text, 0.85),
@@ -758,11 +764,11 @@ const makeStyles = (p: UiPalette) =>
       alignSelf: "center",
       width: 44,
       height: 9,
-      borderRadius: 5,
+      borderRadius: RADIUS.full,
       backgroundColor: alpha(p.text, 0.85),
       zIndex: 2,
     },
-    screen: { borderRadius: 20, overflow: "hidden", paddingTop: 12 },
+    screen: { borderRadius: RADIUS.global, overflow: "hidden", paddingTop: 12 },
     pHeader: {
       flexDirection: "row",
       alignItems: "center",
@@ -774,7 +780,7 @@ const makeStyles = (p: UiPalette) =>
     pAvatar: {
       width: 24,
       height: 24,
-      borderRadius: 12,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -789,7 +795,7 @@ const makeStyles = (p: UiPalette) =>
       bottom: -1,
       width: 8,
       height: 8,
-      borderRadius: 4,
+      borderRadius: RADIUS.full,
       borderWidth: 1.5,
     },
     pName: {
@@ -809,7 +815,7 @@ const makeStyles = (p: UiPalette) =>
       alignSelf: "center",
       paddingHorizontal: 8,
       paddingVertical: 2,
-      borderRadius: 8,
+      borderRadius: RADIUS.global,
     },
     pDayText: {
       fontFamily: fonts.medium,
@@ -850,7 +856,7 @@ const makeStyles = (p: UiPalette) =>
       gap: 6,
       height: 28,
       paddingHorizontal: 10,
-      borderRadius: 14,
+      borderRadius: RADIUS.global,
     },
     pInputText: {
       flex: 1,
@@ -861,7 +867,7 @@ const makeStyles = (p: UiPalette) =>
     pSend: {
       width: 28,
       height: 28,
-      borderRadius: 14,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
     },

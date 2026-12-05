@@ -1,3 +1,4 @@
+import { RADIUS } from "../theme/radius";
 import { SairaText } from "../components/ui/SairaText";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, SectionList, StyleSheet, View } from "react-native";
@@ -447,7 +448,7 @@ const local = StyleSheet.create({
     bottom: -2,
     width: 26,
     height: 26,
-    borderRadius: 13,
+    borderRadius: RADIUS.global,
     backgroundColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",

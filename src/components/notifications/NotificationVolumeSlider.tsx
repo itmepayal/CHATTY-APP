@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React, { useMemo, useRef, useState } from "react";
 import { LayoutChangeEvent, PanResponder, Pressable, StyleSheet, View } from "react-native";
@@ -193,7 +194,7 @@ const st = StyleSheet.create({
   badge: {
     paddingHorizontal: 9,
     paddingVertical: 3,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
   },
   badgeText: {
     fontFamily: fonts.semiBold,
@@ -208,7 +209,7 @@ const st = StyleSheet.create({
   stepBtn: {
     width: 32,
     height: 32,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: "center",
     justifyContent: "center",
@@ -220,18 +221,18 @@ const st = StyleSheet.create({
   },
   trackBg: {
     height: 6,
-    borderRadius: 3,
+    borderRadius: RADIUS.full,
     overflow: "hidden",
   },
   trackFill: {
     height: 6,
-    borderRadius: 3,
+    borderRadius: RADIUS.full,
   },
   thumb: {
     position: "absolute",
     width: 22,
     height: 22,
-    borderRadius: 11,
+    borderRadius: RADIUS.global,
     borderWidth: 2.5,
     elevation: 3,
     shadowColor: "#000",

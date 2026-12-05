@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useEffect, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
@@ -88,7 +89,7 @@ const s = StyleSheet.create({
   iconCircle: {
     width: 48,
     height: 48,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -96,7 +97,7 @@ const s = StyleSheet.create({
   sub: { fontFamily: secondaryFonts.regular, fontSize: 12.5, textAlign: "center" },
   input: {
     minHeight: 48,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     paddingHorizontal: 14,
     fontFamily: fonts.semiBold,
@@ -119,7 +120,7 @@ const s = StyleSheet.create({
   cancelBtn: {
     height: 48,
     paddingHorizontal: 18,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },

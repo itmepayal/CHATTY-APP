@@ -1,6 +1,7 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { BottomSheet } from "../ui";
@@ -12,6 +13,8 @@ import { alpha } from "../../theme/theme";
 import { fonts, secondaryFonts } from "../../theme/themes";
 import { useChatTokens } from "./chatTokens";
 import { getTextDirection } from "../ui/textDirection";
+import { AudioRecordingPanel } from "./AudioRecordingPanel";
+import type { ReactNativeUploadFile } from "../../lib/api/messages.api";
 
 type Props = {
   replyingTo: ChatMessage | GroupChatMessage | null;
@@ -35,13 +38,13 @@ type Props = {
   onClearReply: () => void;
   onCancelEdit: () => void;
   onOpenAttachments: () => void;
-  onOpenStickers?: () => void;
   smartReplySuggestions?: string[];
   onSelectSmartReply?: (text: string) => void;
   insertedDraft?: { id: string; text: string } | null;
   onOpenScheduledList: () => void;
   onTypingChange?: (typing: boolean) => void;
   onSendText: (text: string) => void;
+  onSendAudioRecording?: (file: ReactNativeUploadFile, duration: number, clientId: string, onProgress: (percent: number) => void) => Promise<void>;
   onLongPressSchedule: (text: string) => void;
   onSaveEdit: (messageId: string, text: string) => void;
 };
@@ -68,13 +71,13 @@ export function Composer({
   onClearReply,
   onCancelEdit,
   onOpenAttachments,
-  onOpenStickers,
   smartReplySuggestions = [],
   onSelectSmartReply,
   insertedDraft,
   onOpenScheduledList,
   onTypingChange,
   onSendText,
+  onSendAudioRecording,
   onLongPressSchedule,
   onSaveEdit,
 }: Props) {
@@ -84,6 +87,8 @@ export function Composer({
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [inputContentHeight, setInputContentHeight] = useState(24);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [audioRecordingOpen, setAudioRecordingOpen] = useState(false);
+  const closeAudioRecording = useCallback(() => setAudioRecordingOpen(false), []);
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const [recentEmojis, setRecentEmojis] = useState([
     "👍",
@@ -182,6 +187,7 @@ export function Composer({
 
   const hasText = text.trim().length > 0;
   const canSubmit = hasText || (allowEmptySend && !editingMessage);
+  const canRecordAudio = !hasText && !editingMessage && !disabled && Boolean(onSendAudioRecording);
 
   const insertEmoji = useCallback((emoji: string) => {
     const start = Math.min(selection.start, text.length);
@@ -230,6 +236,11 @@ export function Composer({
             {disabledReason}
           </SairaText>
         </View>
+      ) : audioRecordingOpen && onSendAudioRecording ? (
+        <AudioRecordingPanel
+          onCancel={closeAudioRecording}
+          onSend={onSendAudioRecording}
+        />
       ) : (
         <>
           {(replyingTo || editingMessage) && (
@@ -316,20 +327,6 @@ export function Composer({
           )}
 
           <View style={s.row}>
-            {!editingMessage && onOpenStickers && (
-              <Pressable
-                onPress={onOpenStickers}
-                accessibilityRole="button"
-                accessibilityLabel="Open sticker picker"
-                style={({ pressed }) => [
-                  s.iconBtn,
-                  { backgroundColor: tokens.composerInputBg, borderColor: tokens.divider },
-                  pressed && { opacity: 0.72, transform: [{ scale: 0.95 }] },
-                ]}
-              >
-                <Ionicons name="happy-outline" size={22} color={tokens.text} />
-              </Pressable>
-            )}
             {!editingMessage && !hideAttachButton && (
               <Pressable
                 onPress={onOpenAttachments}
@@ -338,13 +335,13 @@ export function Composer({
                 style={({ pressed }) => [
                   s.iconBtn,
                   {
-                    backgroundColor: tokens.composerInputBg,
-                    borderColor: tokens.divider,
+                    backgroundColor: alpha(tokens.primary, 0.1),
+                    borderColor: alpha(tokens.primary, 0.24),
                   },
                   pressed && { opacity: 0.72, transform: [{ scale: 0.95 }] },
                 ]}
               >
-                <Ionicons name={attachIcon} size={22} color={tokens.text} />
+                <Ionicons name={attachIcon} size={21} color={tokens.primary} />
               </Pressable>
             )}
 
@@ -417,37 +414,46 @@ export function Composer({
             </View>
 
             <Pressable
-              onPress={handleSubmit}
+              onPress={() => {
+                if (canRecordAudio) {
+                  Keyboard.dismiss();
+                  setAudioRecordingOpen(true);
+                } else {
+                  handleSubmit();
+                }
+              }}
               onLongPress={handleScheduleLongPress}
               delayLongPress={350}
-              disabled={!canSubmit}
+              disabled={!canSubmit && !canRecordAudio}
               accessibilityRole="button"
               accessibilityLabel={
                 editingMessage
                   ? "Save edited message"
-                  : sendLabel || "Send message. Long press to schedule"
+                  : canRecordAudio
+                    ? "Record voice message"
+                    : sendLabel || "Send message. Long press to schedule"
               }
               style={({ pressed }) => [
                 s.sendBtn,
                 {
-                  backgroundColor: canSubmit
+                  backgroundColor: canSubmit || canRecordAudio
                     ? tokens.primary
                     : alpha(tokens.muted, 0.2),
                 },
-                pressed && canSubmit && { transform: [{ scale: 0.93 }] },
+                pressed && (canSubmit || canRecordAudio) && { transform: [{ scale: 0.93 }] },
               ]}
             >
               <Ionicons
-                name={editingMessage ? "checkmark" : sendIcon}
-                size={17}
-                color={canSubmit ? tokens.onPrimary : tokens.muted}
+                name={editingMessage ? "checkmark" : canRecordAudio ? "mic" : sendIcon}
+                size={21}
+                color={canSubmit || canRecordAudio ? tokens.onPrimary : tokens.muted}
               />
             </Pressable>
           </View>
         </>
       )}
     </View>
-      <BottomSheet visible={emojiOpen} onClose={() => setEmojiOpen(false)}>
+      <BottomSheet visible={emojiOpen} onClose={() => { Keyboard.dismiss(); setEmojiOpen(false); }}>
         <EmojiPicker
           recent={recentEmojis}
           preview={text}
@@ -463,36 +469,37 @@ const s = StyleSheet.create({
   container: {
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 12,
-    paddingTop: 9,
+    paddingTop: 8,
     gap: 8,
   },
   row: {
     flexDirection: "row",
-    alignItems: "flex-end",
-    gap: 8,
+    alignItems: "center",
+    gap: 12,
   },
   smartReplies: { gap: 8, paddingVertical: 2 },
-  smartReply: { maxWidth: 220, borderWidth: StyleSheet.hairlineWidth, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 7 },
+  smartReply: { maxWidth: 220, borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.global, paddingHorizontal: 12, paddingVertical: 7 },
   iconBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 56,
+    height: 56,
+    flexShrink: 0,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: "center",
     justifyContent: "center",
   },
   inputWrap: {
     flex: 1,
-    minHeight: 42,
+    minWidth: 0,
+    minHeight: 56,
     maxHeight: 124,
-    borderRadius: 21,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     paddingHorizontal: 12,
-    paddingVertical: Platform.OS === "ios" ? 10 : 7,
+    paddingVertical: 6,
     flexDirection: "row",
-    alignItems: "flex-end",
-    gap: 8,
-    justifyContent: "center",
+    alignItems: "center",
+    gap: 6,
   },
   input: {
     flex: 1,
@@ -505,16 +512,17 @@ const s = StyleSheet.create({
     includeFontPadding: false,
   },
   emojiButton: {
-    width: 30,
-    height: 30,
+    width: 40,
+    height: 44,
+    flexShrink: 0,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 1,
   },
   sendBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 56,
+    height: 56,
+    flexShrink: 0,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -522,7 +530,7 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     borderLeftWidth: 3,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     paddingHorizontal: 11,
     paddingVertical: 8,
   },
@@ -554,7 +562,7 @@ const s = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: StyleSheet.hairlineWidth,
   },
   scheduledText: {
@@ -568,7 +576,7 @@ const s = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
     minHeight: 44,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     paddingHorizontal: 14,
   },
   disabledText: {

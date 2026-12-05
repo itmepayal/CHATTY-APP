@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../../components/ui/SairaText";
 import React, { useState } from "react";
 import { Linking, Pressable, View } from "react-native";
@@ -97,7 +98,7 @@ const useStyles = makeUseStyles((t) => ({
   section: { gap: 4 },
 
   card: {
-    borderRadius: 18,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     borderColor: t.colors.hairline,
     backgroundColor: t.colors.card,
@@ -125,7 +126,7 @@ const useStyles = makeUseStyles((t) => ({
   iconBox: {
     width: ICON_BOX,
     height: ICON_BOX,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },

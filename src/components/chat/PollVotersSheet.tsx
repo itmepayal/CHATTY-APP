@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -197,7 +198,7 @@ const s = StyleSheet.create({
   statusPill: {
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
   },
   statusText: { fontFamily: fonts.semiBold, fontSize: 11 },
   metaText: { fontFamily: secondaryFonts.regular, fontSize: 12 },

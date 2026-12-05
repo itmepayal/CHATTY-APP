@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../../components/ui/SairaText";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Keyboard, Share, StyleSheet, View } from "react-native";
@@ -452,7 +453,7 @@ const makeStyles = (p: UiPalette) =>
     stepIcon: {
       width: 36,
       height: 36,
-      borderRadius: 11,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
       backgroundColor: alpha(p.primary, 0.1),

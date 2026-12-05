@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from "react-native";
@@ -264,7 +265,7 @@ const s = StyleSheet.create({
   },
   input: {
     minHeight: 44,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 12,
     fontFamily: secondaryFonts.regular,
@@ -279,7 +280,7 @@ const s = StyleSheet.create({
   optInput: {
     flex: 1,
     minHeight: 42,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 12,
     fontFamily: secondaryFonts.regular,
@@ -326,7 +327,7 @@ const s = StyleSheet.create({
   durationChip: {
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: 1,
   },
   durationText: {

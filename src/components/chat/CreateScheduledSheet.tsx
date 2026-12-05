@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -547,7 +548,7 @@ const s = StyleSheet.create({
   },
   segmentTrack: {
     flexDirection: "row",
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 3,
     gap: 4,
@@ -559,7 +560,7 @@ const s = StyleSheet.create({
     justifyContent: "center",
     gap: 6,
     height: 36,
-    borderRadius: 9,
+    borderRadius: RADIUS.global,
   },
   segmentText: {
     fontFamily: fonts.semiBold,
@@ -594,7 +595,7 @@ const s = StyleSheet.create({
     alignItems: "center",
     gap: 10,
     padding: 10,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
   },
   targetName: {
@@ -628,7 +629,7 @@ const s = StyleSheet.create({
   textBox: {
     minHeight: 82,
     maxHeight: 130,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 12,
     fontFamily: secondaryFonts.regular,
@@ -646,7 +647,7 @@ const s = StyleSheet.create({
     marginTop: 8,
   },
   reviewCard: {
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 14,
     gap: 10,
@@ -694,7 +695,7 @@ const s = StyleSheet.create({
   secondaryBtn: {
     height: 48,
     paddingHorizontal: 18,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     justifyContent: "center",
     alignItems: "center",

@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -225,7 +226,7 @@ const s = StyleSheet.create({
   avatarIconCircle: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -251,7 +252,7 @@ const s = StyleSheet.create({
   statusDot: {
     width: 6.5,
     height: 6.5,
-    borderRadius: 3.5,
+    borderRadius: RADIUS.full,
   },
   peerSub: {
     fontFamily: secondaryFonts.medium,
@@ -266,7 +267,7 @@ const s = StyleSheet.create({
     gap: 3,
     paddingHorizontal: 6,
     paddingVertical: 1.5,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: StyleSheet.hairlineWidth,
   },
   disappearText: {

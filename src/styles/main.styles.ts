@@ -1,3 +1,4 @@
+import { RADIUS } from "../theme/radius";
 import { StyleSheet } from "react-native";
 import { makeUseStyles } from "../theme/theme";
 import { secondaryFonts } from "../theme/typography";
@@ -12,7 +13,7 @@ export const useStyles = makeUseStyles((t) => ({
     right: -90,
     width: 260,
     height: 260,
-    borderRadius: 130,
+    borderRadius: RADIUS.full,
     backgroundColor: t.colors.gradientEnd + "33",
   },
 
@@ -22,7 +23,7 @@ export const useStyles = makeUseStyles((t) => ({
     left: -80,
     width: 160,
     height: 200,
-    borderRadius: 100,
+    borderRadius: RADIUS.full,
     backgroundColor: t.colors.gradientEnd + "1F",
   },
 
@@ -39,7 +40,7 @@ export const useStyles = makeUseStyles((t) => ({
   logoBox: {
     width: 36,
     height: 36,
-    borderRadius: 11,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
@@ -86,7 +87,7 @@ export const useStyles = makeUseStyles((t) => ({
     position: "absolute",
     width: 280,
     height: 280,
-    borderRadius: 140,
+    borderRadius: RADIUS.full,
     backgroundColor: "rgba(255,255,255,0.08)",
   },
 
@@ -96,7 +97,7 @@ export const useStyles = makeUseStyles((t) => ({
     width: "80%",
     aspectRatio: 1.3,
     maxHeight: "86%",
-    borderRadius: 30,
+    borderRadius: RADIUS.global,
     backgroundColor: t.colors.illustrationBg,
     shadowColor: t.colors.shadow,
     shadowOpacity: 0.35,
@@ -106,7 +107,7 @@ export const useStyles = makeUseStyles((t) => ({
   },
   illustrationClip: {
     flex: 1,
-    borderRadius: 30,
+    borderRadius: RADIUS.global,
     overflow: "hidden",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.30)",
@@ -136,13 +137,13 @@ export const useStyles = makeUseStyles((t) => ({
     position: "absolute",
     width: 22,
     height: 22,
-    borderRadius: 11,
+    borderRadius: RADIUS.global,
     backgroundColor: t.colors.success,
   },
   cardIcon: {
     width: 22,
     height: 22,
-    borderRadius: 11,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -166,8 +167,8 @@ export const useStyles = makeUseStyles((t) => ({
   panel: {
     paddingHorizontal: t.spacing.xl,
     paddingTop: t.spacing.md,
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
+    borderTopLeftRadius: RADIUS.global,
+    borderTopRightRadius: RADIUS.global,
     backgroundColor: t.colors.surface,
     shadowColor: t.colors.shadow,
     shadowOpacity: 0.2,
@@ -179,7 +180,7 @@ export const useStyles = makeUseStyles((t) => ({
     alignSelf: "center",
     width: 38,
     height: 4,
-    borderRadius: 2,
+    borderRadius: RADIUS.full,
     backgroundColor: t.colors.hairline,
     marginBottom: 20,
   },
@@ -208,7 +209,7 @@ export const useStyles = makeUseStyles((t) => ({
     marginTop: 20,
     marginBottom: 22,
     paddingVertical: 14,
-    borderRadius: 18,
+    borderRadius: RADIUS.global,
     backgroundColor: t.colors.surfaceMuted,
     borderWidth: 1,
     borderColor: t.colors.hairline,
@@ -221,7 +222,7 @@ export const useStyles = makeUseStyles((t) => ({
   featureIcon: {
     width: 34,
     height: 34,
-    borderRadius: 17,
+    borderRadius: RADIUS.global,
     backgroundColor: t.colors.tint,
     alignItems: "center",
     justifyContent: "center",

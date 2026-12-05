@@ -6,6 +6,7 @@ type Props = {
   onClose: () => void;
   onPickGallery: (viewOnce?: boolean) => void;
   onOpenCamera: (viewOnce?: boolean) => void;
+  onRecordVideo?: () => void;
   onCreatePoll: () => void;
   onScheduleMessage: () => void;
   onSendGift?: () => void;
@@ -19,6 +20,7 @@ export function AttachmentSheet({
   onClose,
   onPickGallery,
   onOpenCamera,
+  onRecordVideo,
   onCreatePoll,
   onScheduleMessage,
   onSendGift,
@@ -49,6 +51,16 @@ export function AttachmentSheet({
           onOpenCamera(false);
         }}
       />
+      {onRecordVideo && (
+        <SheetAction
+          icon="videocam-outline"
+          label="Record Video Message"
+          onPress={() => {
+            onClose();
+            onRecordVideo();
+          }}
+        />
+      )}
       <SheetAction
         icon="timer-outline"
         label="Send View-Once Photo"

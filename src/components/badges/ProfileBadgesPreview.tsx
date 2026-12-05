@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import React, { useCallback } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -35,7 +36,7 @@ export function ProfileBadgesPreview() {
       style={{
         gap: 11,
         padding: 14,
-        borderRadius: 16,
+        borderRadius: RADIUS.global,
         borderWidth: 1,
         borderColor: p.line,
         backgroundColor: p.card,
@@ -62,7 +63,7 @@ export function ProfileBadgesPreview() {
           style={{
             paddingHorizontal: 8,
             paddingVertical: 2,
-            borderRadius: 10,
+            borderRadius: RADIUS.global,
             backgroundColor: alpha(p.primary, 0.1),
           }}
         >

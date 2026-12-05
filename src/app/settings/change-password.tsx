@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../../components/ui/SairaText";
 import React, { useMemo, useState } from "react";
 import { Keyboard, StyleSheet, View } from "react-native";
@@ -365,7 +366,7 @@ const makeStyles = (p: UiPalette) =>
     chip: {
       paddingHorizontal: 10,
       height: 24,
-      borderRadius: 12,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -376,7 +377,7 @@ const makeStyles = (p: UiPalette) =>
       includeFontPadding: false,
     },
     bars: { flexDirection: "row", gap: 6 },
-    bar: { flex: 1, height: 5, borderRadius: 3 },
+    bar: { flex: 1, height: 5, borderRadius: RADIUS.full },
 
     ruleDivider: {
       height: StyleSheet.hairlineWidth,

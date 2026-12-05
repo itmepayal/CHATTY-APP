@@ -50,6 +50,8 @@ export type NotificationSocketHandlers = {
   onBadgeProgress?: (payload: { badgeSlug: string; currentProgress: number; targetProgress: number; percentage: number }) => void;
   onBadgeRevoked?: (payload: { badgeId?: string; badgeSlug?: string }) => void;
   onBadgeCatalogUpdated?: (payload: any) => void;
+  onStickerPackPublished?: (payload: any) => void;
+  onStickerPackDisabled?: (payload: { packId?: string }) => void;
   onMessagesDelivered?: (payload: any) => void;
   onMessagesSeen?: (payload: any) => void;
   onMessageEdited?: (payload: any) => void;
@@ -261,6 +263,19 @@ let reconnectAttempt = 0;
 let consecutiveHandshakeFailures = 0;
 let lastTokenSeen: string | null = null;
 let activeSocketId: string | null = null;
+let nextAckId = 0;
+const pendingAcks = new Map<
+  number,
+  { resolve: (value: unknown) => void; reject: (reason: Error) => void; timer: ReturnType<typeof setTimeout> }
+>();
+
+const rejectPendingAcks = (message: string) => {
+  for (const [id, pending] of pendingAcks) {
+    clearTimeout(pending.timer);
+    pending.reject(new Error(message));
+    pendingAcks.delete(id);
+  }
+};
 
 let appStateSubscription: { remove?: () => void } | null = null;
 let tokenUnsubscribe: (() => void) | null = null;
@@ -317,6 +332,14 @@ const handleSocketIoEvent = (eventName: string, payload: any) => {
     }
     case "badge:catalog:updated": {
       if (payload && typeof payload === "object") emitToSubscribers((h) => h.onBadgeCatalogUpdated?.(payload));
+      break;
+    }
+    case "sticker:pack:published": {
+      if (payload && typeof payload === "object") emitToSubscribers((h) => h.onStickerPackPublished?.(payload));
+      break;
+    }
+    case "sticker:pack:disabled": {
+      if (payload && typeof payload === "object") emitToSubscribers((h) => h.onStickerPackDisabled?.({ packId: payload.packId ? String(payload.packId) : undefined }));
       break;
     }
     case "notification:new": {
@@ -1349,6 +1372,26 @@ async function openSocket(): Promise<void> {
             }
           } catch {}
         }
+
+        // Socket.IO ACK ("43<id>[ack arguments]"). Event packets carrying
+        // callbacks use packet type 2 (42); ACK packets are type 3 (43).
+        if (raw.startsWith("43")) {
+          const match = raw.slice(2).match(/^(\d+)(\[.*\])$/s);
+          if (match) {
+            const ackId = Number(match[1]);
+            const pending = pendingAcks.get(ackId);
+            if (pending) {
+              clearTimeout(pending.timer);
+              pendingAcks.delete(ackId);
+              try {
+                const args = JSON.parse(match[2]);
+                pending.resolve(Array.isArray(args) ? args[0] : undefined);
+              } catch {
+                pending.reject(new Error("Invalid Socket.IO acknowledgement"));
+              }
+            }
+          }
+        }
       };
 
       socket.onerror = () => {
@@ -1356,6 +1399,7 @@ async function openSocket(): Promise<void> {
       };
 
       socket.onclose = () => {
+        rejectPendingAcks("Socket disconnected before acknowledgement");
         if (ws === socket) {
           ws = null;
           activeSocketId = null;
@@ -1406,6 +1450,7 @@ export const notificationSocket = {
     consecutiveHandshakeFailures = 0;
     lastTokenSeen = null;
     activeSocketId = null;
+    rejectPendingAcks("Socket disconnected");
     clearReconnectTimer();
     detachRecoveryTriggers();
     closeActiveSocket();
@@ -1435,6 +1480,36 @@ export const notificationSocket = {
     } catch {
       return false;
     }
+  },
+
+  emitWithAck<T = unknown>(
+    eventName: string,
+    payload?: unknown,
+    timeoutMs = 10000,
+  ): Promise<T> {
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      return Promise.reject(new Error("Socket is disconnected"));
+    }
+    const id = nextAckId++;
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pendingAcks.delete(id);
+        reject(new Error(`Socket acknowledgement timed out: ${eventName}`));
+      }, Math.max(1, timeoutMs));
+      pendingAcks.set(id, {
+        resolve: (value) => resolve(value as T),
+        reject,
+        timer,
+      });
+      try {
+        const frame = payload === undefined ? [eventName] : [eventName, payload];
+        ws?.send(`42${id}${JSON.stringify(frame)}`);
+      } catch {
+        clearTimeout(timer);
+        pendingAcks.delete(id);
+        reject(new Error("Could not send Socket.IO event"));
+      }
+    });
   },
 
   emitChatOpen(otherUserId: string): boolean {

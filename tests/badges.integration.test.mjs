@@ -10,6 +10,7 @@ const APP_DIR = path.resolve(import.meta.dirname, "..");
 const OUT_DIR = path.join(os.tmpdir(), `chatty-badges-int-test-${process.pid}`);
 const reqFromApp = createRequire(path.join(APP_DIR, "package.json"));
 const ts = reqFromApp("typescript");
+const axiosMod = reqFromApp("axios");
 
 function transpile(relativePath) {
   const srcPath = path.join(APP_DIR, "src", relativePath);
@@ -17,11 +18,11 @@ function transpile(relativePath) {
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   const source = fs.readFileSync(srcPath, "utf8");
   const result = ts.transpileModule(source, {
+    fileName: srcPath,
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
       target: ts.ScriptTarget.ES2022,
       esModuleInterop: true,
-      jsx: ts.JsxEmit.React,
     },
   });
   fs.writeFileSync(outPath, result.outputText);
@@ -204,7 +205,7 @@ describe("Badges API, Token Auth Refresh, Store Sync, and Navigation", () => {
       if (req.method === "GET" && url === "/api/v1/badges") {
         if (state.simulateErrorOnCatalog) {
           const code = state.simulateErrorOnCatalog;
-          return sendJson(code, { success: false, message: `Error ${code}` });
+          return sendJson(code, { success: false });
         }
         return sendJson(200, {
           success: true,
@@ -328,7 +329,7 @@ describe("Badges API, Token Auth Refresh, Store Sync, and Navigation", () => {
     originalLoad = Module._load;
     Module._load = function (request, parent, isMain) {
       if (request === "axios") {
-        return reqFromApp("axios");
+        return axiosMod;
       }
       if (request === "react-native") {
         return { Platform: { OS: "ios" } };

@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../../components/ui/SairaText";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -928,7 +929,7 @@ const localStyles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     padding: 16,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
   },
   skeletonText: {
@@ -942,7 +943,7 @@ const localStyles = StyleSheet.create({
   activePill: {
     paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
   },
   activeText: {
     fontFamily: fonts.semiBold,

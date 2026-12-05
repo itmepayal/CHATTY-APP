@@ -1,3 +1,4 @@
+import { RADIUS } from "../theme/radius";
 import { SairaText } from "../components/ui/SairaText";
 import React, { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
@@ -236,10 +237,10 @@ const s = StyleSheet.create({
   subtitle: { fontSize: 12, lineHeight: 16 },
   mapWrap: { flex: 1 },
   mapControls: { position: "absolute", top: 14, right: 14, gap: 9 },
-  mapButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 14, elevation: 3 },
-  notice: { position: "absolute", top: 14, left: 14, right: 70, padding: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, alignItems: "center", gap: 6 },
-  selectedCard: { position: "absolute", left: 14, right: 14, bottom: 14, minHeight: 64, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", gap: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 18, elevation: 4 },
-  stopButton: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 12 },
+  mapButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: RADIUS.full, elevation: 3 },
+  notice: { position: "absolute", top: 14, left: 14, right: 70, padding: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.global, alignItems: "center", gap: 6 },
+  selectedCard: { position: "absolute", left: 14, right: 14, bottom: 14, minHeight: 64, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", gap: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.global, elevation: 4 },
+  stopButton: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: RADIUS.global },
   centerState: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10 },
-  locationPrompt: { position: "absolute", top: 14, left: 14, right: 70, minHeight: 50, paddingHorizontal: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, flexDirection: "row", alignItems: "center", gap: 10 },
+  locationPrompt: { position: "absolute", top: 14, left: 14, right: 70, minHeight: 50, paddingHorizontal: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.global, flexDirection: "row", alignItems: "center", gap: 10 },
 });

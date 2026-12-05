@@ -19,6 +19,7 @@ import {
   secondaryFonts,
   themes,
 } from "./themes";
+import { radius } from "./radius";
 
 export { fontFamilies, fonts, primaryFonts, secondaryFonts };
 
@@ -34,14 +35,7 @@ export const spacing = {
   xxxl: 48,
 } as const;
 
-export const radius = {
-  none: 0,
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 24,
-  full: 999,
-} as const;
+export { radius } from "./radius";
 
 export const fontSize = {
   xs: 12,

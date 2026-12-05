@@ -1,3 +1,4 @@
+import { RADIUS } from "../theme/radius";
 import { SairaText } from "../components/ui/SairaText";
 import React, {
   useCallback,
@@ -103,6 +104,15 @@ export default function SavedMessagesScreen() {
     useState<SavedMessageRecord | null>(null);
   const [previewImageUri, setPreviewImageUri] = useState<string | null>(null);
   const [showScrollFab, setShowScrollFab] = useState(false);
+  const [expandedMessageIds, setExpandedMessageIds] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleExpandedMessage = useCallback((messageId: string) => {
+    setExpandedMessageIds((current) => {
+      const next = new Set(current);
+      if (next.has(messageId)) next.delete(messageId);
+      else next.add(messageId);
+      return next;
+    });
+  }, []);
 
   const currentUserId = useMemo(
     () => messagesStore.getState().activeUserId,
@@ -463,11 +473,13 @@ export default function SavedMessagesScreen() {
             onOpenViewOnce={noopVoid}
             onOpenImagePreview={setPreviewImageUri}
             onRetrySend={noopVoid}
+            expandedMessageIds={expandedMessageIds}
+            onToggleExpandedMessage={toggleExpandedMessage}
           />
         </View>
       );
     },
-    [currentUserId, invertedEntries, searchInput, searchOpen, tokens],
+    [currentUserId, invertedEntries, searchInput, searchOpen, tokens, expandedMessageIds, toggleExpandedMessage],
   );
 
   return (
@@ -1102,7 +1114,7 @@ const s = StyleSheet.create({
   pinnedIconTile: {
     width: 28,
     height: 28,
-    borderRadius: 9,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1139,7 +1151,7 @@ const s = StyleSheet.create({
     bottom: 14,
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: "center",
     justifyContent: "center",
@@ -1149,7 +1161,7 @@ const s = StyleSheet.create({
     marginVertical: 8,
     paddingHorizontal: 14,
     paddingVertical: 7,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: StyleSheet.hairlineWidth,
   },
   loadMoreText: {
@@ -1157,7 +1169,7 @@ const s = StyleSheet.create({
     fontSize: 12.5,
   },
   sheetPreview: {
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -1212,7 +1224,7 @@ const s = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: StyleSheet.hairlineWidth,
   },
   filterChipText: {
@@ -1232,7 +1244,7 @@ const s = StyleSheet.create({
     zIndex: 10,
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: RADIUS.global,
     backgroundColor: "rgba(255,255,255,0.2)",
     alignItems: "center",
     justifyContent: "center",

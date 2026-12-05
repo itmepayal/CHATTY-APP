@@ -327,6 +327,8 @@ describe("Privacy Settings Module -> Complete Backend API Integration", () => {
             username: "tejash",
             email: "tejash@chatty.app",
             twoFactorEnabled: false,
+            blockedUsers: state.blockedIds,
+            favorites: state.favoriteIds,
           },
         });
       }
@@ -441,6 +443,20 @@ describe("Privacy Settings Module -> Complete Backend API Integration", () => {
         return send(200, { success: true, data: list });
       }
 
+      const favoriteMatch = url.pathname.match(/^\/api\/v1\/users\/([^/]+)\/favorite$/);
+      if (favoriteMatch) {
+        const targetId = decodeURIComponent(favoriteMatch[1]);
+        if (req.method === "POST") {
+          if (!state.favoriteIds.includes(targetId)) state.favoriteIds.push(targetId);
+        } else if (req.method === "DELETE") {
+          state.favoriteIds = state.favoriteIds.filter((id) => id !== targetId);
+        }
+        return send(200, {
+          success: true,
+          data: { user: { _id: "u1", blockedUsers: state.blockedIds, favorites: state.favoriteIds } },
+        });
+      }
+
       const blockMatch = url.pathname.match(/^\/api\/v1\/users\/([^/]+)\/block$/);
       if (blockMatch) {
         const targetId = decodeURIComponent(blockMatch[1]);
@@ -448,9 +464,10 @@ describe("Privacy Settings Module -> Complete Backend API Integration", () => {
           if (!state.blockedIds.includes(targetId)) {
             state.blockedIds.push(targetId);
           }
+          state.favoriteIds = state.favoriteIds.filter((id) => id !== targetId);
           return send(200, {
             success: true,
-            data: { user: { _id: "u1", blockedUsers: state.blockedIds } },
+            data: { user: { _id: "u1", blockedUsers: state.blockedIds, favorites: state.favoriteIds } },
           });
         }
         if (req.method === "DELETE") {
@@ -464,7 +481,7 @@ describe("Privacy Settings Module -> Complete Backend API Integration", () => {
           state.blockedIds = state.blockedIds.filter((id) => id !== targetId);
           return send(200, {
             success: true,
-            data: { user: { _id: "u1", blockedUsers: state.blockedIds } },
+            data: { user: { _id: "u1", blockedUsers: state.blockedIds, favorites: state.favoriteIds } },
           });
         }
       }
@@ -862,6 +879,7 @@ describe("Privacy Settings Module -> Complete Backend API Integration", () => {
       failNextStatus: null,
       forceLockout429: false,
       blockedIds: ["u_blocked_1"],
+      favoriteIds: ["c1"],
       contacts,
       groups: [
         { _id: "grp_lock_1", name: "Security Ops", members: ["u1", "c1"] },
@@ -1133,6 +1151,18 @@ describe("Privacy Settings Module -> Complete Backend API Integration", () => {
     assert.equal(privacyStore.getState().blockedUsers.length, 0);
     assert.equal(state.blockedIds.length, 0);
 
+    await privacyStore.fetchMyRelations();
+    assert.deepEqual(privacyStore.getState().favoriteUserIds, ["c1"]);
+    assert.equal(await privacyStore.setUserFavorite("c2", true), true);
+    assert.ok(privacyStore.getState().favoriteUserIds.includes("c2"));
+    assert.equal(await privacyStore.setUserFavorite("c2", false), true);
+    assert.ok(!privacyStore.getState().favoriteUserIds.includes("c2"));
+    assert.ok(apiCalls.some((call) => call.method === "POST" && call.path === "/api/v1/users/c2/favorite"));
+    assert.ok(apiCalls.some((call) => call.method === "DELETE" && call.path === "/api/v1/users/c2/favorite"));
+
+    // Re-favorite c2, then confirm the backend's block contract removes it.
+    assert.equal(await privacyStore.setUserFavorite("c2", true), true);
+
     // Block contact c2 -> reflects in state & backend
     assert.equal(
       await privacyStore.blockUser("c2", {
@@ -1143,6 +1173,8 @@ describe("Privacy Settings Module -> Complete Backend API Integration", () => {
     );
     await waitFor(() => state.blockedIds.includes("c2"));
     assert.equal(privacyStore.getState().blockedUsers[0].id, "c2");
+    assert.ok(!state.favoriteIds.includes("c2"));
+    assert.ok(!privacyStore.getState().favoriteUserIds.includes("c2"));
   });
 
   it("4. App Lock setup, verify, 429 lockout, timeout sync, password recovery, chat lock step-up, Socket sync, and logout/login", async () => {

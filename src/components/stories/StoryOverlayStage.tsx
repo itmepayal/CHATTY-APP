@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type LayoutChangeEvent, Pressable, StyleSheet, View } from "react-native";
@@ -514,7 +515,7 @@ const st = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 8,
     paddingVertical: 6,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
   },
   selectedOutline: {
     borderWidth: 1.5,
@@ -530,7 +531,7 @@ const st = StyleSheet.create({
   textStickerPill: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     backgroundColor: "rgba(0,0,0,0.44)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.18)",
@@ -558,7 +559,7 @@ const st = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     backgroundColor: "rgba(15,23,42,0.82)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.18)",
@@ -566,7 +567,7 @@ const st = StyleSheet.create({
   hudBtn: {
     width: 28,
     height: 28,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "rgba(255,255,255,0.14)",

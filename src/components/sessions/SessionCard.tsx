@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
@@ -205,7 +206,7 @@ const makeStyles = (p: UiPalette) =>
     card: {
       padding: 15,
       gap: 12,
-      borderRadius: 18,
+      borderRadius: RADIUS.global,
       borderWidth: 1,
       borderColor: p.line,
       backgroundColor: p.card,
@@ -213,7 +214,7 @@ const makeStyles = (p: UiPalette) =>
     currentCard: {
       padding: 15,
       gap: 12,
-      borderRadius: 18,
+      borderRadius: RADIUS.global,
       borderWidth: 1.5,
       borderColor: alpha(p.primary, 0.45),
       backgroundColor: alpha(p.primary, 0.06),
@@ -226,7 +227,7 @@ const makeStyles = (p: UiPalette) =>
     iconBox: {
       width: 46,
       height: 46,
-      borderRadius: 14,
+      borderRadius: RADIUS.global,
       backgroundColor: p.surface,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: p.line,
@@ -259,7 +260,7 @@ const makeStyles = (p: UiPalette) =>
     badge: {
       paddingHorizontal: 10,
       paddingVertical: 4,
-      borderRadius: 999,
+      borderRadius: RADIUS.full,
       backgroundColor: alpha(p.primary, 0.14),
     },
     badgeText: {
@@ -283,7 +284,7 @@ const makeStyles = (p: UiPalette) =>
       gap: 6,
       paddingVertical: 11,
       paddingHorizontal: 12,
-      borderRadius: 12,
+      borderRadius: RADIUS.global,
       borderWidth: 1,
       borderColor: alpha(DANGER, 0.35),
       backgroundColor: alpha(DANGER, 0.06),

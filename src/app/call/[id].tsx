@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../../components/ui/SairaText";
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Pressable, StatusBar, StyleSheet, View } from "react-native";
@@ -42,7 +43,7 @@ function PulseRing({ delay, size }: { delay: number; size: number }) {
         {
           width: size,
           height: size,
-          borderRadius: size / 2,
+          borderRadius: RADIUS.full,
           opacity: t.interpolate({
             inputRange: [0, 1],
             outputRange: [0.35, 0],
@@ -199,7 +200,7 @@ const s = StyleSheet.create({
     alignSelf: "center",
     width: 380,
     height: 380,
-    borderRadius: 190,
+    borderRadius: RADIUS.full,
     backgroundColor: CALL_PRIMARY,
     opacity: 0.22,
   },
@@ -209,7 +210,7 @@ const s = StyleSheet.create({
     right: -100,
     width: 320,
     height: 320,
-    borderRadius: 160,
+    borderRadius: RADIUS.full,
     backgroundColor: "#7C3AED",
     opacity: 0.12,
   },
@@ -222,7 +223,7 @@ const s = StyleSheet.create({
   topBtn: {
     width: 40,
     height: 40,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     backgroundColor: "rgba(255,255,255,0.1)",
     alignItems: "center",
     justifyContent: "center",
@@ -252,7 +253,7 @@ const s = StyleSheet.create({
   },
   avatarRing: {
     padding: 4,
-    borderRadius: 80,
+    borderRadius: RADIUS.full,
     borderWidth: 2,
     borderColor: "rgba(165,180,252,0.6)",
     backgroundColor: "rgba(255,255,255,0.06)",
@@ -272,10 +273,10 @@ const s = StyleSheet.create({
     marginTop: 8,
     paddingHorizontal: 14,
     paddingVertical: 6,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     backgroundColor: "rgba(255,255,255,0.1)",
   },
-  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: "#22C55E" },
+  liveDot: { width: 7, height: 7, borderRadius: RADIUS.full, backgroundColor: "#22C55E" },
   status: {
     fontFamily: fonts.medium,
     fontSize: 13,

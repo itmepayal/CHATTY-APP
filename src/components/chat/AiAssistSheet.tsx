@@ -1,31 +1,25 @@
-import { SairaText, SairaTextInput } from "../ui/SairaText";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import { RADIUS } from "../../theme/radius";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import {
-  IconName,
-  Text,
-  TextInput,
-  SURFACE,
-  TEXT,
-  TEXT_2,
-  MUTED,
-  LINE,
-  colors,
-  fonts,
-  secondaryFonts,
-} from "../ui";
-import { api } from "../../lib/api/client";
+import { IconName, fonts, secondaryFonts, usePalette } from "../ui";
+import { SairaText, SairaTextInput } from "../ui/SairaText";
+import { aiApi } from "../../lib/api/ai.api";
+import { alpha } from "../../theme/theme";
+import { aiSettingsStore, useAiSettings } from "../../lib/ai/aiSettingsStore";
 
 export type AiMode = "correct" | "rewrite" | "hinglish";
 
 export const TONES = [
-  { key: "professional", label: "Professional", emoji: "💼" },
   { key: "friendly", label: "Friendly", emoji: "😊" },
   { key: "casual", label: "Casual", emoji: "😎" },
   { key: "formal", label: "Formal", emoji: "🎩" },
-  { key: "polite", label: "Polite", emoji: "🙏" },
-  { key: "confident", label: "Confident", emoji: "💪" },
+  { key: "professional", label: "Professional", emoji: "💼" },
+  { key: "persuasive", label: "Persuasive", emoji: "📝" },
+  { key: "humorous", label: "Humorous", emoji: "😄" },
+  { key: "concise", label: "Concise", emoji: "✨" },
+  { key: "shorter", label: "Shorter", emoji: "↘️" },
+  { key: "expand", label: "Detailed", emoji: "↗️" },
 ] as const;
 
 type ToneKey = (typeof TONES)[number]["key"];
@@ -43,7 +37,7 @@ const MODES: {
     label: "Fix grammar",
     short: "Fix",
     icon: "checkmark-done",
-    hint: "Spelling, grammar aur punctuation theek karta hai",
+    hint: "Fixes spelling, grammar, and punctuation via backend AI",
     cta: "Fix my text",
   },
   {
@@ -51,15 +45,15 @@ const MODES: {
     label: "Rewrite",
     short: "Rewrite",
     icon: "create-outline",
-    hint: "Apne pasand ke tone me dobara likhta hai",
+    hint: "Rewrites your message in your chosen tone",
     cta: "Rewrite",
   },
   {
     key: "hinglish",
-    label: "Hinglish → English",
+    label: "Hinglish to English",
     short: "Hinglish",
     icon: "language",
-    hint: "Hinglish ko saaf English me translate karta hai",
+    hint: "Converts Hinglish phrases to clear English",
     cta: "Translate to English",
   },
 ];
@@ -68,57 +62,46 @@ async function callAi(
   mode: AiMode,
   text: string,
   tone: ToneKey,
-  token?: string,
+  signal?: AbortSignal,
 ): Promise<string> {
-  const body: Record<string, string> = { text };
-  if (mode === "rewrite") body.tone = tone;
-
-  try {
-    const res = await api.post(`/ai/${mode}`, body);
-    const data = res.data?.data ?? res.data ?? {};
-    const out =
-      data.corrected ??
-      data.rewritten ??
-      data.translated ??
-      data.result ??
-      data.text;
-    if (typeof out === "string" && out.trim()) return out.trim();
-  } catch (error) {
-    console.warn(
-      "[AiAssistSheet] API request failed, applying local fallback:",
-      error,
-    );
-  }
-
-  // Graceful local linguistic fallback
   if (mode === "correct") {
-    const fixed = text
-      .replace(/\bi\b/g, "I")
-      .replace(/\bdont\b/gi, "don't")
-      .replace(/\bcant\b/gi, "can't")
-      .replace(/\s+/g, " ")
-      .trim();
-    const cap = fixed.charAt(0).toUpperCase() + fixed.slice(1);
-    return /[.!?]$/.test(cap) ? cap : `${cap}.`;
+    const data = await aiApi.correct(text, signal);
+    const out = data?.corrected;
+    if (typeof out === "string" && out.trim()) return out.trim();
+  } else if (mode === "rewrite") {
+    const data = await aiApi.rewrite(text, tone, signal);
+    const out = data?.rewritten;
+    if (typeof out === "string" && out.trim()) return out.trim();
+  } else {
+    const data = await aiApi.hinglish(text, signal);
+    const out = data?.translated;
+    if (typeof out === "string" && out.trim()) return out.trim();
   }
-  if (mode === "rewrite") {
-    const base = text.trim().replace(/[.!?]+$/, "");
-    const map: Record<ToneKey, string> = {
-      professional: `I wanted to let you know: ${base}. Please confirm at your convenience.`,
-      friendly: `Hey! Just a quick note, ${base} 😊`,
-      casual: `So yeah, ${base.toLowerCase()}.`,
-      formal: `I would like to inform you that ${base.toLowerCase()}.`,
-      polite: `Would you kindly consider this: ${base}? Thank you so much 🙏`,
-      confident: `Here's the plan: ${base}. Let's make it happen.`,
-    };
-    return map[tone] || base;
-  }
-  return text.trim();
+  throw new Error("AI did not return a usable response. Try again.");
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Component                                                                 */
-/* -------------------------------------------------------------------------- */
+function normalizeAiAssistError(err: unknown): string {
+  const e = err as {
+    response?: { status?: number; data?: { message?: unknown } };
+    message?: string;
+    code?: string;
+  };
+  const status = e?.response?.status;
+  const serverMsg =
+    typeof e?.response?.data?.message === "string" &&
+    e.response.data.message.trim()
+      ? e.response.data.message.trim()
+      : "";
+  if (status === 401) return "Session expired. Sign in again to use AI Assist.";
+  if (status === 429) return serverMsg || "AI is busy. Wait a moment and retry.";
+  if (typeof status === "number" && status >= 500) {
+    return "AI service is temporarily unavailable. Try again.";
+  }
+  if (!e?.response && e?.code === "ERR_NETWORK") {
+    return "No internet connection. Check your network and retry.";
+  }
+  return serverMsg || e?.message || "Something went wrong. Please try again.";
+}
 
 type Props = {
   initialText?: string;
@@ -133,22 +116,29 @@ export default function AiAssistSheet({
   initialMode = "correct",
   onApply,
   onCopy,
-  authToken,
 }: Props) {
+  const p = usePalette();
+  const { settings: aiSettings, loaded: aiSettingsLoaded } = useAiSettings();
+  const s = useMemo(() => makeStyles(p), [p]);
   const [mode, setMode] = useState<AiMode>(initialMode);
   const [input, setInput] = useState(initialText);
-  const [tone, setTone] = useState<ToneKey>("friendly");
+  const [toneOverride, setToneOverride] = useState<ToneKey | null>(null);
+  const tone = toneOverride ?? aiSettings.defaultTone as ToneKey;
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const reqId = useRef(0);
   const mounted = useRef(true);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => { if (!aiSettingsLoaded) void aiSettingsStore.load(); }, [aiSettingsLoaded]);
 
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      abortRef.current?.abort();
     };
   }, []);
 
@@ -160,25 +150,33 @@ export default function AiAssistSheet({
   const run = useCallback(async () => {
     const t = input.trim();
     if (!t) return;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     const id = ++reqId.current;
     setLoading(true);
     setError(null);
     setResult(null);
     try {
-      const out = await callAi(mode, t, tone, authToken);
-      if (!mounted.current || id !== reqId.current) return;
-      setResult(out.trim());
-    } catch (e: any) {
-      if (!mounted.current || id !== reqId.current) return;
-      setError(e?.message ?? "Something went wrong. Please try again.");
+      const out = await callAi(mode, t, tone, controller.signal);
+      if (!mounted.current || id !== reqId.current || controller.signal.aborted) {
+        return;
+      }
+      setResult(out);
+    } catch (e: unknown) {
+      if (!mounted.current || id !== reqId.current || controller.signal.aborted) {
+        return;
+      }
+      setError(normalizeAiAssistError(e));
     } finally {
       if (mounted.current && id === reqId.current) setLoading(false);
     }
-  }, [input, mode, tone, authToken]);
+  }, [input, mode, tone]);
 
   const switchMode = (m: AiMode) => {
     if (m === mode) return;
-    reqId.current++; // purane request ka result ignore
+    reqId.current += 1;
+    abortRef.current?.abort();
     setMode(m);
     setResult(null);
     setError(null);
@@ -187,15 +185,13 @@ export default function AiAssistSheet({
 
   return (
     <View>
-      {/* Title */}
       <View style={s.titleRow}>
         <View style={s.titleIcon}>
-          <Ionicons name="sparkles" size={15} color={colors.primary} />
+          <Ionicons name="sparkles" size={15} color={p.primary} />
         </View>
         <SairaText style={s.title}>AI Assist</SairaText>
       </View>
 
-      {/* Mode tabs */}
       <View style={s.tabs}>
         {MODES.map((m) => {
           const on = m.key === mode;
@@ -211,9 +207,9 @@ export default function AiAssistSheet({
               <Ionicons
                 name={m.icon}
                 size={15}
-                color={on ? "#fff" : colors.primary}
+                color={on ? p.onPrimary : p.primary}
               />
-              <SairaText style={[s.tabText, on && { color: "#fff" }]}>
+              <SairaText style={[s.tabText, on && { color: p.onPrimary }]}>
                 {m.short}
               </SairaText>
             </Pressable>
@@ -222,7 +218,6 @@ export default function AiAssistSheet({
       </View>
       <SairaText style={s.hint}>{current.hint}</SairaText>
 
-      {/* Input */}
       <View style={s.inputBox}>
         <SairaTextInput
           value={input}
@@ -235,10 +230,10 @@ export default function AiAssistSheet({
           }}
           placeholder={
             mode === "hinglish"
-              ? "Jaise: Kal meeting 4 baje hai, please aa jana"
-              : "Apna message yahan likho ya paste karo"
+              ? "e.g. Kal meeting 4 baje hai, please join on time"
+              : "Type or paste your message here"
           }
-          placeholderTextColor={MUTED}
+          placeholderTextColor={p.muted}
           multiline
           style={s.input}
           accessibilityLabel="Text for AI"
@@ -255,12 +250,11 @@ export default function AiAssistSheet({
             accessibilityLabel="Clear text"
             style={s.clearBtn}
           >
-            <Ionicons name="close-circle" size={18} color={MUTED} />
+            <Ionicons name="close-circle" size={18} color={p.muted} />
           </Pressable>
         )}
       </View>
 
-      {/* Tone chips (rewrite only) */}
       {mode === "rewrite" && (
         <View style={{ marginTop: 10 }}>
           <SairaText style={s.label}>Tone</SairaText>
@@ -276,7 +270,7 @@ export default function AiAssistSheet({
                 <Pressable
                   key={t.key}
                   onPress={() => {
-                    setTone(t.key);
+                    setToneOverride(t.key);
                     setResult(null);
                     setError(null);
                   }}
@@ -285,7 +279,7 @@ export default function AiAssistSheet({
                   style={[s.chip, on && s.chipOn]}
                 >
                   <SairaText style={s.chipEmoji}>{t.emoji}</SairaText>
-                  <SairaText style={[s.chipText, on && { color: colors.primary }]}>
+                  <SairaText style={[s.chipText, on && { color: p.primary }]}>
                     {t.label}
                   </SairaText>
                 </Pressable>
@@ -295,33 +289,31 @@ export default function AiAssistSheet({
         </View>
       )}
 
-      {/* Run button */}
       <Pressable
-        onPress={canRun ? run : undefined}
+        onPress={canRun ? () => void run() : undefined}
         accessibilityRole="button"
         accessibilityLabel={current.cta}
         accessibilityState={{ disabled: !canRun }}
         style={({ pressed }) => [
           s.runBtn,
-          !canRun && { opacity: 0.4 },
+          !canRun && { opacity: 0.45 },
           pressed && canRun && { transform: [{ scale: 0.98 }] },
         ]}
       >
         {loading ? (
-          <ActivityIndicator size="small" color="#fff" />
+          <ActivityIndicator size="small" color={p.onPrimary} />
         ) : (
-          <Ionicons name="sparkles" size={16} color="#fff" />
+          <Ionicons name="sparkles" size={16} color={p.onPrimary} />
         )}
-        <SairaText style={s.runText}>{loading ? "Thinking…" : current.cta}</SairaText>
+        <SairaText style={s.runText}>{loading ? "Thinking..." : current.cta}</SairaText>
       </Pressable>
 
-      {/* Error */}
       {!!error && (
         <View style={s.errorBox}>
-          <Ionicons name="alert-circle" size={18} color="#DC2626" />
+          <Ionicons name="alert-circle" size={18} color={p.danger} />
           <SairaText style={s.errorText}>{error}</SairaText>
           <Pressable
-            onPress={run}
+            onPress={() => void run()}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel="Retry"
@@ -331,18 +323,17 @@ export default function AiAssistSheet({
         </View>
       )}
 
-      {/* Result */}
       {result !== null && !error && (
         <View style={s.resultBox}>
           <View style={s.resultHead}>
             <Ionicons
               name={unchanged ? "checkmark-circle" : "sparkles"}
               size={14}
-              color={unchanged ? "#059669" : colors.primary}
+              color={unchanged ? p.online : p.primary}
             />
-            <SairaText style={[s.resultLabel, unchanged && { color: "#059669" }]}>
+            <SairaText style={[s.resultLabel, unchanged && { color: p.online }]}>
               {unchanged
-                ? "Sab theek hai, koi change nahi chahiye"
+                ? "No changes needed"
                 : mode === "correct"
                   ? "Corrected"
                   : mode === "rewrite"
@@ -351,18 +342,21 @@ export default function AiAssistSheet({
             </SairaText>
           </View>
 
-          <SairaText style={s.resultText} selectable>
-            {result}
-          </SairaText>
+          {mode === "correct" ? <View>
+            <SairaText style={[s.resultText, { color: p.muted, textDecorationLine: "line-through", marginBottom: 6 }]} selectable>{input}</SairaText>
+            <SairaText style={s.resultText} selectable>
+              {aiSettings.highlightChanges ? result.split(/(\s+)/).map((part, index) => <SairaText key={index} style={{ color: input.includes(part.trim()) || !part.trim() ? p.text : p.online }}>{part}</SairaText>) : result}
+            </SairaText>
+          </View> : <SairaText style={s.resultText} selectable>{result}</SairaText>}
 
           <View style={s.resultActions}>
             <Pressable
-              onPress={run}
+              onPress={() => void run()}
               accessibilityRole="button"
               accessibilityLabel="Try again"
               style={s.ghostBtn}
             >
-              <Ionicons name="refresh" size={15} color={colors.primary} />
+              <Ionicons name="refresh" size={15} color={p.primary} />
               <SairaText style={s.ghostText}>Try again</SairaText>
             </Pressable>
 
@@ -373,11 +367,7 @@ export default function AiAssistSheet({
                 accessibilityLabel="Copy result"
                 style={s.ghostBtn}
               >
-                <Ionicons
-                  name="copy-outline"
-                  size={15}
-                  color={colors.primary}
-                />
+                <Ionicons name="copy-outline" size={15} color={p.primary} />
                 <SairaText style={s.ghostText}>Copy</SairaText>
               </Pressable>
             )}
@@ -388,7 +378,7 @@ export default function AiAssistSheet({
               accessibilityLabel="Use this text"
               style={s.useBtn}
             >
-              <Ionicons name="checkmark" size={16} color="#fff" />
+              <Ionicons name="checkmark" size={16} color={p.onPrimary} />
               <SairaText style={s.useText}>Use this</SairaText>
             </Pressable>
           </View>
@@ -398,233 +388,225 @@ export default function AiAssistSheet({
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Styles                                                                    */
-/* -------------------------------------------------------------------------- */
-
-const s = StyleSheet.create({
-  titleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 12,
-    marginBottom: 12,
-  },
-  titleIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 9,
-    backgroundColor: "#EEF0FF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  title: {
-    fontFamily: fonts.semiBold,
-    fontSize: 14,
-    lineHeight: 20,
-    color: TEXT,
-    includeFontPadding: false,
-  },
-
-  tabs: {
-    flexDirection: "row",
-    gap: 8,
-    marginHorizontal: 12,
-  },
-  tab: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    height: 40,
-    borderRadius: 14,
-    backgroundColor: "#EEF0FF",
-  },
-  tabOn: { backgroundColor: colors.primary },
-  tabText: {
-    fontFamily: fonts.semiBold,
-    fontSize: 12,
-    lineHeight: 17,
-    color: colors.primary,
-    includeFontPadding: false,
-  },
-  hint: {
-    marginHorizontal: 14,
-    marginTop: 8,
-    marginBottom: 10,
-    fontFamily: secondaryFonts.regular,
-    fontSize: 11.5,
-    lineHeight: 16,
-    color: MUTED,
-    includeFontPadding: false,
-  },
-
-  inputBox: {
-    marginHorizontal: 12,
-    minHeight: 84,
-    maxHeight: 150,
-    paddingHorizontal: 14,
-    paddingRight: 36,
-    borderRadius: 16,
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: LINE,
-  },
-  input: {
-    fontFamily: secondaryFonts.regular,
-    fontSize: 13.5,
-    lineHeight: 19,
-    color: TEXT,
-    paddingVertical: 12,
-    includeFontPadding: false,
-  },
-  clearBtn: { position: "absolute", right: 10, top: 10 },
-
-  label: {
-    marginHorizontal: 14,
-    marginBottom: 6,
-    fontFamily: fonts.semiBold,
-    fontSize: 11,
-    lineHeight: 15,
-    color: TEXT_2,
-    includeFontPadding: false,
-  },
-  chips: { paddingHorizontal: 12, gap: 8 },
-  chip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: SURFACE,
-    borderWidth: 1.5,
-    borderColor: "transparent",
-  },
-  chipOn: { backgroundColor: "#EEF0FF", borderColor: colors.primary },
-  chipEmoji: { fontSize: 14, lineHeight: 19 },
-  chipText: {
-    fontFamily: fonts.medium,
-    fontSize: 12,
-    lineHeight: 17,
-    color: TEXT_2,
-    includeFontPadding: false,
-  },
-
-  runBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    height: 48,
-    marginTop: 14,
-    marginHorizontal: 12,
-    borderRadius: 16,
-    backgroundColor: colors.primary,
-  },
-  runText: {
-    fontFamily: fonts.semiBold,
-    fontSize: 14,
-    lineHeight: 20,
-    color: "#fff",
-    includeFontPadding: false,
-  },
-
-  errorBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginHorizontal: 12,
-    marginTop: 12,
-    padding: 12,
-    borderRadius: 14,
-    backgroundColor: "#FEE2E2",
-  },
-  errorText: {
-    flex: 1,
-    fontFamily: fonts.medium,
-    fontSize: 12,
-    lineHeight: 17,
-    color: "#991B1B",
-    includeFontPadding: false,
-  },
-  retry: {
-    fontFamily: fonts.semiBold,
-    fontSize: 12,
-    lineHeight: 17,
-    color: "#DC2626",
-    includeFontPadding: false,
-  },
-
-  resultBox: {
-    marginHorizontal: 12,
-    marginTop: 14,
-    padding: 14,
-    borderRadius: 18,
-    backgroundColor: "#F5F6FF",
-    borderWidth: 1,
-    borderColor: "#E0E7FF",
-  },
-  resultHead: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginBottom: 8,
-  },
-  resultLabel: {
-    fontFamily: fonts.semiBold,
-    fontSize: 11,
-    lineHeight: 15,
-    color: colors.primary,
-    includeFontPadding: false,
-  },
-  resultText: {
-    fontFamily: secondaryFonts.regular,
-    fontSize: 14,
-    lineHeight: 21,
-    color: TEXT,
-    includeFontPadding: false,
-  },
-  resultActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginTop: 14,
-  },
-  ghostBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 12,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: "#fff",
-    borderWidth: 1,
-    borderColor: "#E0E7FF",
-  },
-  ghostText: {
-    fontFamily: fonts.semiBold,
-    fontSize: 12,
-    lineHeight: 17,
-    color: colors.primary,
-    includeFontPadding: false,
-  },
-  useBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: colors.primary,
-  },
-  useText: {
-    fontFamily: fonts.semiBold,
-    fontSize: 13,
-    lineHeight: 18,
-    color: "#fff",
-    includeFontPadding: false,
-  },
-});
+function makeStyles(p: ReturnType<typeof usePalette>) {
+  return StyleSheet.create({
+    titleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingHorizontal: 12,
+      marginBottom: 12,
+    },
+    titleIcon: {
+      width: 28,
+      height: 28,
+      borderRadius: RADIUS.global,
+      backgroundColor: alpha(p.primary, 0.14),
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    title: {
+      fontFamily: fonts.semiBold,
+      fontSize: 14,
+      lineHeight: 20,
+      color: p.text,
+      includeFontPadding: false,
+    },
+    tabs: { flexDirection: "row", gap: 8, marginHorizontal: 12 },
+    tab: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      height: 40,
+      borderRadius: RADIUS.global,
+      backgroundColor: alpha(p.primary, 0.12),
+    },
+    tabOn: { backgroundColor: p.primary },
+    tabText: {
+      fontFamily: fonts.semiBold,
+      fontSize: 12,
+      lineHeight: 17,
+      color: p.primary,
+      includeFontPadding: false,
+    },
+    hint: {
+      marginHorizontal: 14,
+      marginTop: 8,
+      marginBottom: 10,
+      fontFamily: secondaryFonts.regular,
+      fontSize: 11.5,
+      lineHeight: 16,
+      color: p.muted,
+      includeFontPadding: false,
+    },
+    inputBox: {
+      marginHorizontal: 12,
+      minHeight: 84,
+      maxHeight: 150,
+      paddingHorizontal: 14,
+      paddingRight: 36,
+      borderRadius: RADIUS.global,
+      backgroundColor: p.surface,
+      borderWidth: 1,
+      borderColor: p.line,
+    },
+    input: {
+      fontFamily: secondaryFonts.regular,
+      fontSize: 13.5,
+      lineHeight: 19,
+      color: p.text,
+      paddingVertical: 12,
+      includeFontPadding: false,
+    },
+    clearBtn: { position: "absolute", right: 10, top: 10 },
+    label: {
+      marginHorizontal: 14,
+      marginBottom: 6,
+      fontFamily: fonts.semiBold,
+      fontSize: 11,
+      lineHeight: 15,
+      color: p.text2,
+      includeFontPadding: false,
+    },
+    chips: { paddingHorizontal: 12, gap: 8 },
+    chip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 12,
+      height: 36,
+      borderRadius: RADIUS.global,
+      backgroundColor: p.surface,
+      borderWidth: 1.5,
+      borderColor: "transparent",
+    },
+    chipOn: {
+      backgroundColor: alpha(p.primary, 0.12),
+      borderColor: p.primary,
+    },
+    chipEmoji: { fontSize: 14, lineHeight: 19 },
+    chipText: {
+      fontFamily: fonts.medium,
+      fontSize: 12,
+      lineHeight: 17,
+      color: p.text2,
+      includeFontPadding: false,
+    },
+    runBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      height: 48,
+      marginTop: 14,
+      marginHorizontal: 12,
+      borderRadius: RADIUS.global,
+      backgroundColor: p.primary,
+    },
+    runText: {
+      fontFamily: fonts.semiBold,
+      fontSize: 14,
+      color: p.onPrimary,
+      includeFontPadding: false,
+    },
+    errorBox: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      marginHorizontal: 12,
+      marginTop: 12,
+      padding: 12,
+      borderRadius: RADIUS.global,
+      backgroundColor: alpha(p.danger, 0.12),
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: alpha(p.danger, 0.3),
+    },
+    errorText: {
+      flex: 1,
+      fontFamily: fonts.medium,
+      fontSize: 12,
+      lineHeight: 17,
+      color: p.danger,
+      includeFontPadding: false,
+    },
+    retry: {
+      fontFamily: fonts.semiBold,
+      fontSize: 12,
+      lineHeight: 17,
+      color: p.danger,
+      includeFontPadding: false,
+    },
+    resultBox: {
+      marginHorizontal: 12,
+      marginTop: 14,
+      padding: 14,
+      borderRadius: RADIUS.global,
+      backgroundColor: p.surface,
+      borderWidth: 1,
+      borderColor: alpha(p.primary, 0.25),
+    },
+    resultHead: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      marginBottom: 8,
+    },
+    resultLabel: {
+      fontFamily: fonts.semiBold,
+      fontSize: 11,
+      lineHeight: 15,
+      color: p.primary,
+      includeFontPadding: false,
+    },
+    resultText: {
+      fontFamily: secondaryFonts.regular,
+      fontSize: 14,
+      lineHeight: 21,
+      color: p.text,
+      includeFontPadding: false,
+    },
+    resultActions: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      marginTop: 14,
+    },
+    ghostBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      paddingHorizontal: 12,
+      height: 38,
+      borderRadius: RADIUS.global,
+      backgroundColor: p.card,
+      borderWidth: 1,
+      borderColor: alpha(p.primary, 0.25),
+    },
+    ghostText: {
+      fontFamily: fonts.semiBold,
+      fontSize: 12,
+      lineHeight: 17,
+      color: p.primary,
+      includeFontPadding: false,
+    },
+    useBtn: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      height: 38,
+      borderRadius: RADIUS.global,
+      backgroundColor: p.primary,
+    },
+    useText: {
+      fontFamily: fonts.semiBold,
+      fontSize: 13,
+      lineHeight: 18,
+      color: p.onPrimary,
+      includeFontPadding: false,
+    },
+  });
+}

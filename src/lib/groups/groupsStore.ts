@@ -1889,6 +1889,7 @@ export const groupsStore = {
   async sendMessage(
     groupId: string,
     payload: SendGroupMessagePayload,
+    onUploadProgress?: (percent: number) => void,
   ): Promise<GroupChatMessage | null> {
     const gid = String(groupId);
     const uid = state.activeUserId || (await resolveCurrentUserId());
@@ -2026,8 +2027,16 @@ export const groupsStore = {
       cryptoState: wirePayload.encrypted ? "decrypted" : "plaintext",
     };
 
-    upsertMessageInGroup(gid, optimistic);
-    return transmitGroupOptimistic(gid, clientId, wirePayload, localPlaintext, uid);
+    const deferOptimisticUntilSent = Boolean(payload.isVoice || payload.isVideo);
+    if (!deferOptimisticUntilSent) upsertMessageInGroup(gid, optimistic);
+    return transmitGroupOptimistic(
+      gid,
+      clientId,
+      wirePayload,
+      localPlaintext,
+      uid,
+      deferOptimisticUntilSent ? onUploadProgress : undefined,
+    );
   },
 
   async retryMessage(
@@ -3313,11 +3322,13 @@ async function transmitGroupOptimistic(
   wirePayload: SendGroupMessagePayload,
   localPlaintext: string,
   uid: string | null,
+  onUploadProgress?: (percent: number) => void,
 ): Promise<GroupChatMessage | null> {
   try {
     const saved = await groupsApi.sendGroupMessage(groupId, wirePayload, {
       onProgress: (percent) => {
         patchMessageInGroupState(groupId, clientId, { uploadProgress: percent });
+        onUploadProgress?.(percent);
       },
     });
     const savedId = String(saved.id || saved._id || "");

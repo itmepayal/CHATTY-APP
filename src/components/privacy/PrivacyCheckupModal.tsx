@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
@@ -536,7 +537,7 @@ const st = StyleSheet.create({
   headerIcon: {
     width: 40,
     height: 40,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -550,7 +551,7 @@ const st = StyleSheet.create({
   stepBadge: {
     paddingHorizontal: 9,
     paddingVertical: 3,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
   },
   stepBadgeTxt: {
     fontFamily: fonts.bold,
@@ -560,7 +561,7 @@ const st = StyleSheet.create({
   closeBtn: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -585,13 +586,13 @@ const st = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     padding: 14,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
   },
   stepHeadingIcon: {
     width: 38,
     height: 38,
-    borderRadius: 11,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -607,13 +608,13 @@ const st = StyleSheet.create({
     gap: 12,
     padding: 14,
     minHeight: 64,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
   },
   rowIcon: {
     width: 38,
     height: 38,
-    borderRadius: 11,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -624,7 +625,7 @@ const st = StyleSheet.create({
   },
   infoCard: {
     padding: 14,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     gap: 10,
   },
@@ -642,7 +643,7 @@ const st = StyleSheet.create({
   valPill: {
     paddingHorizontal: 9,
     paddingVertical: 3,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
   },
   valTag: {
     fontFamily: fonts.semiBold,
@@ -652,7 +653,7 @@ const st = StyleSheet.create({
   segRow: {
     flexDirection: "row",
     padding: 3,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     gap: 4,
   },
@@ -660,7 +661,7 @@ const st = StyleSheet.create({
     flex: 1,
     minHeight: 40,
     paddingHorizontal: 6,
-    borderRadius: 9,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -671,7 +672,7 @@ const st = StyleSheet.create({
   },
   lockHero: {
     padding: 20,
-    borderRadius: 18,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     alignItems: "center",
     gap: 12,
@@ -679,14 +680,14 @@ const st = StyleSheet.create({
   lockIconRing: {
     width: 72,
     height: 72,
-    borderRadius: 36,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
   lockIcon: {
     width: 52,
     height: 52,
-    borderRadius: 26,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },

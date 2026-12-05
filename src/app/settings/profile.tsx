@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText, SairaTextInput } from "../../components/ui/SairaText";
 import React, {
   useCallback,
@@ -183,25 +184,25 @@ const useStyles = makeUseStyles((t) => ({
     position: "absolute",
     width: AVATAR + 40,
     height: AVATAR + 40,
-    borderRadius: (AVATAR + 40) / 2,
+    borderRadius: RADIUS.full,
     backgroundColor: alpha(t.colors.primary, 0.05),
   },
   haloInner: {
     position: "absolute",
     width: AVATAR + 20,
     height: AVATAR + 20,
-    borderRadius: (AVATAR + 20) / 2,
+    borderRadius: RADIUS.full,
     backgroundColor: alpha(t.colors.primary, 0.08),
   },
   avatarBox: {
     width: AVATAR,
     height: AVATAR,
-    borderRadius: AVATAR / 2,
+    borderRadius: RADIUS.full,
   },
   avatarImg: {
     width: AVATAR,
     height: AVATAR,
-    borderRadius: AVATAR / 2,
+    borderRadius: RADIUS.full,
     backgroundColor: alpha(t.colors.muted, 0.15),
   },
   avatarBusy: {
@@ -210,7 +211,7 @@ const useStyles = makeUseStyles((t) => ({
     left: 0,
     right: 0,
     bottom: 0,
-    borderRadius: AVATAR / 2,
+    borderRadius: RADIUS.full,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: alpha("#000000", 0.35),
@@ -221,7 +222,7 @@ const useStyles = makeUseStyles((t) => ({
     bottom: 0,
     width: 30,
     height: 30,
-    borderRadius: 15,
+    borderRadius: RADIUS.global,
     backgroundColor: t.colors.primary,
     alignItems: "center",
     justifyContent: "center",
@@ -273,7 +274,7 @@ const useStyles = makeUseStyles((t) => ({
   dirtyDot: {
     width: 6,
     height: 6,
-    borderRadius: 3,
+    borderRadius: RADIUS.full,
     backgroundColor: "#F59E0B",
   },
   dirtyText: {
@@ -307,13 +308,13 @@ const useStyles = makeUseStyles((t) => ({
   },
   track: {
     height: 5,
-    borderRadius: 3,
+    borderRadius: RADIUS.full,
     backgroundColor: alpha(t.colors.muted, 0.16),
     overflow: "hidden",
   },
   fill: {
     height: 5,
-    borderRadius: 3,
+    borderRadius: RADIUS.full,
     backgroundColor: t.colors.primary,
   },
   slimHint: {
@@ -327,7 +328,7 @@ const useStyles = makeUseStyles((t) => ({
   /* Group (list) */
   group: {
     marginTop: 10,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     borderColor: t.colors.hairline,
     backgroundColor: t.colors.card,
@@ -397,13 +398,13 @@ const useStyles = makeUseStyles((t) => ({
     flexDirection: "row",
     padding: 3,
     gap: 3,
-    borderRadius: 11,
+    borderRadius: RADIUS.global,
     backgroundColor: alpha(t.colors.muted, 0.1),
   },
   segItem: {
     flex: 1,
     height: 30,
-    borderRadius: 8,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -436,11 +437,11 @@ const useStyles = makeUseStyles((t) => ({
   bioTrack: {
     flex: 1,
     height: 3,
-    borderRadius: 2,
+    borderRadius: RADIUS.full,
     backgroundColor: alpha(t.colors.muted, 0.16),
     overflow: "hidden",
   },
-  bioFill: { height: 3, borderRadius: 2 },
+  bioFill: { height: 3, borderRadius: RADIUS.full },
   bioCount: {
     fontFamily: secondaryFonts.regular,
     fontSize: 11.5,

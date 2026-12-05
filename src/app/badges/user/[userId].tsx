@@ -1,3 +1,4 @@
+import { RADIUS } from "../../../theme/radius";
 import React, { useCallback } from "react";
 import {
   ActivityIndicator,
@@ -237,7 +238,7 @@ const s = StyleSheet.create({
     justifyContent: "center",
     gap: 12,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     padding: 20,
   },
   featured: {
@@ -246,13 +247,13 @@ const s = StyleSheet.create({
     gap: 11,
     padding: 13,
     borderWidth: 1,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
   },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   card: {
     minHeight: 142,
     position: "relative",
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     padding: 12,
     alignItems: "center",

@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import React, { useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
@@ -155,7 +156,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     width: 250,
     height: 250,
-    borderRadius: 125,
+    borderRadius: RADIUS.full,
     opacity: 0.08,
     top: "27%",
     alignSelf: "center",
@@ -168,7 +169,7 @@ const styles = StyleSheet.create({
   logo: {
     width: 68,
     height: 68,
-    borderRadius: 22,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 22,
@@ -190,7 +191,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     marginTop: 32,
-    borderRadius: 17,
+    borderRadius: RADIUS.global,
     borderWidth: 2,
     borderColor: loadingTheme.surface,
     alignItems: "center",
@@ -200,7 +201,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     width: 34,
     height: 34,
-    borderRadius: 17,
+    borderRadius: RADIUS.global,
     borderWidth: 2,
     borderColor: "transparent",
   },

@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import React, { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
@@ -18,10 +19,10 @@ export default function GiftCollectionScreen() {
   const p = usePalette();
   const s = useMemo(() => StyleSheet.create({
     header:{flexDirection:"row",alignItems:"center",gap:12,paddingHorizontal:space.screen,paddingVertical:12,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:p.line},
-    back:{width:38,height:38,borderRadius:12,backgroundColor:p.surface,alignItems:"center",justifyContent:"center"},
+    back:{width:38,height:38,borderRadius:RADIUS.global,backgroundColor:p.surface,alignItems:"center",justifyContent:"center"},
     title:{fontFamily:fonts.bold,fontSize:19,color:p.text}, subtitle:{fontSize:12,color:p.muted,marginTop:3},
     content:{padding:space.screen}, count:{fontFamily:fonts.semiBold,fontSize:14,color:p.text,marginBottom:12},
-    grid:{flexDirection:"row",flexWrap:"wrap",gap:10}, card:{width:"31%",alignItems:"center",padding:10,borderWidth:1,borderColor:p.line,borderRadius:15,backgroundColor:p.card},
+    grid:{flexDirection:"row",flexWrap:"wrap",gap:10}, card:{width:"31%",alignItems:"center",padding:10,borderWidth:1,borderColor:p.line,borderRadius:RADIUS.global,backgroundColor:p.card},
     image:{width:68,height:68}, emoji:{fontSize:40,height:68,textAlignVertical:"center"}, name:{fontFamily:fonts.semiBold,fontSize:12,color:p.text,textAlign:"center"},
     message:{fontSize:11,color:p.muted,textAlign:"center",marginTop:4}, empty:{alignItems:"center",paddingVertical:48,gap:8}, emptyTitle:{fontFamily:fonts.semiBold,color:p.text,fontSize:15}, emptyText:{fontSize:12,color:p.muted,textAlign:"center"},
   }),[p]);

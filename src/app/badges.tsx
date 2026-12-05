@@ -1,3 +1,4 @@
+import { RADIUS } from "../theme/radius";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -1403,7 +1404,7 @@ export default function BadgesScreen() {
 const s = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 32, gap: 14 },
   hero: {
-    borderRadius: 20,
+    borderRadius: RADIUS.global,
     padding: 16,
     borderWidth: StyleSheet.hairlineWidth,
     gap: 12,
@@ -1412,7 +1413,7 @@ const s = StyleSheet.create({
   heroArtwork: {
     width: 66,
     height: 66,
-    borderRadius: 19,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1430,19 +1431,19 @@ const s = StyleSheet.create({
   },
   eyebrow: { fontSize: 10, letterSpacing: 1, fontFamily: fonts.bold },
   featuredName: { fontSize: 17, lineHeight: 22, fontFamily: fonts.bold },
-  progressTrack: { height: 7, borderRadius: 4, overflow: "hidden" },
-  progressFill: { height: "100%", borderRadius: 4 },
+  progressTrack: { height: 7, borderRadius: RADIUS.full, overflow: "hidden" },
+  progressFill: { height: "100%", borderRadius: RADIUS.full },
   statsRow: {
     flexDirection: "row",
     padding: 14,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
   },
   statCol: { flex: 1, alignItems: "center", gap: 2 },
   statValue: { fontFamily: fonts.bold, fontSize: 18 },
   statLabel: { fontSize: 11 },
   earnedStripCard: {
-    borderRadius: 18,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 14,
     gap: 12,
@@ -1460,7 +1461,7 @@ const s = StyleSheet.create({
   },
   earnedStripList: { gap: 10, paddingVertical: 2 },
   stripEmpty: {
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     borderStyle: "dashed",
     padding: 18,
@@ -1469,7 +1470,7 @@ const s = StyleSheet.create({
   },
   stripBadgeCard: {
     width: 106,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     padding: 10,
     alignItems: "center",
@@ -1483,14 +1484,14 @@ const s = StyleSheet.create({
   tabRow: {
     flexDirection: "row",
     padding: 4,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     alignItems: "center",
   },
   tabButton: {
     flex: 1,
     alignItems: "center",
     paddingVertical: 10,
-    borderRadius: 11,
+    borderRadius: RADIUS.global,
   },
   refreshButton: {
     width: 38,
@@ -1501,20 +1502,20 @@ const s = StyleSheet.create({
   filters: { gap: 8, paddingVertical: 2 },
   filter: {
     borderWidth: 1,
-    borderRadius: 20,
+    borderRadius: RADIUS.global,
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
   rarityPill: {
     borderWidth: 1,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     paddingHorizontal: 11,
     paddingVertical: 5,
   },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   badgeCard: {
     minHeight: 164,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     padding: 12,
     alignItems: "center",
@@ -1548,7 +1549,7 @@ const s = StyleSheet.create({
   },
   lockIcon: { position: "absolute", zIndex: 1, right: 10, top: 10 },
   achievementCard: {
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 13,
     gap: 10,
@@ -1571,7 +1572,7 @@ const s = StyleSheet.create({
     marginTop: 4,
   },
   metaChip: {
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
@@ -1590,7 +1591,7 @@ const s = StyleSheet.create({
   smallMetaStrong: { fontSize: 11, fontFamily: fonts.semiBold },
   visibilityCard: {
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 18,
+    borderRadius: RADIUS.global,
     padding: 14,
     gap: 8,
   },
@@ -1608,21 +1609,21 @@ const s = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
   },
   radio: {
     width: 19,
     height: 19,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     borderWidth: 1.5,
     alignItems: "center",
     justifyContent: "center",
   },
-  radioDot: { width: 9, height: 9, borderRadius: 5 },
+  radioDot: { width: 9, height: 9, borderRadius: RADIUS.full },
   errorCard: {
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     padding: 12,
     flexDirection: "row",
     alignItems: "center",
@@ -1631,14 +1632,14 @@ const s = StyleSheet.create({
   empty: {
     minHeight: 150,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     padding: 20,
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
   },
   retryPill: {
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     paddingHorizontal: 14,
     paddingVertical: 7,
   },
@@ -1647,7 +1648,7 @@ const s = StyleSheet.create({
     fontSize: 12,
   },
   skeletonHero: {
-    borderRadius: 20,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 16,
     gap: 14,
@@ -1655,16 +1656,16 @@ const s = StyleSheet.create({
   skeletonCircle: {
     width: 62,
     height: 62,
-    borderRadius: 18,
+    borderRadius: RADIUS.global,
   },
   skeletonBar: {
-    borderRadius: 6,
+    borderRadius: RADIUS.full,
   },
   skeletonRow: { flexDirection: "row", gap: 10 },
   skeletonCard: {
     flex: 1,
     height: 154,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
   },
 });

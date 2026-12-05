@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React, { memo, useState } from "react";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
@@ -267,7 +268,7 @@ const s = StyleSheet.create({
   },
   optionBtn: {
     minHeight: 42,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     overflow: "hidden",
     justifyContent: "center",
     borderWidth: 1.5,

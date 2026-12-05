@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React, { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -177,7 +178,7 @@ const st = StyleSheet.create({
   iconTile: {
     width: 36,
     height: 36,
-    borderRadius: 11,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -217,7 +218,7 @@ const st = StyleSheet.create({
   reactionPill: {
     paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
   },
   reactionEmoji: {
     fontSize: 16,
@@ -227,7 +228,7 @@ const st = StyleSheet.create({
     marginVertical: 10,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: StyleSheet.hairlineWidth,
   },
   loadMoreText: {

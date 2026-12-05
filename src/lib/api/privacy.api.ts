@@ -291,25 +291,50 @@ export const privacyApi = {
     return out;
   },
 
+  /** GET /users/me returns the authoritative relation ID lists for the signed-in user. */
+  async getMyRelations(): Promise<{ blockedUsers: string[]; favorites: string[] }> {
+    const res = await api.get("/users/me");
+    const user = res.data?.data?.user ?? res.data?.user ?? res.data?.data ?? res.data;
+    return {
+      blockedUsers: toIdList(user?.blockedUsers),
+      favorites: toIdList(user?.favorites),
+    };
+  },
+
   /** POST /users/:id/block */
-  async blockUser(userId: string): Promise<{ blockedUsers: string[] }> {
+  async blockUser(userId: string): Promise<{ blockedUsers: string[]; favorites: string[] }> {
     const cleanId = userId.trim();
     if (!cleanId) throw new Error("User ID is required.");
     const res = await api.post(`/users/${encodeURIComponent(cleanId)}/block`);
     const u = res.data?.data?.user ?? res.data?.user ?? {};
     return {
       blockedUsers: toIdList(u.blockedUsers),
+      favorites: toIdList(u.favorites),
     };
   },
 
   /** DELETE /users/:id/block */
-  async unblockUser(userId: string): Promise<{ blockedUsers: string[] }> {
+  async unblockUser(userId: string): Promise<{ blockedUsers: string[]; favorites: string[] }> {
     const cleanId = userId.trim();
     if (!cleanId) throw new Error("User ID is required.");
     const res = await api.delete(`/users/${encodeURIComponent(cleanId)}/block`);
     const u = res.data?.data?.user ?? res.data?.user ?? {};
     return {
       blockedUsers: toIdList(u.blockedUsers),
+      favorites: toIdList(u.favorites),
+    };
+  },
+
+  /** POST/DELETE /users/:id/favorite */
+  async setFavorite(userId: string, favorite: boolean): Promise<{ blockedUsers: string[]; favorites: string[] }> {
+    const cleanId = userId.trim();
+    if (!cleanId) throw new Error("User ID is required.");
+    const path = `/users/${encodeURIComponent(cleanId)}/favorite`;
+    const res = favorite ? await api.post(path) : await api.delete(path);
+    const u = res.data?.data?.user ?? res.data?.user ?? {};
+    return {
+      blockedUsers: toIdList(u.blockedUsers),
+      favorites: toIdList(u.favorites),
     };
   },
 

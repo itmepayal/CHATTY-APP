@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../../components/ui/SairaText";
 import React, {
   useCallback,
@@ -426,7 +427,7 @@ const makeStyles = (p: UiPalette) =>
       gap: 6,
       paddingVertical: 28,
       paddingHorizontal: 18,
-      borderRadius: 18,
+      borderRadius: RADIUS.global,
       borderWidth: 1,
       borderStyle: "dashed",
       borderColor: p.line,
@@ -435,7 +436,7 @@ const makeStyles = (p: UiPalette) =>
     stateIcon: {
       width: 52,
       height: 52,
-      borderRadius: 26,
+      borderRadius: RADIUS.global,
       backgroundColor: alpha(SUCCESS, 0.14),
       alignItems: "center",
       justifyContent: "center",
@@ -465,7 +466,7 @@ const makeStyles = (p: UiPalette) =>
       alignItems: "center",
       gap: 8,
       padding: 14,
-      borderRadius: 14,
+      borderRadius: RADIUS.global,
       borderWidth: 1,
       borderColor: p.line,
       backgroundColor: p.card,

@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../../components/ui/SairaText";
 import React, { useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -1293,7 +1294,7 @@ const s = StyleSheet.create({
     gap: 18,
   },
   profileCard: {
-    borderRadius: 20,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },
@@ -1309,7 +1310,7 @@ const s = StyleSheet.create({
   avatarRing: {
     position: "relative",
     padding: 4,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: 2,
   },
   camBadge: {
@@ -1318,7 +1319,7 @@ const s = StyleSheet.create({
     bottom: 2,
     width: 26,
     height: 26,
-    borderRadius: 13,
+    borderRadius: RADIUS.global,
     borderWidth: 2,
     alignItems: "center",
     justifyContent: "center",
@@ -1333,7 +1334,7 @@ const s = StyleSheet.create({
   editBtn: {
     width: 30,
     height: 30,
-    borderRadius: 15,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1350,7 +1351,7 @@ const s = StyleSheet.create({
     marginTop: 10,
     paddingHorizontal: 11,
     paddingVertical: 5,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: StyleSheet.hairlineWidth,
   },
   presenceText: {
@@ -1365,7 +1366,7 @@ const s = StyleSheet.create({
     textAlign: "center",
   },
   sectionCard: {
-    borderRadius: 18,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 14,
     gap: 12,
@@ -1378,7 +1379,7 @@ const s = StyleSheet.create({
   sectionIconTile: {
     width: 34,
     height: 34,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1388,7 +1389,7 @@ const s = StyleSheet.create({
   activeBadge: {
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: StyleSheet.hairlineWidth,
   },
   activeBadgeText: { fontFamily: fonts.semiBold, fontSize: 11.5 },
@@ -1422,25 +1423,25 @@ const s = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
   },
   invitePillBtn: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     minWidth: 64,
     alignItems: "center",
   },
   invitePillText: { fontFamily: fonts.semiBold, fontSize: 12 },
   keysBox: {
     padding: 12,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     gap: 4,
   },
   secondaryActionBtn: {
     height: 44,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
@@ -1450,7 +1451,7 @@ const s = StyleSheet.create({
   secondaryActionText: { fontFamily: fonts.semiBold, fontSize: 13.5 },
   addMemberText: { fontFamily: fonts.semiBold, fontSize: 12 },
   membersCard: {
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },
@@ -1467,7 +1468,7 @@ const s = StyleSheet.create({
   rolePill: {
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
   },
   roleText: { fontFamily: fonts.semiBold, fontSize: 11 },
   sheetTitle: { fontFamily: fonts.bold, fontSize: 16.5, marginBottom: 10 },

@@ -1,3 +1,4 @@
+import { RADIUS } from "../theme/radius";
 import React, {
   useCallback,
   useEffect,
@@ -8,7 +9,6 @@ import React, {
 import {
   ActivityIndicator,
   Alert,
-  FlatList,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -18,17 +18,20 @@ import {
   StyleSheet,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useVideoPlayer } from "expo-video";
 import * as Clipboard from "expo-clipboard";
-import { Screen, ScreenTop, usePalette, space } from "../components/ui";
+import { Screen, ScreenTop, fonts, usePalette, space } from "../components/ui";
 import { SairaText, SairaTextInput } from "../components/ui/SairaText";
+import { alpha } from "../theme/theme";
 import {
   aiApi,
   AiChatMessage,
   AiConversation,
   AiMemoryData,
+  AiReminder,
   AiTask,
 } from "../lib/api/ai.api";
 import { useAiRequests } from "../hooks/useAiRequests";
@@ -100,10 +103,31 @@ const labelOf = (tab: Tab) =>
   TABS.find((item) => item.id === tab)?.title || "AI Studio";
 const jsonText = (value: unknown) =>
   typeof value === "string" ? value : JSON.stringify(value, null, 2);
+const isAiTask = (value: unknown): value is AiTask =>
+  Boolean(
+    value &&
+      typeof value === "object" &&
+      typeof (value as AiTask)._id === "string" &&
+      typeof (value as AiTask).title === "string",
+  );
+const isAiReminder = (value: unknown): value is AiReminder =>
+  Boolean(
+    value &&
+      typeof value === "object" &&
+      typeof (value as AiReminder)._id === "string" &&
+      typeof (value as AiReminder).title === "string" &&
+      typeof (value as AiReminder).remindAt === "string",
+  );
+const formatAiDate = (value: string | null | undefined) => {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
+};
 
 export default function AiStudioScreen() {
   const p = usePalette();
   const s = useMemo(() => styles(p), [p]);
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const params = useLocalSearchParams<{
     tab?: string;
@@ -124,9 +148,11 @@ export default function AiStudioScreen() {
   const [mode, setMode] = useState("correct");
   const [contextTitle, setContextTitle] = useState("Conversation");
   const [targetLanguage, setTargetLanguage] = useState("hi");
+  const [sourceLanguage, setSourceLanguage] = useState("en");
   const [recipient, setRecipient] = useState("");
   const [subject, setSubject] = useState("");
   const [format, setFormat] = useState("chat");
+  const [announcementPoints, setAnnouncementPoints] = useState("");
   const [length, setLength] = useState("medium");
   const [assistantMessages, setAssistantMessages] = useState<AiChatMessage[]>(
     [],
@@ -134,7 +160,9 @@ export default function AiStudioScreen() {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [conversations, setConversations] = useState<AiConversation[]>([]);
   const [historyError, setHistoryError] = useState("");
-  const listRef = useRef<FlatList<AiChatMessage>>(null);
+  const contentScrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
+  const productivityLoadRef = useRef<Promise<void> | null>(null);
+  const [productivityRefreshing, setProductivityRefreshing] = useState(false);
   const [publicMessages, setPublicMessages] = useState<AiChatMessage[]>([]);
   const [publicInput, setPublicInput] = useState("");
   const [tasks, setTasks] = useState<AiTask[]>([]);
@@ -144,7 +172,7 @@ export default function AiStudioScreen() {
   const [reminderCandidates, setReminderCandidates] = useState<
     Array<Record<string, any>>
   >([]);
-  const [reminders, setReminders] = useState<any[]>([]);
+  const [reminders, setReminders] = useState<AiReminder[]>([]);
   const [newTaskTitle, setNewTaskTitle] = useState("");
   const [taskEditId, setTaskEditId] = useState("");
   const [taskEditTitle, setTaskEditTitle] = useState("");
@@ -170,6 +198,7 @@ export default function AiStudioScreen() {
   const [purgeConfirmOpen, setPurgeConfirmOpen] = useState(false);
   const [purgeConfirmation, setPurgeConfirmation] = useState("");
   const [voiceUrl, setVoiceUrl] = useState("");
+  const [voiceFileName, setVoiceFileName] = useState("recording.webm");
   const [voiceMimeType, setVoiceMimeType] = useState("audio/webm");
   const [voiceText, setVoiceText] = useState("");
   const [voice, setVoice] = useState<"transcribe" | "speech" | "summarize">(
@@ -207,7 +236,7 @@ export default function AiStudioScreen() {
   useEffect(() => {
     if (tab !== "assistant") return;
     const id = setTimeout(
-      () => listRef.current?.scrollToEnd({ animated: true }),
+      () => contentScrollRef.current?.scrollToEnd({ animated: true }),
       60,
     );
     return () => clearTimeout(id);
@@ -237,7 +266,10 @@ export default function AiStudioScreen() {
   };
   const generate = async () => {
     const text = source.trim();
-    if (!text) return;
+    if (!text) {
+      Alert.alert("AI Studio", "Add some text or context first.");
+      return;
+    }
     if (tab === "writing") {
       if (mode === "correct")
         await runAi("writing", (signal) => aiApi.correct(text, signal));
@@ -308,14 +340,7 @@ export default function AiStudioScreen() {
         );
       else if (groupTool === "announcement")
         await runAi("groups", (signal) =>
-          aiApi.groupAnnouncement(
-            text,
-            format
-              .split("\n")
-              .map((point) => point.trim())
-              .filter(Boolean),
-            signal,
-          ),
+          aiApi.groupAnnouncement(text, announcementPoints, signal),
         );
       else if (groupTool === "summary")
         await runAi("groups", (signal) =>
@@ -327,7 +352,7 @@ export default function AiStudioScreen() {
         );
       else
         await runAi("groups", async (signal) => {
-          const data = await aiApi.groupTopics(signal);
+          const data = await aiApi.groupTopics(text, signal);
           setTopics(data);
           return data;
         });
@@ -342,14 +367,17 @@ export default function AiStudioScreen() {
         if (!voiceUrl.trim()) {
           Alert.alert(
             "Transcribe audio",
-            "Enter an audio URL supported by the backend.",
+            "Choose or enter a local audio file URI.",
           );
           return;
         }
         await runAi("voice", (signal) =>
           aiApi.transcribe(
-            voiceUrl.trim(),
-            voiceMimeType.trim() || "audio/webm",
+            {
+              uri: voiceUrl.trim(),
+              name: voiceFileName.trim() || "recording.webm",
+              type: voiceMimeType.trim() || "audio/webm",
+            },
             signal,
           ),
         );
@@ -357,7 +385,7 @@ export default function AiStudioScreen() {
     } else if (tab === "calling") {
       if (callingTool === "caption")
         await runAi("calling", (signal) =>
-          aiApi.callCaption({ audioChunk: text }, signal),
+          aiApi.callCaption({ transcript: text }, signal),
         );
       else if (callingTool === "minutes")
         await runAi("calling", (signal) =>
@@ -512,33 +540,47 @@ export default function AiStudioScreen() {
     );
   };
 
-  const loadProductivity = async () => {
-    const results = await Promise.allSettled([
-      req.run("tasks", (signal) => aiApi.tasks(signal)),
-      req.run("reminders", (signal) =>
-        aiApi.reminders(
-          reminderView === "upcoming"
-            ? { upcoming: true }
-            : reminderView === "overdue"
-              ? { overdue: true }
-              : reminderView === "completed"
-                ? { status: "completed" }
-                : {},
-          signal,
+  const loadProductivity = useCallback(async () => {
+    if (productivityLoadRef.current) return productivityLoadRef.current;
+    setProductivityRefreshing(true);
+    const request = (async () => {
+      const results = await Promise.allSettled([
+        req.run("tasks", (signal) => aiApi.tasks(signal)),
+        req.run("reminders", (signal) =>
+          aiApi.reminders(
+            reminderView === "upcoming"
+              ? { upcoming: true }
+              : reminderView === "overdue"
+                ? { overdue: true }
+                : reminderView === "completed"
+                  ? { status: "completed" }
+                  : {},
+            signal,
+          ),
         ),
-      ),
-      req.run("pushKey", (signal) => aiApi.reminderPushPublicKey(signal)),
-    ]);
-    if (results[0].status === "fulfilled")
-      setTasks(Array.isArray(results[0].value) ? results[0].value : []);
-    if (results[1].status === "fulfilled")
-      setReminders(Array.isArray(results[1].value) ? results[1].value : []);
-    if (results[2].status === "fulfilled")
-      setPushPublicKey(results[2].value?.publicKey ?? null);
-  };
+        req.run("pushKey", (signal) => aiApi.reminderPushPublicKey(signal)),
+      ]);
+      if (results[0].status === "fulfilled" && Array.isArray(results[0].value)) {
+        setTasks(results[0].value.filter(isAiTask));
+      }
+      if (results[1].status === "fulfilled" && Array.isArray(results[1].value)) {
+        setReminders(results[1].value.filter(isAiReminder));
+      }
+      if (results[2].status === "fulfilled") {
+        setPushPublicKey(results[2].value?.publicKey ?? null);
+      }
+    })();
+    productivityLoadRef.current = request;
+    try {
+      await request;
+    } finally {
+      if (productivityLoadRef.current === request) productivityLoadRef.current = null;
+      setProductivityRefreshing(false);
+    }
+  }, [req.run, reminderView]);
   useEffect(() => {
     if (tab === "productivity") void loadProductivity();
-  }, [tab, reminderView]);
+  }, [tab, loadProductivity]);
   const extractTasks = async () => {
     if (source.trim().length < 15)
       return Alert.alert("Extract tasks", "Enter at least 15 characters.");
@@ -619,6 +661,37 @@ export default function AiStudioScreen() {
       /* visible error */
     }
   };
+  const suggestReminders = async () => {
+    const clean = source.trim();
+    if (clean.length < 10) {
+      return Alert.alert(
+        "Suggest reminders",
+        "Enter at least 10 characters of message or note text first.",
+      );
+    }
+    try {
+      const response = await req.run("suggestReminders", (signal) =>
+        aiApi.suggestReminders(
+          {
+            text: clean,
+            ...(typeof params.chatId === "string" ? { chatId: params.chatId } : {}),
+            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Calcutta",
+            currentDateTime: new Date().toISOString(),
+          },
+          signal,
+        ),
+      );
+      if (response) {
+        if (Array.isArray(response.reminders) && response.reminders.length) {
+          setReminderCandidates(response.reminders);
+        }
+        setResult(response);
+      }
+    } catch {
+      /* visible error */
+    }
+  };
+
   const detectReminders = async () => {
     if (source.trim().length < 10)
       return Alert.alert("Find reminders", "Enter at least 10 characters.");
@@ -967,6 +1040,14 @@ export default function AiStudioScreen() {
       )}
     </Pressable>
   );
+  const goBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/chats");
+    }
+  };
+
   const applyResultToComposer = () => {
     if (typeof params.chatId !== "string") return;
     const value =
@@ -985,7 +1066,7 @@ export default function AiStudioScreen() {
         "This result does not contain a message draft.",
       );
     storeAiDraft(params.chatId, value);
-    router.back();
+    goBack();
   };
   const renderResult = () =>
     result === null ? null : (
@@ -1073,25 +1154,18 @@ export default function AiStudioScreen() {
           })}
         </ScrollView>
       )}
-      <FlatList
-        ref={listRef}
-        data={assistantMessages}
-        keyExtractor={(_, index) => `${conversationId || "new"}-${index}`}
-        contentContainerStyle={s.chatList}
-        ListEmptyComponent={
+      <View style={s.chatList}>
+        {assistantMessages.length === 0 ? (
           <View style={s.empty}>
             <Ionicons name="sparkles" size={26} color={p.primary} />
             <SairaText style={s.body}>
               Ask for help drafting, planning, brainstorming, or organizing.
             </SairaText>
           </View>
-        }
-        renderItem={({ item }) => (
+        ) : assistantMessages.map((item, index) => (
           <View
-            style={[
-              s.message,
-              item.role === "user" ? s.userMessage : s.assistantMessage,
-            ]}
+            key={`${conversationId || "new"}-${index}`}
+            style={[s.message, item.role === "user" ? s.userMessage : s.assistantMessage]}
           >
             <SairaText style={s.messageText}>{item.content}</SairaText>
             {item.timestamp === "failed" && (
@@ -1099,17 +1173,14 @@ export default function AiStudioScreen() {
                 <SairaText style={s.link}>Failed · Retry</SairaText>
               </Pressable>
             )}
-            {item.timestamp && item.timestamp !== "failed" && (
+            {item.timestamp && item.timestamp !== "failed" ? (
               <SairaText style={s.muted}>
-                {new Date(item.timestamp).toLocaleTimeString([], {
-                  hour: "numeric",
-                  minute: "2-digit",
-                })}
+                {new Date(item.timestamp).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
               </SairaText>
-            )}
+            ) : null}
           </View>
-        )}
-      />
+        ))}
+      </View>
       {renderError("chat")}
       <View style={s.composer}>
         {renderInput("Message the AI assistant…", 2000)}
@@ -1281,14 +1352,37 @@ export default function AiStudioScreen() {
         ))}
       </ScrollView>
       {mode === "translate" && (
-        <SelectField
-          label="Translate to"
-          value={targetLanguage}
-          values={LANGUAGES.map(([code]) => code)}
-          labels={LANGUAGES.map(([, name]) => name)}
-          onChange={setTargetLanguage}
-          s={s}
-        />
+        <View style={{ gap: 8 }}>
+          <SelectField
+            label="Source language"
+            value={sourceLanguage}
+            values={LANGUAGES.map(([code]) => code)}
+            labels={LANGUAGES.map(([, name]) => name)}
+            onChange={setSourceLanguage}
+            s={s}
+          />
+          <Pressable
+            onPress={() => {
+              const prevSource = sourceLanguage;
+              setSourceLanguage(targetLanguage);
+              setTargetLanguage(prevSource);
+            }}
+            style={s.secondaryButton}
+            accessibilityRole="button"
+          >
+            <SairaText style={s.link}>
+              Swap ({sourceLanguage.toUpperCase()} ⇄ {targetLanguage.toUpperCase()})
+            </SairaText>
+          </Pressable>
+          <SelectField
+            label="Translate to"
+            value={targetLanguage}
+            values={LANGUAGES.map(([code]) => code)}
+            labels={LANGUAGES.map(([, name]) => name)}
+            onChange={setTargetLanguage}
+            s={s}
+          />
+        </View>
       )}
       {renderInput("Enter text to translate…")}
       {renderError("translation")}
@@ -1362,8 +1456,14 @@ export default function AiStudioScreen() {
     <>
       <View style={s.rowBetween}>
         <SairaText style={s.cardTitle}>Tasks and reminders</SairaText>
-        <Pressable onPress={() => void loadProductivity()}>
-          <Ionicons name="refresh" size={18} color={p.primary} />
+        <Pressable
+          onPress={() => void loadProductivity()}
+          disabled={productivityRefreshing}
+          accessibilityRole="button"
+          accessibilityLabel="Refresh tasks and reminders"
+          style={s.refreshButton}
+        >
+          {productivityRefreshing ? <ActivityIndicator size="small" color={p.primary} /> : <Ionicons name="refresh" size={18} color={p.primary} />}
         </Pressable>
       </View>
       {renderInput("Paste conversation text to find tasks or reminders…")}
@@ -1379,6 +1479,20 @@ export default function AiStudioScreen() {
           "detectReminders",
         )}
       </View>
+      <Pressable
+        onPress={() => void suggestReminders()}
+        disabled={Boolean(req.loading.suggestReminders)}
+        style={[
+          s.secondaryButton,
+          req.loading.suggestReminders && { opacity: 0.65 },
+        ]}
+      >
+        <SairaText style={s.link}>
+          {req.loading.suggestReminders
+            ? "Suggesting reminders..."
+            : "Suggest AI reminders"}
+        </SairaText>
+      </Pressable>
       <Pressable
         onPress={() =>
           void runAi("calendar", (signal) =>
@@ -1402,6 +1516,7 @@ export default function AiStudioScreen() {
       </SairaText>
       {renderError("extractTasks")}
       {renderError("detectReminders")}
+      {renderError("suggestReminders")}
       {renderError("calendar")}
       {renderError("tasks")}
       {renderError("reminders")}
@@ -1457,10 +1572,11 @@ export default function AiStudioScreen() {
         </Pressable>
       </View>
       <View style={s.card}>
-        <SairaText style={s.cardTitle}>Tasks</SairaText>
-        {tasks.length ? (
+        <SairaText style={s.cardTitle}>Saved tasks</SairaText>
+        {req.loading.tasks && tasks.length === 0 ? <ActivityIndicator color={p.primary} /> : tasks.length ? (
           tasks.map((task) => (
-            <View key={task._id} style={s.rowBetween}>
+            <View key={task._id} style={s.taskCard}>
+              <View style={s.taskMainRow}>
               <Pressable
                 onPress={() =>
                   void updateTask(
@@ -1472,11 +1588,14 @@ export default function AiStudioScreen() {
                 }
                 style={{ flex: 1 }}
               >
-                <SairaText style={s.body}>
+                <SairaText style={s.taskTitle} numberOfLines={2}>
                   {["done", "completed"].includes(task.status || "")
                     ? "✓ "
                     : "○ "}
-                  {task.title} · {task.status || "open"}
+                  {task.title}
+                </SairaText>
+                <SairaText style={s.muted} numberOfLines={1}>
+                  {(["done", "completed"].includes(task.status || "") ? "Completed" : task.status || "Open") + (task.priority ? ` · ${task.priority} priority` : "") + (formatAiDate(task.dueAt || task.dueDate) ? ` · Due ${formatAiDate(task.dueAt || task.dueDate)}` : "")}
                 </SairaText>
               </Pressable>
               <Pressable
@@ -1490,8 +1609,10 @@ export default function AiStudioScreen() {
               <Pressable onPress={() => removeTask(task)}>
                 <Ionicons name="trash-outline" size={17} color={p.danger} />
               </Pressable>
+              </View>
+              {task.description && task.description.length <= 180 && !/[\n\r]/.test(task.description) ? <SairaText style={s.body} numberOfLines={2}>{task.description}</SairaText> : null}
               {taskEditId === task._id && (
-                <View style={{ flex: 1 }}>
+                <View>
                   <Field
                     label="Edit task title"
                     value={taskEditTitle}
@@ -1505,6 +1626,8 @@ export default function AiStudioScreen() {
               )}
             </View>
           ))
+        ) : req.errors.tasks ? (
+          <SairaText style={s.errorText}>{req.errors.tasks}</SairaText>
         ) : (
           <SairaText style={s.muted}>
             No tasks returned by the server.
@@ -1552,18 +1675,16 @@ export default function AiStudioScreen() {
             />
           ))}
         </ScrollView>
-        {reminders.length ? (
+        {req.loading.reminders && reminders.length === 0 ? <ActivityIndicator color={p.primary} /> : reminders.length ? (
           reminders.map((reminder) => (
-            <View key={reminder._id} style={s.rowBetween}>
+            <View key={reminder._id} style={s.taskCard}>
+              <View style={s.taskMainRow}>
               <View style={{ flex: 1 }}>
-                <SairaText style={s.body}>
-                  {reminder.title} ·{" "}
-                  {reminder.remindAt
-                    ? new Date(reminder.remindAt).toLocaleString()
-                    : "No date"}
+                <SairaText style={s.taskTitle} numberOfLines={2}>
+                  {reminder.title}
                 </SairaText>
-                <SairaText style={s.muted}>
-                  {reminder.status || "scheduled"}
+                <SairaText style={s.muted} numberOfLines={1}>
+                  {formatAiDate(reminder.remindAt) || "No scheduled time"} · {reminder.status || "scheduled"}
                 </SairaText>
               </View>
               {!["completed", "dismissed"].includes(reminder.status) && (
@@ -1612,6 +1733,7 @@ export default function AiStudioScreen() {
               <Pressable onPress={() => deleteReminder(reminder)}>
                 <Ionicons name="trash-outline" size={17} color={p.danger} />
               </Pressable>
+              </View>
               {reminderEditId === reminder._id && (
                 <View style={{ flex: 1 }}>
                   <Field
@@ -1633,6 +1755,8 @@ export default function AiStudioScreen() {
               )}
             </View>
           ))
+        ) : req.errors.reminders ? (
+          <SairaText style={s.errorText}>{req.errors.reminders}</SairaText>
         ) : (
           <SairaText style={s.muted}>
             {reminderView === "all"
@@ -1671,11 +1795,7 @@ export default function AiStudioScreen() {
             onPress={() => {
               setGroupTool(id as typeof groupTool);
               setResult(null);
-              if (id === "topics")
-                void req
-                  .run("groups", (signal) => aiApi.groupTopics(signal))
-                  .then((rows) => setTopics(Array.isArray(rows) ? rows : []))
-                  .catch(() => {});
+              if (id === "topics") setTopics([]);
             }}
             s={s}
           />
@@ -1693,8 +1813,8 @@ export default function AiStudioScreen() {
           {groupTool === "announcement" && (
             <Field
               label="Key points (one per line)"
-              value={format}
-              onChange={setFormat}
+              value={announcementPoints}
+              onChange={setAnnouncementPoints}
               s={s}
             />
           )}
@@ -1703,19 +1823,16 @@ export default function AiStudioScreen() {
         </>
       )}
       {groupTool === "topics" && (
-        <View style={s.card}>
-          {topics.length ? (
-            topics.map((topic, i) => (
-              <SairaText key={i} style={s.body}>
-                {jsonText(topic)}
-              </SairaText>
-            ))
-          ) : (
-            <SairaText style={s.muted}>
-              No group topics were returned.
-            </SairaText>
-          )}
-        </View>
+        <>
+          {renderInput("Paste recent group messages or context…")}
+          {renderError("groups")}
+          {renderAction("Suggest topics", () => void generate(), "groups")}
+          <View style={s.card}>
+            {topics.length ? topics.map((topic, i) => (
+              <SairaText key={i} style={s.body}>{jsonText(topic)}</SairaText>
+            )) : <SairaText style={s.muted}>No group topics yet. Add context and request suggestions.</SairaText>}
+          </View>
+        </>
       )}
       {renderResult()}
     </>
@@ -1906,7 +2023,7 @@ export default function AiStudioScreen() {
           ),
         )}
         <Pressable onPress={purge} style={s.dangerButton}>
-          <SairaText style={{ color: p.danger, fontWeight: "700" }}>
+          <SairaText style={{ color: p.danger, fontFamily: fonts.bold }}>
             Permanently delete selected data
           </SairaText>
         </Pressable>
@@ -1917,6 +2034,10 @@ export default function AiStudioScreen() {
 
   const renderSecurity = () => (
     <>
+      <SairaText style={s.muted}>
+        These checks inspect only the text you submit here. Chatty cannot send
+        or scan message content protected by end-to-end encryption.
+      </SairaText>
       <ScrollView horizontal contentContainerStyle={s.chips}>
         {[
           ["spam", "Spam"],
@@ -1963,19 +2084,18 @@ export default function AiStudioScreen() {
           />
         ))}
       </ScrollView>
-      <View style={s.error}>
-        <SairaText style={s.errorText}>
-          Backend audit: transcription, speech generation, and voice-summary
-          services currently return fixed sample output. Recording upload is not
-          supported by their JSON URL contract.
-        </SairaText>
-      </View>
       {voice === "transcribe" && (
         <>
           <Field
-            label="Audio URL (backend accepts a URL and MIME type)"
+            label="Local audio file URI"
             value={voiceUrl}
             onChange={setVoiceUrl}
+            s={s}
+          />
+          <Field
+            label="Audio file name"
+            value={voiceFileName}
+            onChange={setVoiceFileName}
             s={s}
           />
           <Field
@@ -1985,8 +2105,9 @@ export default function AiStudioScreen() {
             s={s}
           />
           <SairaText style={s.body}>
-            The transcription handler accepts a server-reachable audio URL. It
-            does not accept multipart uploads or Expo recordings.
+            Audio is sent as a multipart file upload. Accepted formats are AAC,
+            M4A, MP3, OGG, OPUS, WAV, and WebM; maximum size is 20 MB. Remote
+            URLs are not fetched by the server.
           </SairaText>
         </>
       )}
@@ -2006,14 +2127,18 @@ export default function AiStudioScreen() {
         "voice",
       )}
       {renderResult()}
-      {typeof (result as any)?.audioUrl === "string" && (
-        <AudioPreview uri={(result as any).audioUrl} p={p} />
+      {typeof (result as any)?.audioBase64 === "string" && (
+        <AudioPreview uri={`data:${(result as any).mimeType || "audio/wav"};base64,${(result as any).audioBase64}`} p={p} />
       )}
     </>
   );
 
   const renderCalling = () => (
     <>
+      <SairaText style={s.muted}>
+        Calling tools process transcript text you provide. They are not
+        connected to the live WebRTC audio stream.
+      </SairaText>
       <ScrollView horizontal contentContainerStyle={s.chips}>
         {[
           ["caption", "Caption chunk"],
@@ -2051,7 +2176,7 @@ export default function AiStudioScreen() {
         <>
           {renderInput(
             callingTool === "caption"
-              ? "Paste an audioChunk payload…"
+              ? "Paste a transcript segment…"
               : "Paste call transcript…",
           )}
           {renderError("calling")}
@@ -2140,7 +2265,7 @@ export default function AiStudioScreen() {
         scrolled={false}
         actions={
           <Pressable
-            onPress={() => router.back()}
+            onPress={goBack}
             accessibilityRole="button"
             accessibilityLabel="Close AI Studio"
             style={s.close}
@@ -2151,7 +2276,9 @@ export default function AiStudioScreen() {
       />
       <ScrollView
         horizontal
+        style={s.tabRailScroll}
         showsHorizontalScrollIndicator={false}
+        contentInsetAdjustmentBehavior="never"
         contentContainerStyle={s.tabRail}
       >
         {TABS.map((item) => (
@@ -2185,8 +2312,9 @@ export default function AiStudioScreen() {
       >
         <ScrollView
           key={tab}
+          ref={contentScrollRef}
           style={s.flex}
-          contentContainerStyle={s.content}
+          contentContainerStyle={[s.content, { paddingBottom: Math.max(36, insets.bottom + 24) }]}
           keyboardShouldPersistTaps="handled"
           nestedScrollEnabled
         >
@@ -2202,7 +2330,7 @@ export default function AiStudioScreen() {
         <View
           style={{
             flex: 1,
-            backgroundColor: "#0008",
+            backgroundColor: alpha(p.text, 0.55),
             justifyContent: "center",
             padding: 24,
           }}
@@ -2238,7 +2366,7 @@ export default function AiStudioScreen() {
                   purgeConfirmation !== "DELETE" && { opacity: 0.45 },
                 ]}
               >
-                <SairaText style={{ color: p.danger, fontWeight: "700" }}>
+                <SairaText style={{ color: p.danger, fontFamily: fonts.bold }}>
                   Delete selected
                 </SairaText>
               </Pressable>
@@ -2273,7 +2401,7 @@ function AudioPreview({ uri, p }: { uri: string; p: any }) {
   const validUri = (() => {
     try {
       const parsed = new URL(uri);
-      return parsed.protocol === "https:" || parsed.protocol === "http:";
+      return parsed.protocol === "https:" || parsed.protocol === "http:" || (parsed.protocol === "data:" && parsed.pathname.startsWith("audio/"));
     } catch {
       return false;
     }
@@ -2307,17 +2435,17 @@ function AudioPreview({ uri, p }: { uri: string; p: any }) {
     <View
       style={{
         padding: 12,
-        borderRadius: 12,
+        borderRadius: RADIUS.global,
         backgroundColor: p.surface,
         gap: 8,
       }}
     >
-      <SairaText style={{ color: p.text, fontWeight: "700" }}>
+      <SairaText style={{ color: p.text, fontFamily: fonts.bold }}>
         Audio playback
       </SairaText>
       {!validUri && (
         <SairaText style={{ color: p.danger }}>
-          The server returned an invalid audio URL.
+          The server returned an invalid audio source.
         </SairaText>
       )}
       {error ? (
@@ -2370,6 +2498,7 @@ function Field({
   onChange: (value: string) => void;
   s: any;
 }) {
+  const p = usePalette();
   return (
     <View style={s.field}>
       <SairaText style={s.label}>{label}</SairaText>
@@ -2377,7 +2506,7 @@ function Field({
         value={value}
         onChangeText={onChange}
         style={s.fieldInput}
-        placeholderTextColor="#8B8B95"
+        placeholderTextColor={p.muted}
       />
     </View>
   );
@@ -2415,9 +2544,10 @@ function SelectField({
   );
 }
 function Empty({ text, s }: { text: string; s: any }) {
+  const p = usePalette();
   return (
     <View style={s.empty}>
-      <Ionicons name="sparkles-outline" size={25} color="#8B8B95" />
+      <Ionicons name="sparkles-outline" size={25} color={p.muted} />
       <SairaText style={s.muted}>{text}</SairaText>
     </View>
   );
@@ -2425,34 +2555,37 @@ function Empty({ text, s }: { text: string; s: any }) {
 function styles(p: any) {
   return StyleSheet.create({
     flex: { flex: 1 },
-    close: { padding: 8, borderRadius: 12, backgroundColor: p.surface },
-    tabRail: { gap: 7, paddingHorizontal: space.screen, paddingBottom: 10 },
+    close: { padding: 8, borderRadius: RADIUS.global, backgroundColor: p.surface },
+    tabRailScroll: { flexGrow: 0 },
+    tabRail: { gap: 8, paddingHorizontal: space.screen, paddingBottom: 10 },
     tab: {
-      flexDirection: "row",
+      width: 88,
+      height: 62,
+      flexDirection: "column",
       alignItems: "center",
-      gap: 6,
-      paddingVertical: 8,
-      paddingHorizontal: 11,
-      borderRadius: 15,
+      justifyContent: "center",
+      gap: 5,
+      padding: 7,
+      borderRadius: RADIUS.global,
       backgroundColor: p.surface,
     },
     tabOn: { backgroundColor: p.primary },
-    tabText: { color: p.text2, fontSize: 11, fontWeight: "600" },
+    tabText: { color: p.text2, fontSize: 10, fontFamily: fonts.semiBold, textAlign: "center" },
     content: { paddingHorizontal: space.screen, paddingBottom: 36, gap: 12 },
     chips: { gap: 7, alignItems: "center" },
     chip: {
-      borderRadius: 15,
+      borderRadius: RADIUS.global,
       paddingVertical: 8,
       paddingHorizontal: 11,
       backgroundColor: p.surface,
     },
-    chipActive: { backgroundColor: `${p.primary}20` },
+    chipActive: { backgroundColor: alpha(p.primary, 0.14) },
     chipText: { color: p.text2, fontSize: 11 },
     chipTextActive: { color: p.primary },
     input: {
       minHeight: 105,
       maxHeight: 210,
-      borderRadius: 14,
+      borderRadius: RADIUS.global,
       padding: 12,
       color: p.text,
       backgroundColor: p.surface,
@@ -2467,16 +2600,16 @@ function styles(p: any) {
       alignItems: "center",
       justifyContent: "center",
       paddingHorizontal: 13,
-      borderRadius: 12,
+      borderRadius: RADIUS.global,
       backgroundColor: p.primary,
     },
-    primaryText: { color: p.onPrimary, fontWeight: "700", fontSize: 12 },
+    primaryText: { color: p.onPrimary, fontFamily: fonts.bold, fontSize: 12 },
     secondaryButton: {
       minHeight: 40,
       alignItems: "center",
       justifyContent: "center",
       paddingHorizontal: 12,
-      borderRadius: 12,
+      borderRadius: RADIUS.global,
       borderWidth: 1,
       borderColor: p.line,
     },
@@ -2487,13 +2620,13 @@ function styles(p: any) {
       padding: 10,
       borderWidth: 1,
       borderColor: p.danger,
-      borderRadius: 12,
+      borderRadius: RADIUS.global,
     },
-    link: { color: p.primary, fontSize: 12, fontWeight: "600" },
+    link: { color: p.primary, fontSize: 12, fontFamily: fonts.semiBold },
     label: { color: p.text2, fontSize: 11, marginBottom: 5 },
     field: { gap: 3 },
     fieldInput: {
-      borderRadius: 11,
+      borderRadius: RADIUS.global,
       padding: 10,
       color: p.text,
       backgroundColor: p.surface,
@@ -2501,18 +2634,18 @@ function styles(p: any) {
     },
     card: {
       padding: 13,
-      borderRadius: 14,
+      borderRadius: RADIUS.global,
       gap: 9,
       backgroundColor: p.card,
       borderColor: p.line,
       borderWidth: 1,
     },
-    cardTitle: { color: p.text, fontSize: 14, fontWeight: "700" },
+    cardTitle: { color: p.text, fontSize: 14, fontFamily: fonts.bold },
     body: { color: p.text2, fontSize: 12, lineHeight: 18 },
     muted: { color: p.muted, fontSize: 11, lineHeight: 16 },
     resultCard: {
       padding: 13,
-      borderRadius: 14,
+      borderRadius: RADIUS.global,
       gap: 10,
       backgroundColor: p.card,
       borderColor: p.line,
@@ -2526,7 +2659,7 @@ function styles(p: any) {
       gap: 9,
     },
     error: {
-      borderRadius: 12,
+      borderRadius: RADIUS.global,
       borderWidth: 1,
       borderColor: p.danger,
       backgroundColor: p.dangerBg,
@@ -2535,8 +2668,8 @@ function styles(p: any) {
     },
     errorText: { color: p.danger, fontSize: 11, flex: 1 },
     chatList: { gap: 9, paddingVertical: 10 },
-    message: { maxWidth: "90%", padding: 10, borderRadius: 13, gap: 5 },
-    userMessage: { alignSelf: "flex-end", backgroundColor: `${p.primary}25` },
+    message: { maxWidth: "90%", padding: 10, borderRadius: RADIUS.global, gap: 5 },
+    userMessage: { alignSelf: "flex-end", backgroundColor: alpha(p.primary, 0.16) },
     assistantMessage: { alignSelf: "flex-start", backgroundColor: p.surface },
     messageText: { color: p.text, fontSize: 12, lineHeight: 18 },
     empty: {
@@ -2551,7 +2684,7 @@ function styles(p: any) {
       alignSelf: "flex-end",
       width: 40,
       height: 40,
-      borderRadius: 13,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
       backgroundColor: p.primary,
@@ -2562,5 +2695,9 @@ function styles(p: any) {
       gap: 4,
       padding: 6,
     },
+    refreshButton: { width: 38, height: 38, alignItems: "center", justifyContent: "center", borderRadius: RADIUS.full },
+    taskCard: { padding: 10, borderRadius: RADIUS.global, gap: 7, backgroundColor: p.surface, borderWidth: 1, borderColor: p.line },
+    taskMainRow: { flexDirection: "row", alignItems: "center", gap: 9 },
+    taskTitle: { color: p.text, fontSize: 13, lineHeight: 18, fontFamily: fonts.semiBold },
   });
 }

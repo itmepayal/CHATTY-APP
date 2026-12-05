@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { forwardRef, memo, useState } from "react";
 import { View, TextInput, TouchableOpacity, StyleSheet, TextInputProps, Platform } from "react-native";
@@ -188,7 +189,7 @@ const useStyles = makeUseStyles((t) => {
       flexDirection: "row",
       alignItems: "center",
       borderWidth: 1.2,
-      borderRadius: 12,
+      borderRadius: RADIUS.global,
       backgroundColor: c.surfaceMuted,
       paddingHorizontal: 13,
       height: 48,

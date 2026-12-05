@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React from "react";
 import { StyleSheet, View } from "react-native";
@@ -123,7 +124,7 @@ const makeStyles = (p: UiPalette) =>
     card: {
       padding: 16,
       gap: 14,
-      borderRadius: 18,
+      borderRadius: RADIUS.global,
       borderWidth: 1,
       borderColor: p.line,
       backgroundColor: p.card,
@@ -136,7 +137,7 @@ const makeStyles = (p: UiPalette) =>
     iconWrap: {
       width: 44,
       height: 44,
-      borderRadius: 14,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -164,7 +165,7 @@ const makeStyles = (p: UiPalette) =>
       alignItems: "center",
       paddingVertical: 10,
       paddingHorizontal: 12,
-      borderRadius: 12,
+      borderRadius: RADIUS.global,
       backgroundColor: p.surface,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: p.line,
@@ -202,7 +203,7 @@ const makeStyles = (p: UiPalette) =>
     dot: {
       width: 7,
       height: 7,
-      borderRadius: 3.5,
+      borderRadius: RADIUS.full,
     },
     metricStatus: {
       fontFamily: fonts.medium,

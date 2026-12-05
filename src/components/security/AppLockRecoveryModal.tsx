@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useState } from "react";
 import { View, Pressable, Modal, TextInput, ActivityIndicator, StyleSheet } from "react-native";
@@ -113,7 +114,7 @@ const styles = StyleSheet.create({
   modalContent: {
     width: "100%",
     maxWidth: 340,
-    borderRadius: 24,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     padding: 20,
   },
@@ -139,7 +140,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     paddingHorizontal: 12,
     height: 48,
     marginBottom: 12,
@@ -166,7 +167,7 @@ const styles = StyleSheet.create({
   modalBtn: {
     flex: 1,
     height: 44,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },

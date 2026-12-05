@@ -1,7 +1,18 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import { LocationMapPreview } from "./LocationMapPreview";
 import React, { memo, useCallback, useRef, useState } from "react";
-import { ActivityIndicator, I18nManager, Linking, Pressable, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  I18nManager,
+  LayoutAnimation,
+  Linking,
+  Pressable,
+  StyleSheet,
+  View,
+  type GestureResponderEvent,
+  type TextLayoutEvent,
+} from "react-native";
 import { Image } from "expo-image";
 import ReanimatedSwipeable, {
   type SwipeableMethods,
@@ -20,9 +31,9 @@ import GiftBubble from "./GiftBubble";
 import { MessageStatusTicks } from "./MessageStatusTicks";
 import { PollCard } from "./PollCard";
 import { ThreadPreview } from "./ThreadPreview";
+import { RecordedAudioMessage, RecordedVideoMessage } from "./RecordedMessageMedia";
 import {
   type ChatTokens,
-  formatDuration,
   formatFileSize,
   formatMessageTime,
 } from "./chatTokens";
@@ -63,6 +74,8 @@ type Props<T extends BubbleMessage = ChatMessage> = {
   onRetrySend: (clientId: string) => void;
   onRetryDecrypt?: (messageId: string) => void;
   onLinkOrRestoreKeys?: () => void;
+  expandedMessageIds?: ReadonlySet<string>;
+  onToggleExpandedMessage?: (messageId: string) => void;
 };
 
 const SERVER_ORIGIN = BASE_URL.replace(/\/api\/v1\/?$/, "");
@@ -77,7 +90,7 @@ function StickerMessageImage({ uri, name, color }: { uri: string; name?: string;
   const [failed, setFailed] = useState(false);
   if (!uri || failed) {
     return (
-      <View style={[s.stickerImg, { alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: "rgba(127,127,127,0.12)" }]}>
+      <View style={[s.stickerImg, { alignItems: "center", justifyContent: "center", borderRadius: RADIUS.global, backgroundColor: "rgba(127,127,127,0.12)" }]}>
         <Ionicons name="image-outline" size={28} color={color} />
         {!!name && <SairaText numberOfLines={1} style={{ color, fontSize: 10, marginTop: 4 }}>{name}</SairaText>}
       </View>
@@ -168,36 +181,114 @@ function getReplyPreviewText(replyTo: NonNullable<ChatMessage["replyTo"]>): stri
   return "Attachment";
 }
 
-function HighlightedText({
+const MAX_MESSAGE_LINES = 5;
+
+function ExpandableMessageText({
+  messageId,
   text,
   query,
   textColor,
   highlightBg,
+  expanded: controlledExpanded,
+  onToggleExpanded,
 }: {
+  messageId: string;
   text: string;
   query?: string;
   textColor: string;
   highlightBg: string;
+  expanded?: boolean;
+  onToggleExpanded?: () => void;
 }) {
+  const [localExpanded, setLocalExpanded] = useState(false);
+  const expanded = controlledExpanded ?? localExpanded;
+  const [needsExpansion, setNeedsExpansion] = useState(false);
+  const measuredKey = useRef("");
+
+  const handleTextLayout = useCallback(
+    (event: TextLayoutEvent) => {
+      const hasMoreThanFiveLines =
+        event.nativeEvent.lines.length > MAX_MESSAGE_LINES;
+      const nextKey = `${messageId}:${text.length}:${hasMoreThanFiveLines}`;
+      if (measuredKey.current === nextKey) return;
+      measuredKey.current = nextKey;
+      setNeedsExpansion((current) =>
+        current === hasMoreThanFiveLines ? current : hasMoreThanFiveLines,
+      );
+    },
+    [messageId, text.length],
+  );
+
   const cleanQ = query?.trim();
-  if (!cleanQ) {
-    return <SairaText style={[s.bodyText, { color: textColor }]}>{text}</SairaText>;
-  }
-  const lower = text.toLowerCase();
-  const needle = cleanQ.toLowerCase();
-  const idx = lower.indexOf(needle);
-  if (idx === -1) {
-    return <SairaText style={[s.bodyText, { color: textColor }]}>{text}</SairaText>;
-  }
-  const before = text.slice(0, idx);
-  const match = text.slice(idx, idx + cleanQ.length);
-  const after = text.slice(idx + cleanQ.length);
+  const lower = text.toLocaleLowerCase();
+  const needle = cleanQ?.toLocaleLowerCase();
+  const idx = needle ? lower.indexOf(needle) : -1;
+  const content = idx < 0 || !needle ? text : (
+    <>
+      {text.slice(0, idx)}
+      <SairaText style={{ backgroundColor: highlightBg }}>
+        {text.slice(idx, idx + cleanQ!.length)}
+      </SairaText>
+      {text.slice(idx + cleanQ!.length)}
+    </>
+  );
+
   return (
-    <SairaText style={[s.bodyText, { color: textColor }]}>
-      {before}
-      <SairaText style={{ backgroundColor: highlightBg }}>{match}</SairaText>
-      {after}
-    </SairaText>
+    <View style={s.expandableTextWrap}>
+      <SairaText
+        style={[s.bodyText, { color: textColor }]}
+        numberOfLines={needsExpansion && !expanded ? MAX_MESSAGE_LINES : undefined}
+        ellipsizeMode="tail"
+      >
+        {content}
+      </SairaText>
+
+      {needsExpansion && (
+        <Pressable
+          onPress={(event: GestureResponderEvent) => {
+            event.stopPropagation();
+            LayoutAnimation.configureNext({
+              duration: 180,
+              update: { type: LayoutAnimation.Types.easeInEaseOut },
+            });
+            if (onToggleExpanded) onToggleExpanded();
+            else setLocalExpanded((current) => !current);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={expanded ? "Read less message" : "Read more message"}
+          accessibilityHint={expanded ? "Collapses this message" : "Expands this message"}
+          accessibilityState={{ expanded }}
+          style={({ pressed }) => [s.readMoreButton, pressed && s.readMorePressed]}
+        >
+          <View style={s.readMoreContent} pointerEvents="none">
+            <SairaText
+              accessible={false}
+              suppressHighlighting
+              style={[s.readMoreText, { color: textColor }]}
+            >
+              {expanded ? "Read Less" : "Read More"}
+            </SairaText>
+            <Ionicons
+              name={expanded ? "chevron-up" : "chevron-down"}
+              size={15}
+              color={textColor}
+              accessible={false}
+            />
+          </View>
+        </Pressable>
+      )}
+
+      <SairaText
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
+        pointerEvents="none"
+        numberOfLines={MAX_MESSAGE_LINES + 1}
+        onTextLayout={handleTextLayout}
+        style={[s.bodyText, s.measureMessageText, { color: textColor }]}
+      >
+        {content}
+      </SairaText>
+    </View>
   );
 }
 
@@ -235,6 +326,8 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
   onRetrySend,
   onRetryDecrypt,
   onLinkOrRestoreKeys,
+  expandedMessageIds,
+  onToggleExpandedMessage,
 }: Props<T>) {
   const router = useRouter();
   const swipeRef = useRef<SwipeableMethods | null>(null);
@@ -288,16 +381,16 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
 
   const cornerRadii = isMine
     ? {
-        borderTopLeftRadius: 18,
-        borderBottomLeftRadius: 18,
-        borderTopRightRadius: groupedTop ? 7 : 18,
-        borderBottomRightRadius: groupedBottom ? 7 : 5,
+        borderTopLeftRadius: RADIUS.global,
+        borderBottomLeftRadius: RADIUS.global,
+        borderTopRightRadius: RADIUS.global,
+        borderBottomRightRadius: RADIUS.global,
       }
     : {
-        borderTopRightRadius: 18,
-        borderBottomRightRadius: 18,
-        borderTopLeftRadius: groupedTop ? 7 : 18,
-        borderBottomLeftRadius: groupedBottom ? 7 : 5,
+        borderTopRightRadius: RADIUS.global,
+        borderBottomRightRadius: RADIUS.global,
+        borderTopLeftRadius: RADIUS.global,
+        borderBottomLeftRadius: RADIUS.global,
       };
 
   const renderContent = () => {
@@ -537,34 +630,18 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
         )}
 
         {message.video?.url && (
-          <AttachmentCard
-            icon="videocam"
-            title="Video"
-            subtitle={formatDuration(message.video.duration || 0)}
-            trailingIcon="play-circle"
-            accessibilityLabel="Open video message"
-            onPress={() => void Linking.openURL(message.video!.url).catch(() => {})}
-            isMine={isMine}
-            tokens={tokens}
-            textColor={textColor}
-            subColor={subColor}
-            surfaceBg={surfaceBg}
+          <RecordedVideoMessage
+            uri={message.video.url}
+            duration={message.video.duration || 0}
+            uploadProgress={message.status === "sending" ? message.uploadProgress ?? 0 : undefined}
           />
         )}
 
         {message.audio?.url && (
-          <AttachmentCard
-            icon="mic"
-            title="Voice message"
-            subtitle={formatDuration(message.audio.duration || 0)}
-            trailingIcon="play"
-            accessibilityLabel="Play voice message"
-            onPress={() => void Linking.openURL(message.audio!.url).catch(() => {})}
-            isMine={isMine}
-            tokens={tokens}
-            textColor={textColor}
-            subColor={subColor}
-            surfaceBg={surfaceBg}
+          <RecordedAudioMessage
+            uri={message.audio.url}
+            duration={message.audio.duration || 0}
+            uploadProgress={message.status === "sending" ? message.uploadProgress ?? 0 : undefined}
           />
         )}
 
@@ -585,7 +662,7 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
         )}
 
         {message.location && Number.isFinite(message.location.lat) && (
-          <View style={{ overflow: "hidden", borderRadius: 14, marginBottom: 6 }}>
+          <View style={{ overflow: "hidden", borderRadius: RADIUS.global, marginBottom: 6 }}>
             <LocationMapPreview markers={[{
               id: String(message.location.shareId || message.id),
               lat: message.location.lat,
@@ -636,25 +713,31 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
         )}
 
         {!!message.text && !message.poll?.question && !message.gift?.name && (
-          <HighlightedText
+      <ExpandableMessageText
+            key={String(message.id)}
+            messageId={String(message.id)}
             text={message.text}
             query={searchQuery}
             textColor={textColor}
             highlightBg={tokens.highlightBg}
+            expanded={expandedMessageIds?.has(String(message.id))}
+            onToggleExpanded={onToggleExpandedMessage
+              ? () => onToggleExpandedMessage(String(message.id))
+              : undefined}
           />
         )}
 
         {message.storyReply && (
           <View style={[s.linkPreview, { backgroundColor: surfaceBg, flexDirection: "row", alignItems: "center", gap: 10 }]}>
             {Boolean(message.storyReply.storyPreviewUrl) && (
-              <View style={{ width: 40, height: 40, borderRadius: 8, overflow: "hidden", backgroundColor: "rgba(0,0,0,0.2)", alignItems: "center", justifyContent: "center" }}>
+              <View style={{ width: 40, height: 40, borderRadius: RADIUS.full, overflow: "hidden", backgroundColor: "rgba(0,0,0,0.2)", alignItems: "center", justifyContent: "center" }}>
                 <Image
                   source={{ uri: message.storyReply.storyPreviewUrl }}
                   style={{ width: 40, height: 40 }}
                   contentFit="cover"
                 />
                 {message.storyReply.storyMediaType === "video" && (
-                  <View style={{ position: "absolute", width: 20, height: 20, borderRadius: 10, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center" }}>
+                  <View style={{ position: "absolute", width: 20, height: 20, borderRadius: RADIUS.full, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center" }}>
                     <Ionicons name="play" size={11} color="#FFFFFF" />
                   </View>
                 )}
@@ -761,7 +844,7 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
         { marginTop: groupedTop ? 2 : 8 },
         isHighlighted && {
           backgroundColor: alpha(tokens.primary, 0.12),
-          borderRadius: 12,
+          borderRadius: RADIUS.global,
         },
       ]}
     >
@@ -917,7 +1000,7 @@ const s = StyleSheet.create({
   systemPill: {
     paddingHorizontal: 12,
     paddingVertical: 5,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: StyleSheet.hairlineWidth,
   },
   systemText: {
@@ -930,6 +1013,36 @@ const s = StyleSheet.create({
     fontFamily: secondaryFonts.regular,
     fontSize: 14.5,
     lineHeight: 20.5,
+    includeFontPadding: false,
+  },
+  expandableTextWrap: {
+    position: "relative",
+  },
+  measureMessageText: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    opacity: 0,
+  },
+  readMoreButton: {
+    alignSelf: "flex-start",
+    minWidth: 44,
+    minHeight: 44,
+    paddingTop: 8,
+  },
+  readMoreContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  readMorePressed: {
+    opacity: 0.72,
+  },
+  readMoreText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 12.5,
+    lineHeight: 18,
     includeFontPadding: false,
   },
   senderName: {
@@ -967,7 +1080,7 @@ const s = StyleSheet.create({
   },
   replyQuote: {
     borderLeftWidth: 3,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     paddingHorizontal: 10,
     paddingVertical: 6,
     marginBottom: 7,
@@ -993,7 +1106,7 @@ const s = StyleSheet.create({
     width: 236,
     maxWidth: "100%",
     aspectRatio: 1.25,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
   },
   gifBadge: {
     position: "absolute",
@@ -1002,7 +1115,7 @@ const s = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.68)",
     paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: RADIUS.full,
   },
   progressPill: {
     position: "absolute",
@@ -1011,7 +1124,7 @@ const s = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.65)",
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
   },
   progressText: {
     color: "#FFFFFF",
@@ -1023,7 +1136,7 @@ const s = StyleSheet.create({
     alignItems: "center",
     gap: 10,
     padding: 10,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     marginBottom: 6,
     minWidth: 185,
     maxWidth: "100%",
@@ -1035,7 +1148,7 @@ const s = StyleSheet.create({
   mediaIconBadge: {
     width: 36,
     height: 36,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1044,7 +1157,7 @@ const s = StyleSheet.create({
     alignItems: "center",
     gap: 10,
     padding: 10,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     marginBottom: 6,
     minWidth: 185,
     maxWidth: "100%",
@@ -1052,7 +1165,7 @@ const s = StyleSheet.create({
   giftEmojiWrap: {
     width: 38,
     height: 38,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1078,7 +1191,7 @@ const s = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     minWidth: 180,
   },
   viewOnceTitle: {
@@ -1095,7 +1208,7 @@ const s = StyleSheet.create({
   linkPreview: {
     marginTop: 6,
     padding: 8,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     gap: 2,
   },
   linkTitle: {

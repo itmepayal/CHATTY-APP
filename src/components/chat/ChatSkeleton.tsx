@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import React, { useEffect, useRef } from "react";
 import { Animated, StyleSheet, View } from "react-native";
 import { useChatTokens } from "./chatTokens";
@@ -78,6 +79,6 @@ const s = StyleSheet.create({
     justifyContent: "flex-start",
   },
   bubble: {
-    borderRadius: 18,
+    borderRadius: RADIUS.global,
   },
 });

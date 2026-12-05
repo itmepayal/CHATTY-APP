@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
@@ -131,7 +132,7 @@ const makeStyles = (p: UiPalette) =>
     qrBox: {
       padding: 14,
       backgroundColor: "#FFFFFF",
-      borderRadius: 18,
+      borderRadius: RADIUS.global,
       borderWidth: 1,
       borderColor: p.line,
     },
@@ -173,7 +174,7 @@ const makeStyles = (p: UiPalette) =>
       backgroundColor: alpha(p.muted, 0.12),
       paddingHorizontal: 14,
       paddingVertical: 10,
-      borderRadius: 12,
+      borderRadius: RADIUS.global,
       overflow: "hidden",
       textAlign: "center",
       includeFontPadding: false,
@@ -186,7 +187,7 @@ const makeStyles = (p: UiPalette) =>
       gap: 6,
       paddingHorizontal: 14,
       paddingVertical: 8,
-      borderRadius: 12,
+      borderRadius: RADIUS.global,
       backgroundColor: alpha(p.primary, 0.1),
       borderWidth: 1,
       borderColor: alpha(p.primary, 0.28),

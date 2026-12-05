@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React, { memo, useMemo } from "react";
 import { I18nManager, Pressable, StyleSheet, View } from "react-native";
@@ -111,7 +112,7 @@ const s = StyleSheet.create({
     minHeight: 26,
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: 1,
     gap: 4,
   },

@@ -1325,9 +1325,10 @@ export async function sendMessage(
       `/messages/send/${uid}`,
       formData,
       buildRequestConfig(headers, options, {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
+        // This overrides the shared JSON default so Axios keeps FormData as
+        // FormData. Its React Native resolver clears this bare header and lets
+        // the native FormData implementation supply the multipart boundary.
+        headers: { "Content-Type": "multipart/form-data" },
         timeout: options?.timeout ?? 120_000,
         onUploadProgress: (event) => {
           options?.onUploadProgress?.(event);

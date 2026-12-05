@@ -44,6 +44,7 @@ import {
   primaryFonts,
   secondaryFonts,
 } from "../../theme/themes";
+import { RADIUS, radius } from "../../theme/radius";
 
 export { fontFamilies, fonts, primaryFonts, secondaryFonts };
 export const colors = brandColors;
@@ -63,13 +64,7 @@ export const space = {
   gap: 8,
 };
 
-export const radius = {
-  control: 12,
-  pill: 10,
-  card: 18,
-  fab: 16,
-  sheet: 24,
-};
+export { radius } from "../../theme/radius";
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 export type Tint = [string, string];
@@ -124,6 +119,7 @@ const useStyles = makeUseStyles((t) => {
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: "transparent",
     },
+    topCompact: { paddingBottom: 8 },
     topScrolled: { borderBottomColor: p.line },
     header: {
       flexDirection: "row",
@@ -133,6 +129,7 @@ const useStyles = makeUseStyles((t) => {
       paddingTop: 8,
       paddingBottom: 12,
     },
+    headerCompact: { paddingTop: 4, paddingBottom: 8 },
     headerText: { flex: 1 },
     title: {
       fontFamily: fonts.bold,
@@ -165,7 +162,7 @@ const useStyles = makeUseStyles((t) => {
       right: 10,
       width: 8,
       height: 8,
-      borderRadius: 4,
+      borderRadius: RADIUS.full,
       backgroundColor: p.danger,
       borderWidth: 1.5,
       borderColor: p.bg,
@@ -177,7 +174,7 @@ const useStyles = makeUseStyles((t) => {
       minWidth: 18,
       height: 18,
       paddingHorizontal: 4,
-      borderRadius: 9,
+      borderRadius: RADIUS.global,
       backgroundColor: p.danger,
       borderWidth: 1.5,
       borderColor: p.bg,
@@ -241,7 +238,7 @@ const useStyles = makeUseStyles((t) => {
     tabCount: {
       minWidth: 18,
       height: 18,
-      borderRadius: 9,
+      borderRadius: RADIUS.global,
       paddingHorizontal: 5,
       marginLeft: 6,
       backgroundColor: p.primary,
@@ -374,7 +371,7 @@ const useStyles = makeUseStyles((t) => {
       bottom: 0,
       width: 13,
       height: 13,
-      borderRadius: 7,
+      borderRadius: RADIUS.full,
       backgroundColor: p.online,
       borderWidth: 2.5,
       borderColor: p.bg,
@@ -383,7 +380,7 @@ const useStyles = makeUseStyles((t) => {
     badge: {
       minWidth: 19,
       height: 19,
-      borderRadius: 10,
+      borderRadius: RADIUS.global,
       paddingHorizontal: 5,
       backgroundColor: p.primary,
       alignItems: "center",
@@ -402,7 +399,7 @@ const useStyles = makeUseStyles((t) => {
     emptyIcon: {
       width: 64,
       height: 64,
-      borderRadius: 20,
+      borderRadius: RADIUS.global,
       backgroundColor: p.surface,
       alignItems: "center",
       justifyContent: "center",
@@ -500,7 +497,7 @@ const useStyles = makeUseStyles((t) => {
       alignSelf: "center",
       width: 36,
       height: 4,
-      borderRadius: 2,
+      borderRadius: RADIUS.full,
       backgroundColor: p.line,
       marginBottom: 12,
     },
@@ -615,18 +612,20 @@ export function ScreenTop({
   subtitle,
   actions,
   scrolled,
+  compact = false,
   children,
 }: {
   title: string;
   subtitle: string;
   actions?: React.ReactNode;
   scrolled: boolean;
+  compact?: boolean;
   children?: React.ReactNode;
 }) {
   const s = useStyles();
   return (
-    <View style={[s.top, scrolled && s.topScrolled]}>
-      <View style={s.header}>
+    <View style={[s.top, compact && s.topCompact, scrolled && s.topScrolled]}>
+      <View style={[s.header, compact && s.headerCompact]}>
         <View style={s.headerText}>
           <Text style={s.title}>{title}</Text>
           <Text style={s.subtitle}>{subtitle}</Text>
@@ -906,7 +905,7 @@ export function Avatar({
           {
             width: size,
             height: size,
-            borderRadius: size / 2,
+            borderRadius: RADIUS.full,
             backgroundColor: tint[0],
             overflow: "hidden",
           },
@@ -943,7 +942,7 @@ export function Avatar({
         <View
           style={[
             s.onlineDot,
-            size < 48 && { width: 11, height: 11, borderRadius: 6 },
+            size < 48 && { width: 11, height: 11, borderRadius: RADIUS.full },
           ]}
         />
       )}

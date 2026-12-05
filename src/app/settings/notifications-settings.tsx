@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText, SairaTextInput } from "../../components/ui/SairaText";
 import React, {
   useCallback,
@@ -176,7 +177,7 @@ function IconTile({
         {
           width: size,
           height: size,
-          borderRadius: size * 0.32,
+          borderRadius: RADIUS.global,
           backgroundColor: muted ? p.surface : alpha(color, 0.13),
         },
       ]}
@@ -2180,7 +2181,7 @@ export default function NotificationsSettings() {
 const st = StyleSheet.create({
   /* Primitives */
   card: {
-    borderRadius: 20,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
     ...Platform.select({
@@ -2248,7 +2249,7 @@ const st = StyleSheet.create({
   hintPill: {
     paddingHorizontal: 9,
     paddingVertical: 3,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
   },
   hintPillText: {
     fontFamily: fonts.semiBold,
@@ -2304,7 +2305,7 @@ const st = StyleSheet.create({
   valuePill: {
     paddingHorizontal: 10,
     paddingVertical: 3,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
   },
   valuePillText: {
     fontFamily: fonts.semiBold,
@@ -2346,7 +2347,7 @@ const st = StyleSheet.create({
   chip: {
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: 1,
   },
   chipText: {
@@ -2377,13 +2378,13 @@ const st = StyleSheet.create({
     alignItems: "center",
     gap: 10,
     padding: 12,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
   },
   toastAvatar: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -2432,7 +2433,7 @@ const st = StyleSheet.create({
     gap: 9,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
   },
   statusTileLabel: {
@@ -2462,7 +2463,7 @@ const st = StyleSheet.create({
     gap: 10,
   },
   privacyCard: {
-    borderRadius: 18,
+    borderRadius: RADIUS.global,
     padding: 14,
     gap: 12,
   },
@@ -2474,7 +2475,7 @@ const st = StyleSheet.create({
   radio: {
     width: 20,
     height: 20,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     borderWidth: 1.5,
     alignItems: "center",
     justifyContent: "center",
@@ -2485,13 +2486,13 @@ const st = StyleSheet.create({
     alignItems: "center",
     gap: 10,
     padding: 10,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
   },
   sampleAppIcon: {
     width: 32,
     height: 32,
-    borderRadius: 9,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -2528,7 +2529,7 @@ const st = StyleSheet.create({
   timeCard: {
     flex: 1,
     padding: 12,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     gap: 4,
   },
@@ -2552,7 +2553,7 @@ const st = StyleSheet.create({
   },
   tlTrack: {
     height: 14,
-    borderRadius: 7,
+    borderRadius: RADIUS.full,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },
@@ -2604,7 +2605,7 @@ const st = StyleSheet.create({
     gap: 8,
     height: 44,
     paddingHorizontal: 12,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
   },
   searchInput: {
@@ -2626,18 +2627,18 @@ const st = StyleSheet.create({
     alignItems: "center",
     gap: 10,
     padding: 11,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
   },
   mutedAvatar: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: RADIUS.global,
   },
   unmuteBtn: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: 1,
   },
   unmuteText: {
@@ -2653,8 +2654,8 @@ const st = StyleSheet.create({
     justifyContent: "flex-end",
   },
   sheet: {
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
+    borderTopLeftRadius: RADIUS.global,
+    borderTopRightRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 16,
     paddingTop: 10,
@@ -2668,7 +2669,7 @@ const st = StyleSheet.create({
     alignSelf: "center",
     width: 40,
     height: 4,
-    borderRadius: 2,
+    borderRadius: RADIUS.full,
     marginBottom: 4,
   },
   sheetHeader: {
@@ -2688,7 +2689,7 @@ const st = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     padding: 12,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
   },
 });

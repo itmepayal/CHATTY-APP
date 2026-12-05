@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Keyboard, Pressable, StyleSheet, View } from "react-native";
@@ -276,7 +277,7 @@ const makeStyles = (p: UiPalette) =>
     closeBtn: {
       width: 44,
       height: 44,
-      borderRadius: 14,
+      borderRadius: RADIUS.global,
       backgroundColor: p.surface,
       alignItems: "center",
       justifyContent: "center",

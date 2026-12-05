@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from "react-native";
@@ -367,7 +368,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 11,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: 1,
   },
   modePillTxt: {
@@ -378,7 +379,7 @@ const styles = StyleSheet.create({
   closeBtn: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -389,14 +390,14 @@ const styles = StyleSheet.create({
   iconRing: {
     width: 80,
     height: 80,
-    borderRadius: 40,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
   iconCore: {
     width: 56,
     height: 56,
-    borderRadius: 28,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -423,7 +424,7 @@ const styles = StyleSheet.create({
   dotBox: {
     width: 46,
     height: 52,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     borderWidth: 1.5,
     alignItems: "center",
     justifyContent: "center",
@@ -431,7 +432,7 @@ const styles = StyleSheet.create({
   dot: {
     width: 12,
     height: 12,
-    borderRadius: 6,
+    borderRadius: RADIUS.full,
   },
   statusSlot: {
     minHeight: 30,
@@ -444,7 +445,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
   },
   errorText: {
     fontFamily: fonts.semiBold,
@@ -464,7 +465,7 @@ const styles = StyleSheet.create({
   modalKey: {
     width: 74,
     height: 64,
-    borderRadius: 20,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",

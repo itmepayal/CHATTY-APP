@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useRef } from "react";
 import { Animated, Easing, Modal, Pressable, StyleSheet, View } from "react-native";
@@ -23,8 +24,8 @@ const useStyles = makeUseStyles((t) =>
     },
     sheet: {
       backgroundColor: t.colors.card,
-      borderTopLeftRadius: 26,
-      borderTopRightRadius: 26,
+      borderTopLeftRadius: RADIUS.global,
+      borderTopRightRadius: RADIUS.global,
       paddingHorizontal: 16,
       paddingTop: 10,
       ...t.shadows.lg,
@@ -33,7 +34,7 @@ const useStyles = makeUseStyles((t) =>
       alignSelf: "center",
       width: 38,
       height: 4,
-      borderRadius: 2,
+      borderRadius: RADIUS.full,
       backgroundColor: t.colors.border,
       marginBottom: 12,
     },
@@ -61,13 +62,13 @@ const useStyles = makeUseStyles((t) =>
       alignItems: "center",
       paddingVertical: 9,
       paddingHorizontal: 8,
-      borderRadius: 14,
+      borderRadius: RADIUS.global,
     },
     rowPressed: { backgroundColor: t.colors.input },
     rowIcon: {
       width: 38,
       height: 38,
-      borderRadius: 12,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
       marginRight: 12,
@@ -89,7 +90,7 @@ const useStyles = makeUseStyles((t) =>
     },
     cancel: {
       height: 46,
-      borderRadius: 14,
+      borderRadius: RADIUS.global,
       backgroundColor: t.colors.input,
       alignItems: "center",
       justifyContent: "center",

@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useRef } from "react";
 import { ActivityIndicator, Animated, Easing, Platform, Pressable, StyleSheet, View } from "react-native";
@@ -334,7 +335,7 @@ const st = StyleSheet.create({
     width: "100%",
     maxWidth: 440,
     alignSelf: "center",
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     borderLeftWidth: 4,
     overflow: "hidden",
@@ -349,7 +350,7 @@ const st = StyleSheet.create({
   iconBox: {
     width: 34,
     height: 34,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -380,7 +381,7 @@ const st = StyleSheet.create({
   actionBtn: {
     minHeight: 30,
     paddingHorizontal: 11,
-    borderRadius: 8,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -393,7 +394,7 @@ const st = StyleSheet.create({
   closeBtn: {
     width: 28,
     height: 28,
-    borderRadius: 8,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
     marginRight: -3,

@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -146,7 +147,7 @@ export function MyStoriesSheet() {
                           position: "absolute",
                           width: 24,
                           height: 24,
-                          borderRadius: 12,
+                          borderRadius: RADIUS.global,
                           backgroundColor: "rgba(0,0,0,0.58)",
                           alignItems: "center",
                           justifyContent: "center",
@@ -268,7 +269,7 @@ const st = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
   },
   addPillText: {
     fontFamily: fonts.semiBold,
@@ -293,7 +294,7 @@ const st = StyleSheet.create({
   thumbWrap: {
     width: 50,
     height: 62,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     overflow: "hidden",
   },
   thumb: {
@@ -322,7 +323,7 @@ const st = StyleSheet.create({
   reactPill: {
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
   },
   reactPillText: {
     fontFamily: secondaryFonts.medium,
@@ -339,7 +340,7 @@ const st = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 9,
     paddingVertical: 7,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
   },
   actionCount: {
     fontFamily: fonts.bold,

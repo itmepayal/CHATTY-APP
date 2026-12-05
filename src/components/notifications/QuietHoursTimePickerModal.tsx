@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useState } from "react";
 import { Modal, Pressable, StyleSheet, View } from "react-native";
@@ -213,7 +214,7 @@ const st = StyleSheet.create({
     padding: 20,
   },
   card: {
-    borderRadius: 22,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     padding: 18,
     gap: 16,
@@ -243,7 +244,7 @@ const st = StyleSheet.create({
   arrowBtn: {
     width: 48,
     height: 36,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -261,7 +262,7 @@ const st = StyleSheet.create({
   periodBtn: {
     height: 44,
     paddingHorizontal: 14,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -281,7 +282,7 @@ const st = StyleSheet.create({
   presetChip: {
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
   },
   presetText: {
     fontFamily: fonts.medium,

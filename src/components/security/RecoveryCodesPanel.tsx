@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -132,7 +133,7 @@ const makeStyles = (p: UiPalette) =>
       flexGrow: 1,
       paddingVertical: 13,
       paddingHorizontal: 10,
-      borderRadius: 12,
+      borderRadius: RADIUS.global,
       borderWidth: 1,
       borderColor: p.line,
       backgroundColor: p.card,
@@ -154,7 +155,7 @@ const makeStyles = (p: UiPalette) =>
       gap: 7,
       paddingHorizontal: 14,
       paddingVertical: 10,
-      borderRadius: 12,
+      borderRadius: RADIUS.global,
       backgroundColor: alpha(p.primary, 0.1),
       borderWidth: 1,
       borderColor: alpha(p.primary, 0.28),

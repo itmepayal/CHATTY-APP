@@ -217,7 +217,8 @@ export function useGroupConversation(
   );
 
   const sendMessage = useCallback(
-    (payload: SendGroupMessagePayload) => groupsStore.sendMessage(gid, payload),
+    (payload: SendGroupMessagePayload, onUploadProgress?: (percent: number) => void) =>
+      groupsStore.sendMessage(gid, payload, onUploadProgress),
     [gid],
   );
 

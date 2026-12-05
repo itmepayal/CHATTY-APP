@@ -1,3 +1,4 @@
+import { RADIUS } from "../theme/radius";
 import { SairaText } from "../components/ui/SairaText";
 import "../lib/polyfills/crypto";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -38,6 +39,7 @@ import { savedMessagesStore } from "../lib/saved/savedMessagesStore";
 import { scheduledStore } from "../lib/scheduled/scheduledStore";
 import { twoFactorStore } from "../lib/security/twoFactorStore";
 import { badgesStore } from "../lib/badges/badgesStore";
+import { stickersStore } from "../lib/stickers/stickersStore";
 import { authState } from "../lib/storage/authState";
 import { tokenStorage } from "../lib/storage/tokenStorage";
 import { ToastProvider, toast, toastService } from "../components/toast";
@@ -185,6 +187,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       notificationStore.startRealtime();
       notificationSettingsStore.startRealtime();
       privacyStore.startRealtime();
+      stickersStore.startRealtime();
       void privacyStore.fetchPrivacy({ refresh: false });
     } else if (authed === false) {
       notificationStore.reset();
@@ -198,6 +201,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       void resetAppLock({ clearStorage: true });
       twoFactorStore.reset();
       badgesStore.reset();
+      stickersStore.reset();
       toastService.reset();
     }
   }, [authed]);
@@ -255,7 +259,7 @@ const useStyles = makeUseStyles((t) => ({
     maxWidth: 380,
     height: BAR_HEIGHT,
     paddingHorizontal: BAR_PAD,
-    borderRadius: 26,
+    borderRadius: RADIUS.global,
     backgroundColor: t.colors.surface,
     borderWidth: 1,
     borderColor: t.colors.border,
@@ -270,15 +274,15 @@ const useStyles = makeUseStyles((t) => ({
     left: BAR_PAD + 4,
     top: 8,
     height: BAR_HEIGHT - 16,
-    borderRadius: 20,
+    borderRadius: RADIUS.global,
     backgroundColor: t.colors.primaryLight,
     alignItems: "center",
   },
   indicatorBar: {
     width: 18,
     height: 3.5,
-    borderBottomLeftRadius: 4,
-    borderBottomRightRadius: 4,
+    borderBottomLeftRadius: RADIUS.full,
+    borderBottomRightRadius: RADIUS.full,
     backgroundColor: t.colors.primary,
   },
   tab: {
@@ -311,7 +315,7 @@ const useStyles = makeUseStyles((t) => ({
     minWidth: 17,
     height: 17,
     paddingHorizontal: 4,
-    borderRadius: 9,
+    borderRadius: RADIUS.global,
     backgroundColor: t.colors.error,
     borderWidth: 1.5,
     borderColor: t.colors.surface,
@@ -553,6 +557,10 @@ function AppTabs() {
         options={{ title: "ChatSettings" }}
       />
       <Tabs.Screen
+        name="settings/ai-tools"
+        options={{ title: "AITools" }}
+      />
+      <Tabs.Screen
         name="settings/notifications-settings"
         options={{ title: "Notifications" }}
       />
@@ -628,9 +636,9 @@ function AppTabs() {
       <Tabs.Screen name="gifts" options={{ title: "GiftStore", href: null }} />
       <Tabs.Screen
         name="stickers"
-        options={{ title: "StickerMarketplace", href: null }}
+        options={{ title: "StickerMarketplace" }}
       />
-      <Tabs.Screen name="ai" options={{ title: "AiStudio", href: null }} />
+      <Tabs.Screen name="ai" options={{ title: "AiStudio" }} />
       <Tabs.Screen name="badges" options={{ title: "Badges" }} />
 
       <Tabs.Screen

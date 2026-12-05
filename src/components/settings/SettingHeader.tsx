@@ -1,269 +1,220 @@
 import { SairaText, SairaTextInput } from "../ui/SairaText";
-import React, { useEffect, useRef, useState } from "react";
-import { Animated, Easing, LayoutChangeEvent, Pressable, View } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
+import React, { useRef, useState } from "react";
+import {
+  AccessibilityInfo,
+  Keyboard,
+  LayoutAnimation,
+  Platform,
+  Pressable,
+  UIManager,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Text, TextInput, fonts, usePalette } from "../ui";
-import { alpha, useTheme } from "../../theme/theme";
-import { s, TRACK_PAD } from "../../styles/settings/setting-header.styles";
+import { usePalette } from "../ui";
+import { useTheme } from "../../theme/theme";
+import { s } from "../../styles/settings/setting-header.styles";
 
-type Props<T extends string> = {
+if (
+  Platform.OS === "android" &&
+  UIManager.setLayoutAnimationEnabledExperimental
+) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
+
+type Props = {
   title: string;
   subtitle: string;
   query: string;
   onChangeQuery: (v: string) => void;
-  tabs: readonly T[];
-  activeTab: T;
-  onChangeTab: (t: T) => void;
-  onLogout: () => void;
   onBell: () => void;
   bellDot?: boolean;
   bellCount?: number;
 };
 
-export function SettingsHeader<T extends string>({
+export function SettingsHeader({
   title,
   subtitle,
   query,
   onChangeQuery,
-  tabs,
-  activeTab,
-  onChangeTab,
-  onLogout,
   onBell,
   bellDot,
   bellCount,
-}: Props<T>) {
+}: Props) {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
-  const p = usePalette();
-  const [focused, setFocused] = useState(false);
-  const [trackW, setTrackW] = useState(0);
+  const palette = usePalette();
+  const [searchOpen, setSearchOpen] = useState(Boolean(query));
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const inputRef = useRef<React.ElementRef<typeof SairaTextInput>>(null);
 
-  const fg = p.onPrimary;
-  const lightFg = fg === "#FFFFFF";
-  const glass = alpha(fg, 0.12);
-  const glassPressed = alpha(fg, 0.22);
-  const glassBorder = alpha(fg, 0.18);
-  const softText = alpha(fg, 0.72);
-  const activeTabText = lightFg ? colors.gradientBottom : "#FFFFFF";
+  React.useEffect(() => {
+    let active = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
+      if (active) setReduceMotion(enabled);
+    });
+    const subscription = AccessibilityInfo.addEventListener(
+      "reduceMotionChanged",
+      setReduceMotion,
+    );
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
 
-  const count = Math.max(tabs.length, 1);
-  const tabW = trackW > 0 ? (trackW - TRACK_PAD * 2) / count : 0;
-  const activeIndex = Math.max(tabs.indexOf(activeTab), 0);
-  const slide = useRef(new Animated.Value(0)).current;
-  const placed = useRef(false);
-
-  useEffect(() => {
-    if (tabW === 0) return;
-    const to = activeIndex * tabW;
-    if (!placed.current) {
-      slide.setValue(to);
-      placed.current = true;
-      return;
+  const toggleSearch = () => {
+    if (!reduceMotion) {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     }
-    Animated.timing(slide, {
-      toValue: to,
-      duration: 200,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
-  }, [activeIndex, tabW, slide]);
+    if (searchOpen) {
+      setSearchOpen(false);
+      onChangeQuery("");
+      Keyboard.dismiss();
+    } else {
+      setSearchOpen(true);
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }
+  };
 
-  const onTrackLayout = (e: LayoutChangeEvent) =>
-    setTrackW(e.nativeEvent.layout.width);
+  const hasCount = typeof bellCount === "number" && bellCount > 0;
+  const badgeLabel = hasCount
+    ? bellCount > 99
+      ? "99+"
+      : String(Math.floor(bellCount))
+    : "";
 
   return (
     <View
       style={[
-        s.shadow,
-        { backgroundColor: colors.gradientBottom, shadowColor: colors.shadow },
+        s.wrap,
+        {
+          paddingTop: insets.top + 6,
+          backgroundColor: colors.background,
+          borderBottomColor: colors.hairline,
+        },
       ]}
     >
-      <LinearGradient
-        colors={[colors.gradientTop, colors.gradientBottom]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[s.wrap, { paddingTop: insets.top + 14 }]}
-      >
-        <View style={s.topRow}>
-          <View style={s.titleBlock}>
-            <SairaText
-              style={[s.title, { color: fg }]}
-              numberOfLines={1}
-              accessibilityRole="header"
-            >
-              {title}
-            </SairaText>
-            <SairaText style={[s.subtitle, { color: softText }]} numberOfLines={1}>
-              {subtitle}
-            </SairaText>
-          </View>
-
-          <View style={s.actions}>
-            {(() => {
-              const hasCount =
-                typeof bellCount === "number" && bellCount > 0;
-              const badgeLabel = hasCount
-                ? bellCount > 99
-                  ? "99+"
-                  : String(Math.floor(bellCount))
-                : "";
-              return (
-                <Pressable
-                  onPress={onBell}
-                  hitSlop={6}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    hasCount
-                      ? `Notifications, ${badgeLabel} unread`
-                      : bellDot
-                        ? "Notifications, new activity"
-                        : "Notifications"
-                  }
-                  style={({ pressed }) => [
-                    s.iconBtn,
-                    {
-                      backgroundColor: pressed ? glassPressed : glass,
-                      borderColor: glassBorder,
-                    },
-                  ]}
-                >
-                  <Ionicons name="notifications-outline" size={19} color={fg} />
-                  {hasCount ? (
-                    <View
-                      style={[
-                        s.badge,
-                        {
-                          backgroundColor: colors.error,
-                          borderColor: colors.gradientTop,
-                        },
-                      ]}
-                    >
-                      <SairaText style={s.badgeText}>{badgeLabel}</SairaText>
-                    </View>
-                  ) : bellDot ? (
-                    <View
-                      style={[
-                        s.dot,
-                        {
-                          backgroundColor: colors.error,
-                          borderColor: colors.gradientTop,
-                        },
-                      ]}
-                    />
-                  ) : null}
-                </Pressable>
-              );
-            })()}
-
-            <Pressable
-              onPress={onLogout}
-              hitSlop={6}
-              accessibilityRole="button"
-              accessibilityLabel="Log out"
-              style={({ pressed }) => [
-                s.logout,
-                {
-                  backgroundColor: pressed ? glassPressed : glass,
-                  borderColor: glassBorder,
-                },
-              ]}
-            >
-              <Ionicons name="log-out-outline" size={17} color={fg} />
-              <SairaText style={[s.logoutText, { color: fg }]}>Log out</SairaText>
-            </Pressable>
-          </View>
+      <View style={s.topRow}>
+        <View style={s.titleBlock}>
+          <SairaText
+            style={[s.title, { color: palette.text }]}
+            numberOfLines={1}
+            accessibilityRole="header"
+          >
+            {title}
+          </SairaText>
+          <SairaText
+            style={[s.subtitle, { color: palette.muted }]}
+            numberOfLines={1}
+          >
+            {subtitle}
+          </SairaText>
         </View>
 
+        <View style={s.actions}>
+          <Pressable
+            onPress={toggleSearch}
+            accessibilityRole="button"
+            accessibilityLabel={searchOpen ? "Close settings search" : "Search settings"}
+            hitSlop={6}
+            style={({ pressed }) => [
+              s.iconBtn,
+              {
+                backgroundColor: pressed ? palette.pressed : palette.surface,
+                borderColor: colors.hairline,
+              },
+            ]}
+          >
+            <Ionicons
+              name={searchOpen ? "close" : "search"}
+              size={19}
+              color={palette.text}
+            />
+          </Pressable>
+          <Pressable
+            onPress={onBell}
+            accessibilityRole="button"
+            accessibilityLabel={
+              hasCount
+                ? `Notifications, ${badgeLabel} unread`
+                : bellDot
+                  ? "Notifications, new activity"
+                  : "Notifications"
+            }
+            hitSlop={6}
+            style={({ pressed }) => [
+              s.iconBtn,
+              {
+                backgroundColor: pressed ? palette.pressed : palette.surface,
+                borderColor: colors.hairline,
+              },
+            ]}
+          >
+            <Ionicons
+              name="notifications-outline"
+              size={19}
+              color={palette.text}
+            />
+            {hasCount ? (
+              <View
+                style={[
+                  s.badge,
+                  { backgroundColor: colors.error, borderColor: colors.background },
+                ]}
+              >
+                <SairaText style={s.badgeText}>{badgeLabel}</SairaText>
+              </View>
+            ) : bellDot ? (
+              <View
+                style={[
+                  s.dot,
+                  { backgroundColor: colors.error, borderColor: colors.background },
+                ]}
+              />
+            ) : null}
+          </Pressable>
+        </View>
+      </View>
+
+      {searchOpen && (
         <View
           style={[
             s.search,
             {
-              backgroundColor: focused ? alpha(fg, 0.2) : glass,
-              borderColor: focused ? alpha(fg, 0.5) : glassBorder,
+              backgroundColor: colors.input,
+              borderColor: colors.hairline,
             },
           ]}
         >
-          <Ionicons name="search" size={17} color={focused ? fg : softText} />
+          <Ionicons name="search" size={17} color={palette.muted} />
           <SairaTextInput
+            ref={inputRef}
             value={query}
             onChangeText={onChangeQuery}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
             placeholder="Search settings"
-            placeholderTextColor={alpha(fg, 0.58)}
-            selectionColor={fg}
-            cursorColor={fg}
+            placeholderTextColor={palette.muted}
+            selectionColor={palette.primary}
+            cursorColor={palette.primary}
             returnKeyType="search"
             autoCorrect={false}
             autoCapitalize="none"
             accessibilityLabel="Search settings"
-            style={[s.input, { color: fg }]}
+            style={[s.input, { color: palette.text }]}
           />
           {query.length > 0 && (
             <Pressable
               onPress={() => onChangeQuery("")}
-              hitSlop={12}
+              hitSlop={10}
               accessibilityRole="button"
               accessibilityLabel="Clear search"
             >
-              <Ionicons name="close-circle" size={17} color={softText} />
+              <Ionicons name="close-circle" size={18} color={palette.muted} />
             </Pressable>
           )}
         </View>
+      )}
 
-        <View
-          style={[
-            s.track,
-            { backgroundColor: glass, borderColor: glassBorder },
-          ]}
-          onLayout={onTrackLayout}
-          accessibilityRole="tablist"
-        >
-          {tabW > 0 && (
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                s.pill,
-                {
-                  width: tabW,
-                  backgroundColor: fg,
-                  transform: [{ translateX: slide }],
-                },
-              ]}
-            />
-          )}
-
-          {tabs.map((t) => {
-            const on = t === activeTab;
-            return (
-              <Pressable
-                key={t}
-                onPress={() => onChangeTab(t)}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={t}
-                style={s.tab}
-              >
-                <SairaText
-                  style={[
-                    s.tabText,
-                    { color: on ? activeTabText : softText },
-                    on && { fontFamily: fonts.medium },
-                  ]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.85}
-                >
-                  {t}
-                </SairaText>
-              </Pressable>
-            );
-          })}
-        </View>
-      </LinearGradient>
     </View>
   );
 }

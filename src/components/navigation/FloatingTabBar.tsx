@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Keyboard, LayoutChangeEvent, Platform, Pressable, View } from "react-native";
@@ -24,7 +25,7 @@ export const TAB_ICONS: Record<
 };
 
 const BAR_PAD = 8;
-const BAR_HEIGHT = 68;
+const BAR_HEIGHT = 64;
 
 const useStyles = makeUseStyles((t) => ({
   wrap: {
@@ -40,30 +41,30 @@ const useStyles = makeUseStyles((t) => ({
     maxWidth: 380,
     height: BAR_HEIGHT,
     paddingHorizontal: BAR_PAD,
-    borderRadius: 26,
+    borderRadius: RADIUS.global,
     backgroundColor: t.colors.surface,
     borderWidth: 1,
     borderColor: t.colors.border,
-    elevation: 12,
+    elevation: 8,
     shadowColor: t.colors.primary,
-    shadowOpacity: 0.14,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.1,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
   },
   indicator: {
     position: "absolute",
     left: BAR_PAD + 4,
     top: 8,
     height: BAR_HEIGHT - 16,
-    borderRadius: 20,
+    borderRadius: RADIUS.global,
     backgroundColor: t.colors.primaryLight,
     alignItems: "center",
   },
   indicatorBar: {
     width: 18,
     height: 3.5,
-    borderBottomLeftRadius: 4,
-    borderBottomRightRadius: 4,
+    borderBottomLeftRadius: RADIUS.full,
+    borderBottomRightRadius: RADIUS.full,
     backgroundColor: t.colors.primary,
   },
   tab: {
@@ -96,7 +97,7 @@ const useStyles = makeUseStyles((t) => ({
     minWidth: 17,
     height: 17,
     paddingHorizontal: 4,
-    borderRadius: 9,
+    borderRadius: RADIUS.global,
     backgroundColor: t.colors.error,
     borderWidth: 1.5,
     borderColor: t.colors.surface,

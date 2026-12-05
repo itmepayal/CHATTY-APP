@@ -1,3 +1,4 @@
+import { RADIUS } from "../theme/radius";
 import { SairaText } from "../components/ui/SairaText";
 import React, { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, BackHandler, FlatList, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
@@ -623,7 +624,7 @@ const makeStyles = (p: UiPalette) =>
     iconBtn: {
       width: 38,
       height: 38,
-      borderRadius: 12,
+      borderRadius: RADIUS.global,
       backgroundColor: p.surface,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: p.line,
@@ -651,7 +652,7 @@ const makeStyles = (p: UiPalette) =>
       gap: 5,
       height: 36,
       paddingHorizontal: 11,
-      borderRadius: 12,
+      borderRadius: RADIUS.global,
       backgroundColor: alpha(p.primary, 0.1),
     },
     markAllText: {
@@ -697,7 +698,7 @@ const makeStyles = (p: UiPalette) =>
     filterBadge: {
       minWidth: 18,
       height: 18,
-      borderRadius: 9,
+      borderRadius: RADIUS.global,
       paddingHorizontal: 5,
       backgroundColor: p.primary,
       alignItems: "center",
@@ -745,7 +746,7 @@ const makeStyles = (p: UiPalette) =>
     stateIcon: {
       width: 60,
       height: 60,
-      borderRadius: 30,
+      borderRadius: RADIUS.global,
       backgroundColor: alpha(p.primary, 0.12),
       alignItems: "center",
       justifyContent: "center",
@@ -776,7 +777,7 @@ const makeStyles = (p: UiPalette) =>
     },
     sheetCard: {
       backgroundColor: p.card,
-      borderRadius: 20,
+      borderRadius: RADIUS.global,
       borderWidth: 1,
       borderColor: p.line,
       padding: 16,
@@ -797,7 +798,7 @@ const makeStyles = (p: UiPalette) =>
       gap: 12,
       minHeight: 46,
       paddingHorizontal: 8,
-      borderRadius: 12,
+      borderRadius: RADIUS.global,
     },
     sheetActionText: {
       fontFamily: fonts.medium,

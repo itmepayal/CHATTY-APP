@@ -1,239 +1,314 @@
-import { SairaText } from "../ui/SairaText";
-import React, { useEffect, useState } from "react";
-import { Alert, Image, Modal, Pressable, StyleSheet, View } from "react-native";
+import { RADIUS } from "../../theme/radius";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Alert, AppState, Modal, Pressable, StyleSheet, View } from "react-native";
+import { CameraView, useCameraPermissions, useMicrophonePermissions } from "expo-camera";
+import { VideoView, useVideoPlayer } from "expo-video";
+import { useIsFocused } from "expo-router";
+import { File } from "expo-file-system";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Text, colors, fonts } from "../ui";
-import { fmtDur } from "./VoiceMessage";
-
-const MAX_SECONDS = 60;
-const DANGER = "#EF4444";
-
-type Phase = "ready" | "recording" | "review";
+import { SairaText } from "../ui/SairaText";
+import { fonts } from "../../theme/themes";
+import { useChatTokens } from "./chatTokens";
+import { MAX_MEDIA_FILE_SIZE, MAX_VIDEO_SECONDS, type ReactNativeUploadFile } from "../../lib/api/messages.api";
 
 type Props = {
   visible: boolean;
   onClose: () => void;
-  onSend: (seconds: number) => void;
-  previewUri?: string;
+  onSend: (file: ReactNativeUploadFile, duration: number, clientId: string, onProgress: (percent: number) => void) => Promise<void>;
 };
 
-export default function VideoRecorderModal({
-  visible,
-  onClose,
-  onSend,
-  previewUri,
-}: Props) {
+type Phase = "starting" | "ready" | "recording" | "review" | "sending";
+
+const formatDuration = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+
+export default function VideoRecorderModal({ visible, onClose, onSend }: Props) {
   const insets = useSafeAreaInsets();
-  const [phase, setPhase] = useState<Phase>("ready");
-  const [secs, setSecs] = useState(0);
-  const [front, setFront] = useState(true);
-  const [flash, setFlash] = useState(false);
+  const tokens = useChatTokens();
+  const isFocused = useIsFocused();
+  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
+  const [microphonePermission, requestMicrophonePermission] = useMicrophonePermissions();
+  const cameraRef = useRef<CameraView>(null);
+  const recordingPromise = useRef<Promise<{ uri: string } | undefined> | null>(null);
+  const cancelled = useRef(false);
+  const sending = useRef(false);
+  const uriRef = useRef<string | null>(null);
+  const clientIdRef = useRef<string | null>(null);
+  const startedAt = useRef(0);
+  const [phase, setPhase] = useState<Phase>("starting");
+  const [facing, setFacing] = useState<"front" | "back">("back");
+  const [cameraReady, setCameraReady] = useState(false);
+  const [uri, setUri] = useState<string | null>(null);
+  const [seconds, setSeconds] = useState(0);
+  const [fileSize, setFileSize] = useState(0);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const player = useVideoPlayer(uri, (instance) => { instance.loop = false; });
 
-  useEffect(() => {
-    if (visible) {
-      setPhase("ready");
-      setSecs(0);
+  const removeFile = useCallback((fileUri: string | null) => {
+    if (!fileUri) return;
+    try {
+      const file = new File(fileUri);
+      if (file.exists) file.delete();
+    } catch {
+      // Temporary cache cleanup should not block closing the recorder.
     }
-  }, [visible]);
+  }, []);
 
-  useEffect(() => {
-    if (phase !== "recording") return;
-    const id = setInterval(() => setSecs((s) => s + 1), 1000);
-    return () => clearInterval(id);
-  }, [phase]);
-
-  useEffect(() => {
-    if (phase === "recording" && secs >= MAX_SECONDS) setPhase("review");
-  }, [phase, secs]);
-
-  const start = () => {
-    setSecs(0);
-    setPhase("recording");
-  };
-
-  const stop = () => {
-    if (secs < 1) {
-      setPhase("ready");
-      setSecs(0);
-      return;
-    }
-    setPhase("review");
-  };
-
-  const retake = () => {
-    setSecs(0);
-    setPhase("ready");
-  };
-
-  const requestClose = () => {
-    if (phase === "ready") {
+  const initializeCamera = useCallback(async () => {
+    if (!visible) return;
+    cancelled.current = false;
+    setPhase("starting");
+    setCameraReady(false);
+    const camera = cameraPermission?.granted
+      ? cameraPermission
+      : await requestCameraPermission();
+    if (!camera.granted) {
+      Alert.alert("Camera access needed", "Allow camera access in system settings to record a video message.");
       onClose();
       return;
     }
-    Alert.alert("Video discard karein?", "Ye recording save nahi hogi.", [
-      { text: "Rukein", style: "cancel" },
-      { text: "Discard", style: "destructive", onPress: onClose },
-    ]);
-  };
+    if (cancelled.current) return;
+    const microphone = microphonePermission?.granted
+      ? microphonePermission
+      : await requestMicrophonePermission();
+    if (!microphone.granted) {
+      Alert.alert("Microphone access needed", "Allow microphone access to include audio in your video message.");
+      onClose();
+      return;
+    }
+    if (cancelled.current) return;
+    if (!cancelled.current) setPhase("ready");
+  }, [cameraPermission, microphonePermission, onClose, requestCameraPermission, requestMicrophonePermission, visible]);
+
+  const initializeCameraRef = useRef(initializeCamera);
+  useEffect(() => {
+    initializeCameraRef.current = initializeCamera;
+  }, [initializeCamera]);
+
+  useEffect(() => {
+    if (!visible) return;
+    const task = setTimeout(() => void initializeCameraRef.current(), 0);
+    return () => clearTimeout(task);
+  }, [visible]);
+
+  const finishRecording = useCallback(async (discard: boolean) => {
+    const pending = recordingPromise.current;
+    if (!pending) return;
+    cameraRef.current?.stopRecording();
+    recordingPromise.current = null;
+    try {
+      const result = await pending;
+      if (!result?.uri) throw new Error("The camera did not produce a video file.");
+      if (discard || cancelled.current) {
+        removeFile(result.uri);
+        return;
+      }
+      const file = new File(result.uri);
+      if (!file.exists || file.size <= 0) {
+        removeFile(result.uri);
+        throw new Error("The video recording was empty. Please try again.");
+      }
+      if (file.size > MAX_MEDIA_FILE_SIZE) {
+        removeFile(result.uri);
+        throw new Error("This video exceeds the 50 MB upload limit. Record a shorter clip.");
+      }
+      setUri(result.uri);
+      uriRef.current = result.uri;
+      setFileSize(file.size);
+      setSeconds(Math.min(MAX_VIDEO_SECONDS, Math.max(seconds, Math.round((Date.now() - startedAt.current) / 1000))));
+      setPhase("review");
+    } catch (error) {
+      if (!discard && !cancelled.current) {
+        Alert.alert("Video recording failed", error instanceof Error ? error.message : "Please try again.");
+        setPhase("ready");
+      }
+    }
+  }, [removeFile, seconds]);
+
+  const startRecording = useCallback(() => {
+    if (phase !== "ready" || !cameraRef.current || recordingPromise.current) return;
+    cancelled.current = false;
+    setSeconds(0);
+    startedAt.current = Date.now();
+    setPhase("recording");
+    let pending: Promise<{ uri: string } | undefined>;
+    try {
+      pending = cameraRef.current.recordAsync({
+        maxDuration: MAX_VIDEO_SECONDS,
+        maxFileSize: MAX_MEDIA_FILE_SIZE,
+        progressUpdateInterval: 0.25,
+      });
+    } catch (error) {
+      setPhase("ready");
+      Alert.alert("Couldn't record video", error instanceof Error ? error.message : "Please try again.");
+      return;
+    }
+    recordingPromise.current = pending;
+    void pending.then((result) => {
+      if (recordingPromise.current !== pending) return;
+      recordingPromise.current = null;
+      if (result?.uri && !cancelled.current) {
+        const file = new File(result.uri);
+        if (file.exists && file.size > 0 && file.size <= MAX_MEDIA_FILE_SIZE) {
+          setUri(result.uri);
+          uriRef.current = result.uri;
+          setFileSize(file.size);
+          setSeconds(Math.min(MAX_VIDEO_SECONDS, Math.max(seconds, Math.round((Date.now() - startedAt.current) / 1000))));
+          setPhase("review");
+          return;
+        }
+        removeFile(result.uri);
+        Alert.alert("Video unavailable", "The clip was empty or exceeded the 50 MB upload limit.");
+      }
+      if (!cancelled.current) setPhase("ready");
+    }).catch((error) => {
+      recordingPromise.current = null;
+      if (!cancelled.current) {
+        Alert.alert("Couldn't record video", error instanceof Error ? error.message : "Check camera and microphone access.");
+        setPhase("ready");
+      }
+    });
+  }, [phase, removeFile, seconds]);
+
+  useEffect(() => {
+    if (phase !== "recording") return;
+    const timer = setInterval(() => {
+      setSeconds(Math.min(MAX_VIDEO_SECONDS, Math.floor((Date.now() - startedAt.current) / 1000)));
+    }, 250);
+    return () => clearInterval(timer);
+  }, [phase]);
+
+  const discardRecording = useCallback(async () => {
+    if (sending.current) return;
+    cancelled.current = true;
+    player.pause();
+    await finishRecording(true);
+    removeFile(uri);
+    uriRef.current = null;
+    setUri(null);
+    setFileSize(0);
+    setSeconds(0);
+    if (visible) setPhase("ready");
+  }, [finishRecording, player, removeFile, uri, visible]);
+
+  const close = useCallback(async () => {
+    await discardRecording();
+    onClose();
+  }, [discardRecording, onClose]);
+
+  const sendRecording = useCallback(async () => {
+    if (!uri || sending.current || phase !== "review") return;
+    const file = new File(uri);
+    if (!file.exists || file.size <= 0 || file.size > MAX_MEDIA_FILE_SIZE) {
+      Alert.alert("Video unavailable", "Record another clip and try again.");
+      return;
+    }
+    sending.current = true;
+    setUploadProgress(0);
+    setPhase("sending");
+    player.pause();
+    try {
+      clientIdRef.current ||= `cid-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      await onSend({ uri, name: file.name || `video-${Date.now()}.mp4`, type: "video/mp4", size: file.size || fileSize }, Math.max(1, seconds), clientIdRef.current, setUploadProgress);
+      removeFile(uri);
+      uriRef.current = null;
+      setUri(null);
+      onClose();
+    } catch {
+      sending.current = false;
+      setPhase("review");
+    }
+  }, [fileSize, onClose, onSend, phase, player, removeFile, seconds, uri]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active" && visible) void close();
+    });
+    return () => sub.remove();
+  }, [close, visible]);
+
+  useEffect(() => {
+    if (!visible || isFocused) return;
+    const task = setTimeout(() => void close(), 0);
+    return () => clearTimeout(task);
+  }, [close, isFocused, visible]);
+
+  useEffect(() => () => {
+    cancelled.current = true;
+    player.pause();
+    const pending = recordingPromise.current;
+    if (pending) {
+      cameraRef.current?.stopRecording();
+      void pending.then((result) => removeFile(result?.uri ?? null)).catch(() => {});
+    }
+    removeFile(uriRef.current);
+  }, [player, removeFile]);
 
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      onRequestClose={requestClose}
-      statusBarTranslucent
-    >
-      <View style={v.root}>
-        {phase === "review" && !!previewUri ? (
-          <Image source={{ uri: previewUri }} style={StyleSheet.absoluteFill} />
-        ) : (
-          <View style={[StyleSheet.absoluteFill, v.finder]}>
-            <Ionicons name="person" size={120} color="rgba(255,255,255,0.07)" />
-            <View style={[v.gridV, { left: "33.3%" }]} />
-            <View style={[v.gridV, { left: "66.6%" }]} />
-            <View style={[v.gridH, { top: "33.3%" }]} />
-            <View style={[v.gridH, { top: "66.6%" }]} />
-          </View>
-        )}
-        {phase === "review" && (
-          <View style={[StyleSheet.absoluteFill, v.dim]} />
-        )}
-        {phase === "review" && (
-          <View style={v.reviewPlay}>
-            <Ionicons
-              name="play"
-              size={30}
-              color="#fff"
-              style={{ marginLeft: 3 }}
-            />
-          </View>
-        )}
+    <Modal visible={visible} animationType="slide" onRequestClose={() => void close()} statusBarTranslucent>
+      <View style={[styles.root, { backgroundColor: tokens.bg }]}>
+        {(phase === "review" || phase === "sending") && uri ? (
+          <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls fullscreenOptions={{ enable: true }} />
+        ) : visible && phase !== "starting" ? (
+          <CameraView
+            key={facing}
+            ref={cameraRef}
+            style={StyleSheet.absoluteFill}
+            facing={facing}
+            mode="video"
+            mute={false}
+            videoQuality="480p"
+            videoBitrate={1_000_000}
+            onCameraReady={() => setCameraReady(true)}
+            onRecordingProgress={(event) => setSeconds(Math.min(Math.floor(event.duration), MAX_VIDEO_SECONDS))}
+            onMountError={(event) => {
+              Alert.alert("Camera unavailable", event.message || "Chatty couldn't open the camera.");
+              onClose();
+            }}
+          />
+        ) : null}
 
-        <View style={[v.top, { paddingTop: insets.top + 10 }]}>
-          {phase === "recording" && (
-            <View style={v.progressTrack}>
-              <View
-                style={[
-                  v.progressFill,
-                  { width: `${Math.min(secs / MAX_SECONDS, 1) * 100}%` },
-                ]}
-              />
+        <View style={[styles.top, { paddingTop: insets.top + 10 }]}>
+          <View style={styles.topRow}>
+            <Pressable onPress={() => void close()} accessibilityRole="button" accessibilityLabel="Close video recorder" style={[styles.roundButton, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
+              <Ionicons name="close" size={22} color={tokens.text} />
+            </Pressable>
+            <View style={[styles.timerPill, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
+              {phase === "recording" && <View style={[styles.dot, { backgroundColor: tokens.danger }]} />}
+              <SairaText style={[styles.timer, { color: tokens.text }]}>{phase === "starting" ? "Opening camera…" : formatDuration(seconds)}</SairaText>
             </View>
-          )}
-
-          <View style={v.topRow}>
-            <Pressable
-              onPress={requestClose}
-              accessibilityRole="button"
-              accessibilityLabel="Close camera"
-              style={v.roundBtn}
-            >
-              <Ionicons name="close" size={22} color="#fff" />
-            </Pressable>
-
-            {phase !== "ready" ? (
-              <View style={v.timerPill}>
-                {phase === "recording" && <View style={v.recDot} />}
-                <SairaText style={v.timerText}>{fmtDur(secs)}</SairaText>
-              </View>
-            ) : (
-              <View style={v.timerPill}>
-                <SairaText style={v.timerText}>
-                  {front ? "Front camera" : "Back camera"}
-                </SairaText>
-              </View>
-            )}
-
-            <Pressable
-              onPress={() => !front && setFlash((f) => !f)}
-              accessibilityRole="button"
-              accessibilityLabel="Toggle flash"
-              style={[
-                v.roundBtn,
-                (front || phase === "review") && { opacity: 0.35 },
-              ]}
-            >
-              <Ionicons
-                name={flash ? "flash" : "flash-off"}
-                size={20}
-                color="#fff"
-              />
-            </Pressable>
+            {phase === "ready" ? (
+              <Pressable onPress={() => { setCameraReady(false); setFacing((value) => value === "front" ? "back" : "front"); }} accessibilityRole="button" accessibilityLabel="Switch front or rear camera" style={[styles.roundButton, { backgroundColor: tokens.card, borderColor: tokens.border }]}>
+                <Ionicons name="camera-reverse-outline" size={21} color={tokens.text} />
+              </Pressable>
+            ) : <View style={styles.roundButton} />}
           </View>
         </View>
 
-        <View
-          style={[v.bottom, { paddingBottom: Math.max(insets.bottom, 18) + 8 }]}
-        >
-          {phase === "review" ? (
-            <>
-              <SairaText style={v.hint}>Video bhejne se pehle check kar lo</SairaText>
-              <View style={v.reviewRow}>
-                <Pressable
-                  onPress={retake}
-                  accessibilityRole="button"
-                  accessibilityLabel="Retake video"
-                  style={v.retakeBtn}
-                >
-                  <Ionicons name="refresh" size={18} color="#fff" />
-                  <SairaText style={v.retakeText}>Retake</SairaText>
-                </Pressable>
+        {phase === "starting" && <View style={styles.loading}><ActivityIndicator size="large" color={tokens.primary} /></View>}
 
-                <Pressable
-                  onPress={() => onSend(secs)}
-                  accessibilityRole="button"
-                  accessibilityLabel="Send video"
-                  style={v.sendBtn}
-                >
-                  <Ionicons name="send" size={17} color="#fff" />
-                  <SairaText style={v.sendText}>Send</SairaText>
+        <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 18) + 8, backgroundColor: tokens.bg }]}>
+          {phase === "review" || phase === "sending" ? (
+            <>
+              <SairaText style={[styles.hint, { color: tokens.textSecondary }]}>{formatDuration(seconds)} · {(fileSize / 1024 / 1024).toFixed(1)} MB</SairaText>
+              <View style={styles.reviewRow}>
+                <Pressable onPress={() => void discardRecording()} accessibilityRole="button" accessibilityLabel="Delete video recording" style={[styles.secondaryButton, { borderColor: tokens.border, backgroundColor: tokens.card }]}>
+                  <Ionicons name="trash-outline" size={18} color={tokens.danger} />
+                  <SairaText style={[styles.secondaryText, { color: tokens.text }]}>Delete</SairaText>
+                </Pressable>
+                <Pressable onPress={() => void sendRecording()} disabled={phase === "sending"} accessibilityRole="button" accessibilityLabel="Send video message" style={[styles.sendButton, { backgroundColor: tokens.primary }]}>
+                  {phase === "sending" ? <ActivityIndicator size="small" color={tokens.onPrimary} /> : <Ionicons name="send" size={17} color={tokens.onPrimary} />}
+                  <SairaText style={[styles.sendText, { color: tokens.onPrimary }]}>{phase === "sending" ? `Uploading ${Math.round(uploadProgress)}%` : "Send"}</SairaText>
                 </Pressable>
               </View>
             </>
           ) : (
             <>
-              <SairaText style={v.hint}>
-                {phase === "recording"
-                  ? "Recording… rokne ke liye tap karo"
-                  : `Record karne ke liye tap karo · max ${MAX_SECONDS}s`}
-              </SairaText>
-              <View style={v.controls}>
-                <View style={v.side} />
-
-                <Pressable
-                  onPress={phase === "recording" ? stop : start}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    phase === "recording" ? "Stop recording" : "Start recording"
-                  }
-                  style={v.ring}
-                >
-                  <View
-                    style={phase === "recording" ? v.stopSquare : v.recCircle}
-                  />
-                </Pressable>
-
-                <View style={v.side}>
-                  {phase === "ready" && (
-                    <Pressable
-                      onPress={() => {
-                        setFront((f) => !f);
-                        setFlash(false);
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel="Flip camera"
-                      style={v.roundBtn}
-                    >
-                      <Ionicons
-                        name="camera-reverse-outline"
-                        size={24}
-                        color="#fff"
-                      />
-                    </Pressable>
-                  )}
-                </View>
-              </View>
+              <SairaText style={[styles.hint, { color: tokens.textSecondary }]}>{phase === "recording" ? "Recording video with microphone audio" : `Record a video · max ${MAX_VIDEO_SECONDS}s`}</SairaText>
+              <Pressable onPress={() => phase === "recording" ? void finishRecording(false) : startRecording()} disabled={phase === "starting" || (phase === "ready" && !cameraReady)} accessibilityRole="button" accessibilityLabel={phase === "recording" ? "Stop video recording" : "Start video recording"} style={[styles.recordButton, { backgroundColor: phase === "recording" ? tokens.danger : tokens.primary }]}>
+                <Ionicons name={phase === "recording" ? "stop" : "videocam"} size={23} color={tokens.onPrimary} />
+              </Pressable>
             </>
           )}
         </View>
@@ -242,171 +317,21 @@ export default function VideoRecorderModal({
   );
 }
 
-const v = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#000" },
-  finder: {
-    backgroundColor: "#0B0F1A",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dim: { backgroundColor: "rgba(0,0,0,0.35)" },
-  gridV: {
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    width: StyleSheet.hairlineWidth,
-    backgroundColor: "rgba(255,255,255,0.12)",
-  },
-  gridH: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: "rgba(255,255,255,0.12)",
-  },
-  reviewPlay: {
-    position: "absolute",
-    alignSelf: "center",
-    top: "45%",
-    width: 70,
-    height: 70,
-    borderRadius: 35,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  top: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    top: 0,
-    paddingHorizontal: 16,
-  },
-  progressTrack: {
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: "rgba(255,255,255,0.25)",
-    marginBottom: 12,
-    overflow: "hidden",
-  },
-  progressFill: { height: 3, backgroundColor: DANGER },
-  topRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  roundBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: "rgba(0,0,0,0.45)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  timerPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    paddingHorizontal: 14,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: "rgba(0,0,0,0.45)",
-  },
-  recDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: DANGER },
-  timerText: {
-    fontFamily: fonts.semiBold,
-    fontSize: 13,
-    lineHeight: 18,
-    color: "#fff",
-    includeFontPadding: false,
-  },
-
-  bottom: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingTop: 20,
-    paddingHorizontal: 24,
-    alignItems: "center",
-    backgroundColor: "rgba(0,0,0,0.28)",
-  },
-  hint: {
-    fontFamily: fonts.medium,
-    fontSize: 12,
-    lineHeight: 17,
-    color: "rgba(255,255,255,0.85)",
-    marginBottom: 16,
-    textAlign: "center",
-    includeFontPadding: false,
-  },
-  controls: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    alignSelf: "stretch",
-  },
-  side: { width: 60, alignItems: "center", justifyContent: "center" },
-  ring: {
-    width: 78,
-    height: 78,
-    borderRadius: 39,
-    borderWidth: 4,
-    borderColor: "#fff",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  recCircle: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    backgroundColor: DANGER,
-  },
-  stopSquare: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
-    backgroundColor: DANGER,
-  },
-
-  reviewRow: {
-    flexDirection: "row",
-    gap: 12,
-    alignSelf: "stretch",
-  },
-  retakeBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    height: 50,
-    borderRadius: 16,
-    backgroundColor: "rgba(255,255,255,0.18)",
-  },
-  retakeText: {
-    fontFamily: fonts.semiBold,
-    fontSize: 14,
-    lineHeight: 20,
-    color: "#fff",
-    includeFontPadding: false,
-  },
-  sendBtn: {
-    flex: 1.4,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    height: 50,
-    borderRadius: 16,
-    backgroundColor: colors.primary,
-  },
-  sendText: {
-    fontFamily: fonts.semiBold,
-    fontSize: 14,
-    lineHeight: 20,
-    color: "#fff",
-    includeFontPadding: false,
-  },
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  top: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 1, paddingHorizontal: 16 },
+  topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  roundButton: { width: 44, height: 44, borderRadius: RADIUS.full, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center" },
+  timerPill: { minHeight: 38, paddingHorizontal: 14, borderRadius: RADIUS.global, borderWidth: StyleSheet.hairlineWidth, flexDirection: "row", alignItems: "center", gap: 8 },
+  timer: { fontSize: 13, fontFamily: fonts.semiBold },
+  dot: { width: 9, height: 9, borderRadius: RADIUS.full },
+  loading: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
+  bottom: { position: "absolute", bottom: 0, left: 0, right: 0, alignItems: "center", paddingTop: 18, paddingHorizontal: 20, gap: 14 },
+  hint: { textAlign: "center", fontSize: 13 },
+  recordButton: { width: 66, height: 66, borderRadius: RADIUS.full, alignItems: "center", justifyContent: "center" },
+  reviewRow: { flexDirection: "row", width: "100%", gap: 10 },
+  secondaryButton: { flex: 1, minHeight: 48, borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.global, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  secondaryText: { fontSize: 14, fontFamily: fonts.semiBold },
+  sendButton: { flex: 1, minHeight: 48, borderRadius: RADIUS.global, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  sendText: { fontSize: 14, fontFamily: fonts.semiBold },
 });

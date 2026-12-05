@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -224,7 +225,7 @@ const s = StyleSheet.create({
     justifyContent: "center",
     gap: 12,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     padding: 20,
   },
   clear: {
@@ -233,7 +234,7 @@ const s = StyleSheet.create({
     alignItems: "center",
     gap: 9,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     paddingHorizontal: 12,
   },
   row: {
@@ -242,7 +243,7 @@ const s = StyleSheet.create({
     alignItems: "center",
     gap: 11,
     borderWidth: 1,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     padding: 12,
   },
 });

@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../../components/ui/SairaText";
 import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, StatusBar, StyleSheet, View } from "react-native";
@@ -277,7 +278,7 @@ const s = StyleSheet.create({
   topBtn: {
     width: 40,
     height: 40,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     backgroundColor: "rgba(255,255,255,0.1)",
     alignItems: "center",
     justifyContent: "center",
@@ -315,7 +316,7 @@ const s = StyleSheet.create({
 const t = StyleSheet.create({
   tile: {
     flex: 1,
-    borderRadius: 22,
+    borderRadius: RADIUS.global,
     overflow: "hidden",
     borderWidth: 2.5,
     borderColor: "transparent",
@@ -324,7 +325,7 @@ const t = StyleSheet.create({
   camOff: {
     width: 56,
     height: 56,
-    borderRadius: 28,
+    borderRadius: RADIUS.global,
     backgroundColor: "rgba(255,255,255,0.14)",
     alignItems: "center",
     justifyContent: "center",
@@ -336,7 +337,7 @@ const t = StyleSheet.create({
     maxWidth: "70%",
     paddingHorizontal: 9,
     paddingVertical: 3,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     backgroundColor: "rgba(0,0,0,0.5)",
   },
   nameText: {
@@ -352,7 +353,7 @@ const t = StyleSheet.create({
     bottom: 8,
     width: 24,
     height: 24,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     backgroundColor: "#EF4444",
     alignItems: "center",
     justifyContent: "center",

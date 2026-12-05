@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React, { useState, useEffect } from "react";
 import { View, Pressable, ActivityIndicator, StyleSheet } from "react-native";
@@ -214,7 +215,7 @@ const styles = StyleSheet.create({
   iconWrap: {
     width: 68,
     height: 68,
-    borderRadius: 24,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 16,
@@ -241,7 +242,7 @@ const styles = StyleSheet.create({
   dot: {
     width: 14,
     height: 14,
-    borderRadius: 7,
+    borderRadius: RADIUS.full,
     borderWidth: 2,
   },
   msgContainer: {
@@ -267,7 +268,7 @@ const styles = StyleSheet.create({
   key: {
     width: 72,
     height: 72,
-    borderRadius: 24,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",

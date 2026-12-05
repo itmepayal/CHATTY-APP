@@ -1,3 +1,4 @@
+import { RADIUS } from "../theme/radius";
 import { SairaText } from "../components/ui/SairaText";
 import React, { useCallback, useMemo, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -677,7 +678,7 @@ const styles = StyleSheet.create({
   typeBadge: {
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 8,
+    borderRadius: RADIUS.global,
   },
   badgePublic: {
     backgroundColor: "#DCFCE7",
@@ -769,7 +770,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#FEF3C7",
     paddingHorizontal: 6,
     paddingVertical: 1,
-    borderRadius: 4,
+    borderRadius: RADIUS.full,
   },
   announcementTagText: {
     fontSize: 9,
@@ -778,7 +779,7 @@ const styles = StyleSheet.create({
   },
   unreadBadge: {
     backgroundColor: colors.primary,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     minWidth: 18,
     height: 18,
     alignItems: "center",

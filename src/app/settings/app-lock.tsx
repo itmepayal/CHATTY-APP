@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../../components/ui/SairaText";
 import React, { useState } from "react";
 import { ScrollView, View, Pressable, StyleSheet } from "react-native";
@@ -210,14 +211,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     padding: 16,
-    borderRadius: 20,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     gap: 14,
   },
   statusIcon: {
     width: 46,
     height: 46,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -238,7 +239,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
   },
   lockNowText: {
     fontFamily: fonts.bold,

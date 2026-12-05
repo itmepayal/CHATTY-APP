@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React from "react";
 import { View, StyleSheet, Pressable } from "react-native";
@@ -141,7 +142,7 @@ const styles = StyleSheet.create({
   container: {
     minWidth: 190,
     maxWidth: 240,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     padding: 12,
     borderWidth: 1.5,
     marginVertical: 4,
@@ -155,7 +156,7 @@ const styles = StyleSheet.create({
   rarityBadge: {
     paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 8,
+    borderRadius: RADIUS.global,
   },
   rarityText: {
     color: "#ffffff",
@@ -169,7 +170,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0, 0, 0, 0.2)",
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 8,
+    borderRadius: RADIUS.global,
     gap: 3,
   },
   coinIcon: {
@@ -206,7 +207,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     backgroundColor: "rgba(0, 0, 0, 0.08)",
-    borderRadius: 8,
+    borderRadius: RADIUS.global,
   },
   noteText: {
     fontSize: 12,

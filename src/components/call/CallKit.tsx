@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, StyleSheet, View } from "react-native";
@@ -142,7 +143,7 @@ export function CallButton({
             {
               width: size,
               height: size,
-              borderRadius: size / 2,
+              borderRadius: RADIUS.full,
               backgroundColor: bg,
               transform: [{ scale }],
             },

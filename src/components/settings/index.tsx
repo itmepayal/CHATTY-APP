@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, TextInputProps, View } from "react-native";
@@ -424,7 +425,7 @@ const s = StyleSheet.create({
   back: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: RADIUS.global,
     backgroundColor: SURFACE,
     alignItems: "center",
     justifyContent: "center",
@@ -495,7 +496,7 @@ const s = StyleSheet.create({
   iconBox: {
     width: 36,
     height: 36,
-    borderRadius: 11,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -523,7 +524,7 @@ const s = StyleSheet.create({
   radio: {
     width: 20,
     height: 20,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     borderWidth: 2,
     borderColor: LINE,
     alignItems: "center",
@@ -532,7 +533,7 @@ const s = StyleSheet.create({
   radioDot: {
     width: 10,
     height: 10,
-    borderRadius: 5,
+    borderRadius: RADIUS.full,
     backgroundColor: colors.primary,
   },
   segment: {
@@ -574,7 +575,7 @@ const s = StyleSheet.create({
     alignItems: "center",
     gap: 8,
     backgroundColor: SURFACE,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     borderWidth: 1.5,
     borderColor: "transparent",
     paddingHorizontal: 14,
@@ -603,7 +604,7 @@ const s = StyleSheet.create({
   },
   button: {
     height: 50,
-    borderRadius: 25,
+    borderRadius: RADIUS.global,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -620,7 +621,7 @@ const s = StyleSheet.create({
     alignItems: "flex-start",
     gap: 10,
     padding: 12,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
   },
   bannerText: {
     flex: 1,

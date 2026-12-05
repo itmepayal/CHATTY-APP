@@ -1,3 +1,4 @@
+import { RADIUS } from "../theme/radius";
 import { StyleSheet } from "react-native";
 import { makeUseStyles } from "../theme/theme";
 import { secondaryFonts } from "../theme/typography";
@@ -26,7 +27,7 @@ export const useStyles = makeUseStyles((t) => {
       gap: 12,
       paddingHorizontal: 14,
       paddingVertical: 14,
-      borderRadius: 16,
+      borderRadius: RADIUS.global,
       backgroundColor: c.surfaceMuted,
       borderWidth: 1,
       borderColor: c.hairline,
@@ -34,7 +35,7 @@ export const useStyles = makeUseStyles((t) => {
     emailChipIcon: {
       width: 36,
       height: 36,
-      borderRadius: 18,
+      borderRadius: RADIUS.global,
       backgroundColor: c.tint,
       alignItems: "center",
       justifyContent: "center",

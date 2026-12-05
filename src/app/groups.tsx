@@ -1,3 +1,4 @@
+import { RADIUS } from "../theme/radius";
 import { SairaText } from "../components/ui/SairaText";
 import React, { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, View } from "react-native";
@@ -597,7 +598,7 @@ const local = StyleSheet.create({
   liveDot: {
     width: 6,
     height: 6,
-    borderRadius: 3,
+    borderRadius: RADIUS.full,
     backgroundColor: ONLINE,
   },
   liveText: {
@@ -611,7 +612,7 @@ const local = StyleSheet.create({
   dotSep: {
     width: 3,
     height: 3,
-    borderRadius: 2,
+    borderRadius: RADIUS.full,
     backgroundColor: "#CBD5E1",
     marginHorizontal: 2,
   },
@@ -624,7 +625,7 @@ const local = StyleSheet.create({
     marginBottom: 4,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     backgroundColor: alpha(colors.primary, 0.08),
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: alpha(colors.primary, 0.25),
@@ -632,7 +633,7 @@ const local = StyleSheet.create({
   inviteBannerIcon: {
     width: 34,
     height: 34,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     backgroundColor: alpha(colors.primary, 0.14),
     alignItems: "center",
     justifyContent: "center",
@@ -691,7 +692,7 @@ const local = StyleSheet.create({
   inviteBtn: {
     flex: 1,
     height: 36,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },

@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../../components/ui/SairaText";
 import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from "react-native";
@@ -31,6 +32,15 @@ export default function ChatThreadScreen() {
   const currentUserId = messagesStore.getState().activeUserId;
 
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [expandedMessageIds, setExpandedMessageIds] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleExpandedMessage = useCallback((id: string) => {
+    setExpandedMessageIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
 
   const load = useCallback(async () => {
     if (!mid) return;
@@ -228,6 +238,8 @@ export default function ChatThreadScreen() {
                 onLinkOrRestoreKeys={() =>
                   router.push("/settings/security" as never)
                 }
+                expandedMessageIds={expandedMessageIds}
+                onToggleExpandedMessage={toggleExpandedMessage}
               />
             )}
             ListEmptyComponent={
@@ -287,7 +299,7 @@ const s = StyleSheet.create({
   },
   parentAccent: {
     width: 3,
-    borderRadius: 2,
+    borderRadius: RADIUS.full,
   },
   parentContent: {
     flex: 1,

@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../../components/ui/SairaText";
 import React, {
   useCallback,
@@ -29,6 +30,7 @@ import GiftStoreModal from "../../components/chat/GiftStoreModal";
 import { ChatConversationSkeleton } from "../../components/chat/ChatSkeleton";
 import { ChatHeader } from "../../components/chat/ChatHeader";
 import { Composer } from "../../components/chat/Composer";
+import VideoRecorderModal from "../../components/chat/VideoRecorderModal";
 import { CreatePollSheet } from "../../components/chat/CreatePollSheet";
 import { DateSeparator } from "../../components/chat/DateSeparator";
 import EmojiPicker from "../../components/chat/EmojiPicker";
@@ -53,7 +55,7 @@ import {
 import { useSavedMessagesStore } from "../../hooks/useSavedMessages";
 import { useToast } from "../../hooks/useToast";
 import { GROUP_MAX_PINS } from "../../lib/api/groups.api";
-import { messagesApi } from "../../lib/api/messages.api";
+import { messagesApi, type ReactNativeUploadFile } from "../../lib/api/messages.api";
 import { aiApi } from "../../lib/api/ai.api";
 import { takeAiDraft } from "../../lib/ai/aiDraftBridge";
 import { storeAiConversationContext } from "../../lib/ai/aiContextBridge";
@@ -122,6 +124,15 @@ export default function GroupConversationScreen() {
   const prevTotalRef = useRef(messages.length);
 
   const [showScrollFab, setShowScrollFab] = useState(false);
+  const [expandedMessageIds, setExpandedMessageIds] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleExpandedMessage = useCallback((messageId: string) => {
+    setExpandedMessageIds((current) => {
+      const next = new Set(current);
+      if (next.has(messageId)) next.delete(messageId);
+      else next.add(messageId);
+      return next;
+    });
+  }, []);
   const [newWhileScrolled, setNewWhileScrolled] = useState(0);
   const [replyingTo, setReplyingTo] = useState<GroupChatMessage | null>(null);
   const [editingMessage, setEditingMessage] =
@@ -148,6 +159,7 @@ export default function GroupConversationScreen() {
   const [viewOnceMsg, setViewOnceMsg] = useState<GroupChatMessage | null>(null);
   const [previewImageUri, setPreviewImageUri] = useState<string | null>(null);
   const [attachmentSheetOpen, setAttachmentSheetOpen] = useState(false);
+  const [videoRecorderOpen, setVideoRecorderOpen] = useState(false);
   const [smartReplySuggestions, setSmartReplySuggestions] = useState<string[]>([]);
   const [insertedAiDraft, setInsertedAiDraft] = useState<{ id: string; text: string } | null>(null);
   const smartReplyForRef = useRef("");
@@ -372,6 +384,38 @@ export default function GroupConversationScreen() {
     [replyingTo, sendMessage, scrollToBottom, toast],
   );
 
+  const handleSendRecordedMedia = useCallback(
+    async (kind: "audio" | "video", file: ReactNativeUploadFile, duration: number, clientId: string, onProgress: (percent: number) => void) => {
+      const replyId = replyingTo?.id;
+      try {
+        const sent = await sendMessage({
+          text: "",
+          attachment: file,
+          clientId,
+          isVoice: kind === "audio",
+          isVideo: kind === "video",
+          duration,
+          replyTo: replyId && !String(replyId).startsWith("g-") ? replyId : null,
+        }, onProgress);
+        if (!sent) throw new Error("The recording message could not be sent.");
+        setReplyingTo(null);
+        scrollToBottom();
+      } catch (err: any) {
+        toast.error(err?.message || `Failed to send ${kind} message`);
+        throw err;
+      }
+    },
+    [replyingTo, sendMessage, scrollToBottom, toast],
+  );
+  const handleSendRecordedAudio = useCallback(
+    (file: ReactNativeUploadFile, duration: number, clientId: string, onProgress: (percent: number) => void) => handleSendRecordedMedia("audio", file, duration, clientId, onProgress),
+    [handleSendRecordedMedia],
+  );
+  const handleSendRecordedVideo = useCallback(
+    (file: ReactNativeUploadFile, duration: number, clientId: string, onProgress: (percent: number) => void) => handleSendRecordedMedia("video", file, duration, clientId, onProgress),
+    [handleSendRecordedMedia],
+  );
+
   const handleSendSticker = useCallback(async (sticker: import("../../lib/api/stickers.api").Sticker) => {
     try {
       await sendMessage({ text: "", messageType: "sticker", sticker: { stickerId: String(sticker._id || sticker.id || sticker.stickerId || ""), packId: sticker.packId, packName: sticker.packName, url: sticker.url || "", thumbnailUrl: sticker.thumbnailUrl, name: sticker.name, altText: sticker.altText, isAnimated: sticker.isAnimated, format: sticker.format } });
@@ -594,6 +638,8 @@ export default function GroupConversationScreen() {
             onLinkOrRestoreKeys={() =>
               router.push("/settings/security" as never)
             }
+            expandedMessageIds={expandedMessageIds}
+            onToggleExpandedMessage={toggleExpandedMessage}
           />
         </View>
       );
@@ -616,6 +662,8 @@ export default function GroupConversationScreen() {
       retryMessage,
       redecrypt,
       toast,
+      expandedMessageIds,
+      toggleExpandedMessage,
     ],
   );
 
@@ -1042,7 +1090,6 @@ export default function GroupConversationScreen() {
           onClearReply={() => setReplyingTo(null)}
           onCancelEdit={() => setEditingMessage(null)}
           onOpenAttachments={() => setAttachmentSheetOpen(true)}
-          onOpenStickers={() => setStickerPickerOpen(true)}
           onOpenScheduledList={() =>
             router.push(
               `/scheduled?groupId=${encodeURIComponent(groupId)}` as never,
@@ -1050,6 +1097,7 @@ export default function GroupConversationScreen() {
           }
           onTypingChange={emitTyping}
           onSendText={(t) => void handleSendText(t)}
+          onSendAudioRecording={canSend ? handleSendRecordedAudio : undefined}
           onLongPressSchedule={(t) => {
             setScheduleInitialText(t);
             setScheduleSheetOpen(true);
@@ -1254,6 +1302,7 @@ export default function GroupConversationScreen() {
         onClose={() => setAttachmentSheetOpen(false)}
         onPickGallery={(vo) => void pickMedia("library", vo)}
         onOpenCamera={(vo) => void pickMedia("camera", vo)}
+        onRecordVideo={canSend ? () => setVideoRecorderOpen(true) : undefined}
         onCreatePoll={() => setPollSheetOpen(true)}
         onScheduleMessage={() => {
           setScheduleInitialText("");
@@ -1263,6 +1312,12 @@ export default function GroupConversationScreen() {
         onPickSticker={() => setStickerPickerOpen(true)}
         onOpenAi={() => { const text = messages.filter((message) => typeof message.text === "string" && message.text.trim() && !message.decryptFailed).slice(-30).map((message) => `${String(message.senderId) === String(currentUserId) ? "You" : "Group member"}: ${message.text}`).join("\n"); storeAiConversationContext(groupId, { text, title: groupName }); router.push({ pathname: "/ai", params: { chatId: groupId, isGroup: "true" } }); }}
         onShareLocation={() => void openLocationSheet()}
+      />
+
+      <VideoRecorderModal
+        visible={videoRecorderOpen}
+        onClose={() => setVideoRecorderOpen(false)}
+        onSend={handleSendRecordedVideo}
       />
 
       <StickerPickerSheet visible={stickerPickerOpen} onClose={() => setStickerPickerOpen(false)} onSelect={(sticker) => void handleSendSticker(sticker)} />
@@ -1326,7 +1381,7 @@ export default function GroupConversationScreen() {
             setLocationMapOpen(false);
             router.push({ pathname: "/location-map", params: { groupId } } as never);
           }}
-          style={[s.offlineBar, { backgroundColor: alpha(tokens.primary, 0.1), borderBottomColor: "transparent", borderRadius: 12, marginBottom: 12 }]}
+          style={[s.offlineBar, { backgroundColor: alpha(tokens.primary, 0.1), borderBottomColor: "transparent", borderRadius: RADIUS.global, marginBottom: 12 }]}
           accessibilityRole="button"
           accessibilityLabel="Open full group location map"
         >
@@ -1355,7 +1410,7 @@ export default function GroupConversationScreen() {
                   const isMine = String(share.sharerId) === String(currentUserId);
                   return (
                     <View key={String(share._id || share.id)} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                      {member?.avatar ? <Image source={{ uri: member.avatar }} style={{ width: 34, height: 34, borderRadius: 17 }} /> : null}
+                      {member?.avatar ? <Image source={{ uri: member.avatar }} style={{ width: 34, height: 34, borderRadius: RADIUS.full }} /> : null}
                       <View style={{ flex: 1 }}>
                         <SairaText style={{ color: tokens.text }}>{isMine ? "You" : member?.fullName || member?.username || "Group member"}</SairaText>
                         {share.expiresAt ? <SairaText style={{ color: tokens.muted, fontSize: 11 }}>Ends {new Date(share.expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</SairaText> : null}
@@ -1537,7 +1592,7 @@ const s = StyleSheet.create({
     maxWidth: 190,
     paddingHorizontal: 11,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: StyleSheet.hairlineWidth,
   },
   searchChipText: {
@@ -1556,7 +1611,7 @@ const s = StyleSheet.create({
   pinnedIconTile: {
     width: 28,
     height: 28,
-    borderRadius: 9,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1578,7 +1633,7 @@ const s = StyleSheet.create({
   allPinsPill: {
     paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
   },
   allPinsText: {
     fontFamily: fonts.semiBold,
@@ -1601,7 +1656,7 @@ const s = StyleSheet.create({
   retryPill: {
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
   },
   retryText: {
     fontFamily: fonts.semiBold,
@@ -1626,7 +1681,7 @@ const s = StyleSheet.create({
     bottom: 14,
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: "center",
     justifyContent: "center",
@@ -1637,7 +1692,7 @@ const s = StyleSheet.create({
     right: -4,
     minWidth: 18,
     height: 18,
-    borderRadius: 9,
+    borderRadius: RADIUS.global,
     paddingHorizontal: 4,
     alignItems: "center",
     justifyContent: "center",
@@ -1680,7 +1735,7 @@ const s = StyleSheet.create({
     zIndex: 10,
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: RADIUS.global,
     backgroundColor: "rgba(255,255,255,0.2)",
     alignItems: "center",
     justifyContent: "center",
@@ -1694,7 +1749,7 @@ const s = StyleSheet.create({
     marginVertical: 8,
     paddingHorizontal: 14,
     paddingVertical: 7,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: StyleSheet.hairlineWidth,
   },
   loadMoreText: {
@@ -1708,7 +1763,7 @@ const s = StyleSheet.create({
   langPill: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: StyleSheet.hairlineWidth,
   },
   langPillText: {
@@ -1717,7 +1772,7 @@ const s = StyleSheet.create({
   },
   translateBox: {
     minHeight: 72,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 12,
     justifyContent: "center",
@@ -1740,7 +1795,7 @@ const s = StyleSheet.create({
   },
   liveShareBtn: {
     height: 44,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",

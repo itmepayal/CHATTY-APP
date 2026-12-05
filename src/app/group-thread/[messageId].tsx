@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../../components/ui/SairaText";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from "react-native";
@@ -34,6 +35,15 @@ export default function GroupThreadScreen() {
   const currentUserId = groupsState.activeUserId;
 
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [expandedMessageIds, setExpandedMessageIds] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleExpandedMessage = useCallback((id: string) => {
+    setExpandedMessageIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
   const [reactionDetailsId, setReactionDetailsId] = useState<string | null>(
     null,
   );
@@ -273,6 +283,8 @@ export default function GroupThreadScreen() {
                   onLinkOrRestoreKeys={() =>
                     router.push("/settings/security" as never)
                   }
+                  expandedMessageIds={expandedMessageIds}
+                  onToggleExpandedMessage={toggleExpandedMessage}
                 />
               );
             }}
@@ -365,7 +377,7 @@ const s = StyleSheet.create({
   },
   parentAccent: {
     width: 3,
-    borderRadius: 2,
+    borderRadius: RADIUS.full,
   },
   parentContent: {
     flex: 1,
@@ -398,7 +410,7 @@ const s = StyleSheet.create({
     marginVertical: 10,
     paddingHorizontal: 14,
     paddingVertical: 7,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: StyleSheet.hairlineWidth,
   },
   loadMoreText: {

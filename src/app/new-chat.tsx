@@ -1,3 +1,4 @@
+import { RADIUS } from "../theme/radius";
 import { SairaText } from "../components/ui/SairaText";
 import React, { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, BackHandler, FlatList, Pressable, RefreshControl, SectionList, StyleSheet, View } from "react-native";
@@ -926,7 +927,7 @@ const makeStyles = (p: UiPalette) =>
     checkbox: {
       width: 24,
       height: 24,
-      borderRadius: 7,
+      borderRadius: RADIUS.full,
       borderWidth: 2,
       alignItems: "center",
       justifyContent: "center",

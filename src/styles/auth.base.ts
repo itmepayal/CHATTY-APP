@@ -1,3 +1,4 @@
+import { RADIUS } from "../theme/radius";
 import { StyleSheet, TextStyle, ViewStyle } from "react-native";
 import type { Theme } from "../theme/theme";
 import { alpha } from "../theme/theme";
@@ -19,7 +20,7 @@ export const authBase = (t: Theme) => {
       right: -90,
       width: 260,
       height: 260,
-      borderRadius: 130,
+      borderRadius: RADIUS.full,
       backgroundColor: alpha(c.white, 0.14),
     },
     blobLeft: {
@@ -28,7 +29,7 @@ export const authBase = (t: Theme) => {
       left: -80,
       width: 160,
       height: 200,
-      borderRadius: 100,
+      borderRadius: RADIUS.full,
       backgroundColor: alpha(c.white, 0.08),
     },
 
@@ -48,13 +49,13 @@ export const authBase = (t: Theme) => {
       position: "absolute",
       width: 56,
       height: 56,
-      borderRadius: 28,
+      borderRadius: RADIUS.global,
       backgroundColor: alpha(c.white, 0.16),
     },
     logoBox: {
       width: 40,
       height: 40,
-      borderRadius: 13,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
       borderWidth: 1,
@@ -81,8 +82,8 @@ export const authBase = (t: Theme) => {
     panel: {
       flex: 1,
       backgroundColor: c.surface,
-      borderTopLeftRadius: 32,
-      borderTopRightRadius: 32,
+      borderTopLeftRadius: RADIUS.global,
+      borderTopRightRadius: RADIUS.global,
       shadowColor: c.shadow,
       shadowOpacity: 0.2,
       shadowRadius: 20,
@@ -91,8 +92,8 @@ export const authBase = (t: Theme) => {
     },
     panelScroll: {
       flex: 1,
-      borderTopLeftRadius: 32,
-      borderTopRightRadius: 32,
+      borderTopLeftRadius: RADIUS.global,
+      borderTopRightRadius: RADIUS.global,
     },
     panelContent: {
       paddingHorizontal: 24,
@@ -105,14 +106,14 @@ export const authBase = (t: Theme) => {
       alignSelf: "center",
       width: 38,
       height: 4,
-      borderRadius: 2,
+      borderRadius: RADIUS.full,
       backgroundColor: c.hairline,
       marginBottom: 24,
     },
 
     primaryBtn: {
       height: 56,
-      borderRadius: 16,
+      borderRadius: RADIUS.global,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
@@ -155,7 +156,7 @@ export const authBase = (t: Theme) => {
       alignItems: "center",
       justifyContent: "center",
       height: 54,
-      borderRadius: 16,
+      borderRadius: RADIUS.global,
       borderWidth: 1,
       borderColor: c.border,
       backgroundColor: c.card,

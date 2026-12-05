@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -272,7 +273,7 @@ const s = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 8,
     paddingVertical: 8,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     marginBottom: 8,
     gap: 6,
@@ -280,7 +281,7 @@ const s = StyleSheet.create({
   emojiBtn: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },

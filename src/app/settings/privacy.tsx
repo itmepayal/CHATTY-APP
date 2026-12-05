@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../../components/ui/SairaText";
 import React, {
   useCallback,
@@ -1366,7 +1367,7 @@ const st = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 14,
     paddingVertical: 11,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     marginBottom: 14,
   },
@@ -1382,7 +1383,7 @@ const st = StyleSheet.create({
 
   /* Checkup hero card */
   checkupWrap: {
-    borderRadius: 20,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     overflow: "hidden",
   },
@@ -1405,14 +1406,14 @@ const st = StyleSheet.create({
   shieldHalo: {
     width: 48,
     height: 48,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
   shieldCore: {
     width: 36,
     height: 36,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1450,7 +1451,7 @@ const st = StyleSheet.create({
     gap: 7,
     minHeight: 44,
     paddingHorizontal: 18,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
   },
   checkupCtaTxt: {
     fontFamily: fonts.semiBold,
@@ -1489,7 +1490,7 @@ const st = StyleSheet.create({
     marginTop: 8,
   },
   card: {
-    borderRadius: 18,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     overflow: "hidden",
   },
@@ -1513,7 +1514,7 @@ const st = StyleSheet.create({
   tile: {
     width: 38,
     height: 38,
-    borderRadius: 11,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1577,7 +1578,7 @@ const st = StyleSheet.create({
   badgePill: {
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: StyleSheet.hairlineWidth,
   },
   badgePillTxt: {
@@ -1597,8 +1598,8 @@ const st = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.48)",
   },
   sheet: {
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    borderTopLeftRadius: RADIUS.global,
+    borderTopRightRadius: RADIUS.global,
     borderWidth: 1,
     borderBottomWidth: 0,
     paddingHorizontal: 18,
@@ -1608,7 +1609,7 @@ const st = StyleSheet.create({
     alignSelf: "center",
     width: 38,
     height: 4,
-    borderRadius: 2,
+    borderRadius: RADIUS.full,
     marginBottom: 14,
   },
   sheetHeader: {
@@ -1619,7 +1620,7 @@ const st = StyleSheet.create({
   sheetIcon: {
     width: 40,
     height: 40,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1638,7 +1639,7 @@ const st = StyleSheet.create({
   sheetCloseBtn: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1653,7 +1654,7 @@ const st = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 13,
     minHeight: 54,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
   },
   optLabel: {
@@ -1669,7 +1670,7 @@ const st = StyleSheet.create({
   radioOuter: {
     width: 22,
     height: 22,
-    borderRadius: 11,
+    borderRadius: RADIUS.global,
     borderWidth: 1.5,
     alignItems: "center",
     justifyContent: "center",
@@ -1680,7 +1681,7 @@ const st = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 14,
     minHeight: 48,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     marginTop: 12,
   },

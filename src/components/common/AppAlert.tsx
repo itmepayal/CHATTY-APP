@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React, { useEffect, useRef } from "react";
 import { Animated, Modal, Pressable, StyleSheet, View } from "react-native";
@@ -43,7 +44,7 @@ const useStyles = makeUseStyles((t) =>
       width: "100%",
       maxWidth: 320,
       backgroundColor: t.colors.card,
-      borderRadius: 22,
+      borderRadius: RADIUS.global,
       borderWidth: 1,
       borderColor: t.colors.hairline,
       paddingHorizontal: 20,
@@ -55,7 +56,7 @@ const useStyles = makeUseStyles((t) =>
     iconRing: {
       width: 68,
       height: 68,
-      borderRadius: 34,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
       marginBottom: 14,
@@ -63,7 +64,7 @@ const useStyles = makeUseStyles((t) =>
     iconWrap: {
       width: 50,
       height: 50,
-      borderRadius: 25,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -88,7 +89,7 @@ const useStyles = makeUseStyles((t) =>
     btnWrap: { flex: 1 },
     btn: {
       height: 44,
-      borderRadius: 12,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
     },

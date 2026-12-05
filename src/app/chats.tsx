@@ -1,3 +1,4 @@
+import { RADIUS } from "../theme/radius";
 import { SairaText } from "../components/ui/SairaText";
 import React, { memo, useCallback, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, SectionList, StyleSheet, View } from "react-native";
@@ -28,7 +29,6 @@ import {
   StripItem,
   StripSection,
   TabPills,
-  Text,
   UiPalette,
   fonts,
   listContentStyle,
@@ -599,6 +599,7 @@ export default function Chats() {
   const { allScheduledCount } = useAllScheduledMessages();
   const {
     contacts,
+    loaded: contactsLoaded,
     hasMore: contactsHasMore,
     loading: loadingContacts,
     loadingMore: loadingMoreContacts,
@@ -728,6 +729,12 @@ export default function Chats() {
     () => contacts.filter((c) => c.isOnline).length,
     [contacts],
   );
+  const activeNowContacts = useMemo(
+    () => contacts.filter((c) => c.isOnline),
+    [contacts],
+  );
+  const activeNowLoading = !contactsLoaded || (loadingContacts && contacts.length === 0);
+  const activeNowError = Boolean(contactsError && contacts.length === 0);
 
   const sidebarMetaById = useMemo(() => {
     const map = new Map<string, (typeof messageSidebarChats)[number]>();
@@ -1151,28 +1158,6 @@ export default function Chats() {
   };
 
   const renderChatsBody = () => {
-    if (loading && chats.length === 0) {
-      return <ChatListSkeletons count={7} />;
-    }
-    if (error && chats.length === 0) {
-      return (
-        <View style={s.centerWrap}>
-          <EmptyState
-            icon={offline ? "cloud-offline-outline" : "alert-circle-outline"}
-            title={offline ? "You’re offline" : "Couldn’t load chats"}
-            subtitle={error}
-            action={
-              <PrimaryButton
-                label="Retry"
-                icon="refresh"
-                onPress={() => void refresh()}
-                style={s.ctaBtn}
-              />
-            }
-          />
-        </View>
-      );
-    }
     return (
       <FlatList
         data={showArchived ? archivedChats : visibleChats}
@@ -1195,7 +1180,7 @@ export default function Chats() {
         }
         ListHeaderComponent={
           <>
-            {(offline || error) && (
+            {(offline || (error && chats.length > 0)) && (
               <StatusBanner
                 p={p}
                 s={s}
@@ -1220,78 +1205,102 @@ export default function Chats() {
               />
             )}
 
-            {!q &&
-              !showArchived &&
-              tab === "All" &&
-              onlinePeople.length > 0 && (
-                <View style={s.activeNowDivider}>
-                  <StripSection
-                    title="Active now"
-                    sectionStyle={s.activeNowSection}
-                  >
-                    {onlinePeople.map((c) => {
-                      const display = getContactDisplayName(c.user, c.nickname);
-                      const uri = !c.user.isPhotoRestricted
-                        ? c.user.avatar?.url
-                        : null;
+            {!q && !showArchived && tab === "All" && (
+              <View style={s.activeNowDivider}>
+                <StripSection title="Active now" sectionStyle={s.activeNowSection}>
+                  {activeNowLoading && !activeNowError ? (
+                    [0, 1, 2, 3, 4].map((index) => (
+                      <View key={`active-skeleton-${index}`} style={s.activeSkeletonItem} accessibilityLabel="Loading active contacts">
+                        <View style={[s.activeSkeletonAvatar, { backgroundColor: alpha(p.muted, 0.18) }]} />
+                        <View style={[s.activeSkeletonLabel, { backgroundColor: alpha(p.muted, 0.14) }]} />
+                      </View>
+                    ))
+                  ) : activeNowError ? (
+                    <View style={s.activeNowMessage}>
+                      <SairaText style={[s.activeNowMessageText, { color: p.muted }]}>Couldn’t load active contacts</SairaText>
+                      <Pressable onPress={() => void refreshContacts()} accessibilityRole="button" accessibilityLabel="Retry loading active contacts" hitSlop={8}>
+                        <SairaText style={[s.activeNowRetry, { color: p.primary }]}>Retry</SairaText>
+                      </Pressable>
+                    </View>
+                  ) : activeNowContacts.length === 0 ? (
+                    <View style={s.activeNowMessage}>
+                      <SairaText style={[s.activeNowMessageText, { color: p.muted }]}>No contacts online</SairaText>
+                    </View>
+                  ) : (
+                    activeNowContacts.map((contact) => {
+                      const display = getContactDisplayName(contact, contact.nickname);
+                      const uri = !contact.isPhotoRestricted ? contact.avatar?.url : null;
                       return (
                         <StripItem
-                          key={c.user.id}
+                          key={contact.id}
                           label={display.split(" ")[0]}
                           labelStyle={s.activeNowName}
                           accessibilityLabel={`${display}, online`}
-                          onPress={() => openChat(c.user.id)}
-                          avatar={
-                            <Avatar
-                              name={display}
-                              uri={uri}
-                              tint={getAvatarTint(c.user.id)}
-                              size={46}
-                              online
-                            />
-                          }
+                          onPress={() => openChat(contact.id)}
+                          avatar={<Avatar name={display} uri={uri} tint={getAvatarTint(contact.id)} size={38} online />}
                         />
                       );
-                    })}
-                  </StripSection>
-                </View>
-              )}
+                    })
+                  )}
+                </StripSection>
+              </View>
+            )}
           </>
         }
         renderItem={renderChatItem}
         ItemSeparatorComponent={Separator}
         ListEmptyComponent={
-          <EmptyState
-            icon={q ? "search" : "chatbubbles-outline"}
-            title={
-              q
-                ? `No results for “${query.trim()}”`
-                : showArchived
-                  ? "No archived chats"
-                  : tab === "Unread"
-                    ? "No unread chats"
-                    : tab === "Online"
-                      ? "No contacts online"
-                      : "No conversations yet"
-            }
-            subtitle={
-              q
-                ? "Try a different name, nickname, or @username."
-                : tab === "All"
-                  ? "Find people and add contacts to start messaging."
-                  : "Switch tabs or pull down to refresh."
-            }
-            action={
-              !q && tab === "All" && !showArchived ? (
-                <PrimaryButton
-                  label="Find people"
-                  icon="person-add"
-                  onPress={() => go("/new-chat")}
-                  style={s.ctaBtn}
-                />
-              ) : undefined
-            }
-          />
+          loading && chats.length === 0 ? (
+            <ChatListSkeletons count={5} />
+          ) : error && chats.length === 0 ? (
+            <View style={s.centerWrap}>
+              <EmptyState
+                icon={offline ? "cloud-offline-outline" : "alert-circle-outline"}
+                title={offline ? "You’re offline" : "Couldn’t load chats"}
+                subtitle={error}
+                action={
+                  <PrimaryButton
+                    label="Retry"
+                    icon="refresh"
+                    onPress={() => void refresh()}
+                    style={s.ctaBtn}
+                  />
+                }
+              />
+            </View>
+          ) : (
+            <EmptyState
+              icon={q ? "search" : "chatbubbles-outline"}
+              title={
+                q
+                  ? `No results for “${query.trim()}”`
+                  : showArchived
+                    ? "No archived chats"
+                    : tab === "Unread"
+                      ? "No unread chats"
+                      : tab === "Online"
+                        ? "No contacts online"
+                        : "No conversations yet"
+              }
+              subtitle={
+                q
+                  ? "Try a different name, nickname, or @username."
+                  : tab === "All"
+                    ? "Find people and add contacts to start messaging."
+                    : "Switch tabs or pull down to refresh."
+              }
+              action={
+                !q && tab === "All" && !showArchived ? (
+                  <PrimaryButton
+                    label="Find people"
+                    icon="person-add"
+                    onPress={() => go("/new-chat")}
+                    style={s.ctaBtn}
+                  />
+                ) : undefined
+              }
+            />
+          )
         }
       />
     );
@@ -1313,6 +1322,7 @@ export default function Chats() {
         title="Chats"
         subtitle={lockedOut ? "App Lock active" : subtitle}
         scrolled={scrolled}
+        compact
         actions={
           <>
             <HeaderButton
@@ -1393,11 +1403,13 @@ export default function Chats() {
               onChangeText={setQuery}
               placeholder="Search contacts or messages"
               label="Search contacts and chats"
+              style={{ height: 38, borderWidth: StyleSheet.hairlineWidth }}
             />
             <TabPills
               tabs={FILTER_TABS}
               active={tab}
               onChange={setTab}
+              contentContainerStyle={{ paddingTop: 8 }}
               badges={{
                 Unread: unreadThreadCount,
                 Online: onlinePeople.length,
@@ -1413,6 +1425,7 @@ export default function Chats() {
               onChangeText={setContactQuery}
               placeholder="Filter by name, nickname, or @username"
               label="Filter contacts"
+              style={{ height: 38, borderWidth: StyleSheet.hairlineWidth }}
             />
             <TabPills
               tabs={CONTACT_FILTER_TABS}
@@ -1566,19 +1579,25 @@ const makeStyles = (p: UiPalette) =>
     activeNowDivider: {
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: p.line,
-      paddingBottom: 12,
+      paddingBottom: 6,
     },
-    activeNowSection: { paddingTop: 14 },
-    activeNowName: { marginTop: 6, lineHeight: 16 },
+    activeNowSection: { paddingTop: 7, minHeight: 72 },
+    activeNowName: { marginTop: 3, lineHeight: 14 },
+    activeSkeletonItem: { width: 48, alignItems: "center", gap: 5 },
+    activeSkeletonAvatar: { width: 38, height: 38, borderRadius: RADIUS.full },
+    activeSkeletonLabel: { width: 32, height: 8, borderRadius: RADIUS.full },
+    activeNowMessage: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 2 },
+    activeNowMessageText: { fontFamily: fonts.medium, fontSize: 12, includeFontPadding: false },
+    activeNowRetry: { fontFamily: fonts.semiBold, fontSize: 12, includeFontPadding: false },
     /* Segmented control */
     segmentWrap: {
       paddingHorizontal: space.screen,
-      paddingBottom: 12,
+      paddingBottom: 8,
     },
     segmentTrack: {
       flexDirection: "row",
       padding: 4,
-      borderRadius: radius.control + 4,
+      borderRadius: RADIUS.global,
       backgroundColor: p.surface,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: p.line,
@@ -1619,7 +1638,7 @@ const makeStyles = (p: UiPalette) =>
       minWidth: 18,
       height: 18,
       paddingHorizontal: 5,
-      borderRadius: 9,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -1678,7 +1697,7 @@ const makeStyles = (p: UiPalette) =>
       paddingLeft: 14,
       paddingRight: 6,
       paddingVertical: 8,
-      borderRadius: radius.control + 2,
+      borderRadius: RADIUS.global,
       borderWidth: StyleSheet.hairlineWidth,
     },
     bannerText: {
@@ -1714,7 +1733,7 @@ const makeStyles = (p: UiPalette) =>
     archivedIcon: {
       width: 38,
       height: 38,
-      borderRadius: 19,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -1728,7 +1747,7 @@ const makeStyles = (p: UiPalette) =>
       minWidth: 24,
       height: 22,
       paddingHorizontal: 8,
-      borderRadius: 11,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
     },

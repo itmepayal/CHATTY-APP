@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -139,7 +140,7 @@ const s = StyleSheet.create({
   list: { gap: 6, marginBottom: 12 },
   reasonRow: {
     minHeight: 42,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     paddingHorizontal: 12,
     justifyContent: "center",
@@ -147,7 +148,7 @@ const s = StyleSheet.create({
   reasonText: { fontFamily: fonts.medium, fontSize: 13.5 },
   details: {
     minHeight: 80,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 12,
     fontFamily: secondaryFonts.regular,

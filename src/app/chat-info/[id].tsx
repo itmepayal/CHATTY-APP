@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../../components/ui/SairaText";
 import React, { useMemo, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -482,7 +483,7 @@ const s = StyleSheet.create({
     gap: 16,
   },
   profileCard: {
-    borderRadius: 20,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },
@@ -499,7 +500,7 @@ const s = StyleSheet.create({
   },
   avatarRing: {
     padding: 4,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: 2,
   },
   name: {
@@ -523,14 +524,14 @@ const s = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 11,
     paddingVertical: 4,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: StyleSheet.hairlineWidth,
     marginTop: 4,
   },
   presenceDot: {
     width: 7,
     height: 7,
-    borderRadius: 4,
+    borderRadius: RADIUS.full,
   },
   presenceText: {
     fontFamily: secondaryFonts.medium,
@@ -546,7 +547,7 @@ const s = StyleSheet.create({
     maxWidth: 320,
   },
   sectionCard: {
-    borderRadius: 18,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 15,
     gap: 12,
@@ -559,7 +560,7 @@ const s = StyleSheet.create({
   sectionIconTile: {
     width: 36,
     height: 36,
-    borderRadius: 11,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -583,7 +584,7 @@ const s = StyleSheet.create({
   activeBadge: {
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     borderWidth: StyleSheet.hairlineWidth,
   },
   activeBadgeText: {
@@ -646,7 +647,7 @@ const s = StyleSheet.create({
   unpinPill: {
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
   },
   unpinText: {
     fontFamily: fonts.semiBold,

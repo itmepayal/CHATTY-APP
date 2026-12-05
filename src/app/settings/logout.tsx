@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../../components/ui/SairaText";
 import React, { useCallback, useState } from "react";
 import { Pressable, View } from "react-native";
@@ -56,7 +57,7 @@ const useStyles = makeUseStyles((t) => ({
 
   group: {
     marginTop: 8,
-    borderRadius: 18,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     borderColor: t.colors.hairline,
     backgroundColor: t.colors.card,
@@ -84,7 +85,7 @@ const useStyles = makeUseStyles((t) => ({
   iconBox: {
     width: ICON_BOX,
     height: ICON_BOX,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: alpha(t.colors.muted, 0.12),
@@ -112,7 +113,7 @@ const useStyles = makeUseStyles((t) => ({
   radio: {
     width: 20,
     height: 20,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     borderWidth: 2,
     borderColor: alpha(t.colors.muted, 0.45),
     alignItems: "center",
@@ -123,7 +124,7 @@ const useStyles = makeUseStyles((t) => ({
   radioDot: {
     width: 10,
     height: 10,
-    borderRadius: 5,
+    borderRadius: RADIUS.full,
     backgroundColor: t.colors.error,
   },
 

@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from "react-native";
@@ -521,7 +522,7 @@ const s = StyleSheet.create({
   noteBox: {
     minHeight: 96,
     maxHeight: 160,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 12,
     fontFamily: secondaryFonts.regular,
@@ -532,13 +533,13 @@ const s = StyleSheet.create({
   chip: {
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
   },
   chipText: { fontFamily: fonts.medium, fontSize: 12 },
   input: {
     height: 42,
-    borderRadius: 11,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 12,
     fontFamily: secondaryFonts.regular,
@@ -550,7 +551,7 @@ const s = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 9,
     paddingVertical: 5,
-    borderRadius: 8,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
   },
   miniChipText: { fontFamily: fonts.medium, fontSize: 11.5 },
@@ -558,7 +559,7 @@ const s = StyleSheet.create({
   tagInput: {
     flex: 1,
     height: 42,
-    borderRadius: 11,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 12,
     fontFamily: secondaryFonts.regular,
@@ -567,7 +568,7 @@ const s = StyleSheet.create({
   addTagBtn: {
     height: 42,
     paddingHorizontal: 14,
-    borderRadius: 11,
+    borderRadius: RADIUS.global,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -584,7 +585,7 @@ const s = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
   },
   selectedTagText: { fontFamily: fonts.semiBold, fontSize: 11.5 },
@@ -593,7 +594,7 @@ const s = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     marginTop: 12,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 12,
   },
@@ -609,7 +610,7 @@ const s = StyleSheet.create({
   cancelBtn: {
     height: 48,
     paddingHorizontal: 18,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     justifyContent: "center",
     alignItems: "center",

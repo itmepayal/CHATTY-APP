@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
@@ -554,7 +555,7 @@ const st = StyleSheet.create({
   headerIcon: {
     width: 40,
     height: 40,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -572,7 +573,7 @@ const st = StyleSheet.create({
   closeBtn: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -585,14 +586,14 @@ const st = StyleSheet.create({
   tabTrack: {
     flexDirection: "row",
     padding: 3,
-    borderRadius: 12,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     gap: 4,
   },
   tabBtn: {
     flex: 1,
     minHeight: 38,
-    borderRadius: 9,
+    borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "transparent",
     alignItems: "center",
@@ -610,7 +611,7 @@ const st = StyleSheet.create({
     gap: 8,
     height: 44,
     paddingHorizontal: 13,
-    borderRadius: 13,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
   },
   searchInput: {
@@ -631,7 +632,7 @@ const st = StyleSheet.create({
   emptyIcon: {
     width: 56,
     height: 56,
-    borderRadius: 18,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 4,
@@ -651,18 +652,18 @@ const st = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 11,
     minHeight: 62,
-    borderRadius: 15,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
   },
   avatarImg: {
     width: 42,
     height: 42,
-    borderRadius: 21,
+    borderRadius: RADIUS.global,
   },
   avatarPlaceholder: {
     width: 42,
     height: 42,
-    borderRadius: 21,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -683,7 +684,7 @@ const st = StyleSheet.create({
   unblockBtn: {
     minHeight: 36,
     paddingHorizontal: 14,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -691,7 +692,7 @@ const st = StyleSheet.create({
   blockBtn: {
     minHeight: 36,
     paddingHorizontal: 14,
-    borderRadius: 10,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -715,7 +716,7 @@ const st = StyleSheet.create({
   confirmCard: {
     width: "100%",
     maxWidth: 340,
-    borderRadius: 22,
+    borderRadius: RADIUS.global,
     borderWidth: 1,
     padding: 20,
     alignItems: "center",
@@ -724,7 +725,7 @@ const st = StyleSheet.create({
   confirmIcon: {
     width: 48,
     height: 48,
-    borderRadius: 15,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },

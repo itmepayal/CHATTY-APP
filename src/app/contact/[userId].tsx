@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../../components/ui/SairaText";
 import React, { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, BackHandler, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
@@ -37,7 +38,7 @@ import {
   useSendRequest,
 } from "../../hooks/useContacts";
 import { useAppLock } from "../../hooks/useAppLock";
-import { privacyStore } from "../../lib/privacy/privacyStore";
+import { privacyStore, usePrivacyStore } from "../../lib/privacy/privacyStore";
 import { useToast } from "../../hooks/useToast";
 import { StoryViewerModal } from "../../components/stories/StoryViewerModal";
 import { useStoriesStore } from "../../hooks/useStories";
@@ -67,6 +68,7 @@ export default function ContactProfileScreen() {
   const { scrolled, onScroll } = useScrolled();
   const { isLocked, isConfigured } = useAppLock();
   const { activeUserId } = useContactsStore();
+  const privacyState = usePrivacyStore();
 
   const { userId: rawUserId } = useLocalSearchParams<{ userId: string }>();
   const userId = (Array.isArray(rawUserId) ? rawUserId[0] : rawUserId ?? "").trim();
@@ -100,6 +102,7 @@ export default function ContactProfileScreen() {
 
   useFocusEffect(useCallback(() => {
     if (userId) void badgesStore.loadUser(userId, true).catch(() => {});
+    if (userId) void privacyStore.fetchMyRelations();
   }, [userId]));
 
   const handleBack = useCallback(() => {
@@ -119,6 +122,8 @@ export default function ContactProfileScreen() {
   );
 
   const isSelf = Boolean(activeUserId && userId && activeUserId === userId);
+  const isFavorite = privacyState.favoriteUserIds.includes(userId);
+  const isSavingFavorite = privacyState.savingFavoriteIds.includes(userId);
   const person = contact ?? profile;
   const publicBadgeData = badgeState.users[userId];
   const loadingBadges = badgeState.loadingUsers[userId];
@@ -537,6 +542,30 @@ export default function ContactProfileScreen() {
                 </Pressable>
               )}
 
+              {!isSelf && relationship !== "blocked" && (
+                <Pressable
+                  onPress={() => void privacyStore.setUserFavorite(userId, !isFavorite)}
+                  disabled={isSavingFavorite || !userId}
+                  accessibilityRole="button"
+                  accessibilityLabel={isFavorite ? `Remove ${fullName} from favorites` : `Add ${fullName} to favorites`}
+                  accessibilityState={{ disabled: isSavingFavorite || !userId, selected: isFavorite }}
+                  style={({ pressed }) => [
+                    s.secondaryBtn,
+                    (isSavingFavorite || !userId) && s.disabledBtn,
+                    pressed && { opacity: 0.8 },
+                  ]}
+                >
+                  {isSavingFavorite ? (
+                    <ActivityIndicator size="small" color={p.primary} />
+                  ) : (
+                    <Ionicons name={isFavorite ? "heart" : "heart-outline"} size={18} color={isFavorite ? p.danger : p.primary} />
+                  )}
+                  <SairaText style={[s.secondaryBtnText, { color: p.primary }]}>
+                    {isFavorite ? "Remove from favorites" : "Add to favorites"}
+                  </SairaText>
+                </Pressable>
+              )}
+
               {relationship === "none" && (
                 <>
                   <View style={s.actionRow}>
@@ -923,12 +952,12 @@ const makeStyles = (p: UiPalette) =>
     banner: {
       alignSelf: "stretch",
       height: 96,
-      borderRadius: 22,
+      borderRadius: RADIUS.global,
     },
     avatarRing: {
       marginTop: -46,
       borderWidth: 4,
-      borderRadius: 50,
+      borderRadius: RADIUS.global,
     },
     name: {
       marginTop: 10,
@@ -966,7 +995,7 @@ const makeStyles = (p: UiPalette) =>
       gap: 6,
       paddingHorizontal: 12,
       paddingVertical: 5,
-      borderRadius: 999,
+      borderRadius: RADIUS.full,
     },
     pillText: {
       fontFamily: fonts.semiBold,
@@ -976,7 +1005,7 @@ const makeStyles = (p: UiPalette) =>
     onlineDotSmall: {
       width: 7,
       height: 7,
-      borderRadius: 4,
+      borderRadius: RADIUS.full,
       backgroundColor: "#16A34A",
     },
     actionsSection: {

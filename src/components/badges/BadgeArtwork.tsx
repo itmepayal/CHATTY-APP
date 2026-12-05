@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import type { BadgeItem } from "../../lib/api/badges.api";
 import { BASE_URL } from "../../lib/api/client";
 import { alpha } from "../../theme/theme";
+import { RADIUS } from "../../theme/radius";
 import { usePalette } from "../ui";
 
 const ORIGIN = BASE_URL.replace(/\/api\/v1\/?$/, "");
@@ -59,7 +60,7 @@ export function BadgeArtwork({
         {
           width: size,
           height: size,
-          borderRadius: size * 0.28,
+          borderRadius: RADIUS.global,
           backgroundColor: alpha(color, 0.12),
           borderColor: alpha(color, 0.32),
           opacity: muted ? 0.55 : 1,

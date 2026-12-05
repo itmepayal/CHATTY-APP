@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import React, { useEffect, useRef } from "react";
 import { Animated, View } from "react-native";
 import { UiPalette, usePalette } from "../ui";
@@ -30,7 +31,7 @@ export function SkeletonCard({ p }: { p: UiPalette }) {
       style={{
         width: w as any,
         height: h,
-        borderRadius: 6,
+        borderRadius: RADIUS.full,
         backgroundColor: alpha(p.muted, 0.18),
       }}
     />
@@ -42,7 +43,7 @@ export function SkeletonCard({ p }: { p: UiPalette }) {
         opacity: pulse,
         padding: 15,
         gap: 12,
-        borderRadius: 18,
+        borderRadius: RADIUS.global,
         borderWidth: 1,
         borderColor: p.line,
         backgroundColor: p.card,
@@ -53,7 +54,7 @@ export function SkeletonCard({ p }: { p: UiPalette }) {
           style={{
             width: 46,
             height: 46,
-            borderRadius: 14,
+            borderRadius: RADIUS.global,
             backgroundColor: alpha(p.muted, 0.18),
           }}
         />

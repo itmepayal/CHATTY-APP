@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React, { memo, useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from "react-native";
@@ -706,7 +707,7 @@ const makeStyles = (p: UiPalette) =>
     subTabBtn: {
       flex: 1,
       minHeight: 40,
-      borderRadius: radius.control - 2,
+      borderRadius: RADIUS.global,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
@@ -734,7 +735,7 @@ const makeStyles = (p: UiPalette) =>
       minWidth: 18,
       height: 18,
       paddingHorizontal: 5,
-      borderRadius: 9,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -930,7 +931,7 @@ const makeStyles = (p: UiPalette) =>
     statusPill: {
       paddingHorizontal: 10,
       paddingVertical: 4,
-      borderRadius: 999,
+      borderRadius: RADIUS.full,
     },
     statusPillText: {
       fontFamily: fonts.semiBold,

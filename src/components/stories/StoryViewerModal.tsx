@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, AppState, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -813,14 +814,14 @@ const st = StyleSheet.create({
   progressTrack: {
     flex: 1,
     height: 3,
-    borderRadius: 99,
+    borderRadius: RADIUS.full,
     backgroundColor: "rgba(255,255,255,0.28)",
     overflow: "hidden",
   },
   progressFill: {
     height: "100%",
     backgroundColor: "#FFFFFF",
-    borderRadius: 99,
+    borderRadius: RADIUS.full,
   },
   headerRow: {
     flexDirection: "row",
@@ -845,7 +846,7 @@ const st = StyleSheet.create({
   headerBtn: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: RADIUS.global,
     backgroundColor: "rgba(15,23,42,0.52)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.16)",
@@ -895,7 +896,7 @@ const st = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     marginTop: 4,
   },
   retryText: {
@@ -931,7 +932,7 @@ const st = StyleSheet.create({
   floatingReactionBadge: {
     width: 84,
     height: 84,
-    borderRadius: 42,
+    borderRadius: RADIUS.global,
     backgroundColor: "rgba(15,23,42,0.68)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.22)",
@@ -956,7 +957,7 @@ const st = StyleSheet.create({
     backgroundColor: "rgba(15,23,42,0.7)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.14)",
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     paddingHorizontal: 14,
     paddingVertical: 10,
     alignSelf: "center",
@@ -978,7 +979,7 @@ const st = StyleSheet.create({
   },
   reactionChip: {
     backgroundColor: "rgba(255,255,255,0.16)",
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     paddingHorizontal: 11,
     paddingVertical: 5,
     borderWidth: 1,
@@ -998,7 +999,7 @@ const st = StyleSheet.create({
   ownerBtn: {
     flex: 1,
     height: 44,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     backgroundColor: "rgba(255,255,255,0.15)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.2)",
@@ -1027,7 +1028,7 @@ const st = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: RADIUS.full,
     backgroundColor: "rgba(255,255,255,0.14)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.18)",
@@ -1046,7 +1047,7 @@ const st = StyleSheet.create({
   quickEmojiBtn: {
     width: 38,
     height: 38,
-    borderRadius: 19,
+    borderRadius: RADIUS.global,
     backgroundColor: "rgba(255,255,255,0.14)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.18)",
@@ -1058,7 +1059,7 @@ const st = StyleSheet.create({
     lineHeight: 22,
   },
   emojiPanel: {
-    borderRadius: 18,
+    borderRadius: RADIUS.global,
     padding: 8,
     maxHeight: 310,
     borderWidth: 1,
@@ -1077,7 +1078,7 @@ const st = StyleSheet.create({
   replyEmojiShortcutChip: {
     width: 34,
     height: 34,
-    borderRadius: 17,
+    borderRadius: RADIUS.global,
     backgroundColor: "rgba(100,116,139,0.14)",
     alignItems: "center",
     justifyContent: "center",
@@ -1085,7 +1086,7 @@ const st = StyleSheet.create({
   closeEmojiBtn: {
     width: 32,
     height: 32,
-    borderRadius: 16,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "rgba(100,116,139,0.14)",
@@ -1098,7 +1099,7 @@ const st = StyleSheet.create({
   replyInputWrap: {
     flex: 1,
     height: 46,
-    borderRadius: 23,
+    borderRadius: RADIUS.global,
     backgroundColor: "rgba(255,255,255,0.15)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.26)",
@@ -1111,7 +1112,7 @@ const st = StyleSheet.create({
   inlineEmojiBtn: {
     width: 34,
     height: 34,
-    borderRadius: 17,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1126,7 +1127,7 @@ const st = StyleSheet.create({
   sendReplyBtn: {
     width: 46,
     height: 46,
-    borderRadius: 23,
+    borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
   },

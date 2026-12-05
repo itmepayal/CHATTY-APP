@@ -1,3 +1,4 @@
+import { RADIUS } from "../../theme/radius";
 import React, { Component, Suspense, lazy } from "react";
 import {
   ActivityIndicator,
@@ -176,7 +177,7 @@ const s = StyleSheet.create({
   fallback: {
     width: "100%",
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 14,
+    borderRadius: RADIUS.global,
     paddingHorizontal: 12,
     paddingVertical: 10,
     flexDirection: "row",
@@ -184,9 +185,9 @@ const s = StyleSheet.create({
     gap: 10,
     overflow: "hidden",
   },
-  iconWrap: { width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  iconWrap: { width: 40, height: 40, borderRadius: RADIUS.full, alignItems: "center", justifyContent: "center" },
   fallbackText: { flex: 1, minWidth: 0, gap: 2 },
   fallbackTitle: { fontFamily: "Saira_600SemiBold", fontSize: 13 },
-  openButton: { minHeight: 36, paddingHorizontal: 10, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  openButton: { minHeight: 36, paddingHorizontal: 10, borderRadius: RADIUS.global, alignItems: "center", justifyContent: "center" },
   openButtonText: { color: "#FFFFFF", fontFamily: "Saira_600SemiBold", fontSize: 11 },
 });

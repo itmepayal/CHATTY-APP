@@ -332,6 +332,7 @@ export function Composer({
                 onPress={onOpenAttachments}
                 accessibilityRole="button"
                 accessibilityLabel={attachLabel || "Attach media, file, poll, or schedule"}
+                hitSlop={2}
                 style={({ pressed }) => [
                   s.iconBtn,
                   {
@@ -341,7 +342,7 @@ export function Composer({
                   pressed && { opacity: 0.72, transform: [{ scale: 0.95 }] },
                 ]}
               >
-                <Ionicons name={attachIcon} size={21} color={tokens.primary} />
+                <Ionicons name={attachIcon} size={20} color={tokens.primary} />
               </Pressable>
             )}
 
@@ -404,12 +405,13 @@ export function Composer({
                 disabled={disabled || Boolean(editingMessage)}
                 accessibilityRole="button"
                 accessibilityLabel="Insert emoji"
+                hitSlop={2}
                 style={({ pressed }) => [
                   s.emojiButton,
                   pressed && { opacity: 0.68 },
                 ]}
               >
-                <Ionicons name="happy-outline" size={21} color={tokens.muted} />
+                <Ionicons name="happy-outline" size={20} color={tokens.muted} />
               </Pressable>
             </View>
 
@@ -425,6 +427,7 @@ export function Composer({
               onLongPress={handleScheduleLongPress}
               delayLongPress={350}
               disabled={!canSubmit && !canRecordAudio}
+              hitSlop={2}
               accessibilityRole="button"
               accessibilityLabel={
                 editingMessage
@@ -445,7 +448,7 @@ export function Composer({
             >
               <Ionicons
                 name={editingMessage ? "checkmark" : canRecordAudio ? "mic" : sendIcon}
-                size={21}
+                size={20}
                 color={canSubmit || canRecordAudio ? tokens.onPrimary : tokens.muted}
               />
             </Pressable>
@@ -469,19 +472,19 @@ const s = StyleSheet.create({
   container: {
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 12,
-    paddingTop: 8,
-    gap: 8,
+    paddingTop: 6,
+    gap: 6,
   },
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: 8,
   },
   smartReplies: { gap: 8, paddingVertical: 2 },
   smartReply: { maxWidth: 220, borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.global, paddingHorizontal: 12, paddingVertical: 7 },
   iconBtn: {
-    width: 56,
-    height: 56,
+    width: 44,
+    height: 44,
     flexShrink: 0,
     borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
@@ -491,15 +494,15 @@ const s = StyleSheet.create({
   inputWrap: {
     flex: 1,
     minWidth: 0,
-    minHeight: 56,
+    minHeight: 48,
     maxHeight: 124,
     borderRadius: RADIUS.global,
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 4,
   },
   input: {
     flex: 1,
@@ -513,14 +516,14 @@ const s = StyleSheet.create({
   },
   emojiButton: {
     width: 40,
-    height: 44,
+    height: 40,
     flexShrink: 0,
     alignItems: "center",
     justifyContent: "center",
   },
   sendBtn: {
-    width: 56,
-    height: 56,
+    width: 44,
+    height: 44,
     flexShrink: 0,
     borderRadius: RADIUS.global,
     alignItems: "center",

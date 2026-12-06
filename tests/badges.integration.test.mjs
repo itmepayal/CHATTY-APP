@@ -37,6 +37,7 @@ describe("Badges API, Token Auth Refresh, Store Sync, and Navigation", () => {
   let authState;
   let clientMod;
   let badgesApi;
+  let normalizeEarnedBadgeCollection;
   let badgesStore;
 
   const secureMap = new Map();
@@ -84,6 +85,17 @@ describe("Badges API, Token Auth Refresh, Store Sync, and Navigation", () => {
       criteria: { type: "streak_days", threshold: 15, description: "15 day streak" },
       rewards: { coins: 400, title: "Unstoppable" },
     };
+    const badge4 = {
+      _id: "660000000000000000000004",
+      slug: "welcome_voice",
+      name: "Welcome Voice",
+      description: "Join the conversation",
+      icon: "MessageSquare",
+      category: "messaging",
+      rarity: "common",
+      criteria: { type: "messages_sent", threshold: 1 },
+      rewards: { coins: 10 },
+    };
 
     state = {
       validAccessToken: "access-token-v1",
@@ -92,10 +104,11 @@ describe("Badges API, Token Auth Refresh, Store Sync, and Navigation", () => {
       failRefreshWith401: false,
       failVisibilityWith500: false,
       failFeaturedWith500: false,
+      failUserBadges: false,
       simulateErrorOnCatalog: null,
       featuredBadge: badge1,
       badgeVisibility: "public",
-      catalog: [badge1, badge2, badge3],
+      catalog: [badge1, badge2, badge3, badge4],
       earned: [
         {
           _id: "ub-1",
@@ -155,6 +168,15 @@ describe("Badges API, Token Auth Refresh, Store Sync, and Navigation", () => {
           currentProgress: 4,
           targetProgress: 15,
           percentage: 27,
+        },
+        {
+          ...badge4,
+          isUnlocked: false,
+          unlockedAt: null,
+          isFeatured: false,
+          currentProgress: 0,
+          targetProgress: 1,
+          percentage: 0,
         },
       ],
     };
@@ -247,12 +269,18 @@ describe("Badges API, Token Auth Refresh, Store Sync, and Navigation", () => {
 
       if (req.method === "GET" && url.startsWith("/api/v1/badges/user/")) {
         const uid = decodeURIComponent(url.split("/").pop() || "");
+        if (uid === "error-user" && state.failUserBadges) {
+          return sendJson(500, { success: false, message: "Badge service unavailable" });
+        }
+        if (uid === "empty-user") {
+          return sendJson(200, { success: true, data: { badges: [], featuredBadge: null, visibility: "visible" } });
+        }
         if (uid === "private-user") {
-          return sendJson(200, { success: true, data: { badges: [], featuredBadge: null } });
+          return sendJson(200, { success: true, data: { badges: [], featuredBadge: null, visibility: "hidden" } });
         }
         return sendJson(200, {
           success: true,
-          data: { badges: [state.earned[0]], featuredBadge: state.catalog[0] },
+          data: { badges: [state.earned[0]], featuredBadge: state.catalog[0], visibility: "visible" },
         });
       }
 
@@ -387,6 +415,9 @@ describe("Badges API, Token Auth Refresh, Store Sync, and Navigation", () => {
     authState = req(path.join(OUT_DIR, "lib/storage/authState.js")).authState;
     clientMod = req(path.join(OUT_DIR, "lib/api/client.js"));
     badgesApi = req(path.join(OUT_DIR, "lib/api/badges.api.js")).badgesApi;
+    normalizeEarnedBadgeCollection = req(
+      path.join(OUT_DIR, "lib/api/badges.api.js"),
+    ).normalizeEarnedBadgeCollection;
     badgesStore = req(path.join(OUT_DIR, "lib/badges/badgesStore.js")).badgesStore;
 
     clientMod.setUnauthorizedHandler(() => {
@@ -417,9 +448,22 @@ describe("Badges API, Token Auth Refresh, Store Sync, and Navigation", () => {
     assert.equal(ok, true);
 
     let snap = badgesStore.getState();
-    assert.equal(snap.catalog.length, 3);
+    const earnedRecords = normalizeEarnedBadgeCollection([
+      ...snap.myBadges,
+      snap.myBadges[0],
+    ]);
+    assert.equal(earnedRecords.length, 2, "duplicate awards should render once");
+    assert.ok(
+      earnedRecords.some(({ badge }) => badge.slug === "first_message"),
+      "a featured earned badge remains in the earned collection",
+    );
+    assert.equal(snap.catalog.length, 4);
     assert.equal(snap.myBadges.length, 2);
-    assert.equal(snap.achievements.length, 3);
+    assert.equal(snap.achievements.length, 4);
+    assert.equal(snap.stats.totalBadges, 4);
+    assert.equal(snap.stats.unlockedCount, 2);
+    assert.equal(snap.stats.inProgressCount, 1);
+    assert.equal(snap.stats.lockedCount, 1);
     assert.equal(snap.stats.streak, 5);
     assert.equal(snap.featuredBadge?.slug, "first_message");
     assert.equal(snap.visibility, "public");
@@ -461,9 +505,26 @@ describe("Badges API, Token Auth Refresh, Store Sync, and Navigation", () => {
     // User badges & single badge detail & 404
     const publicUser = await badgesStore.loadUser("u-public", true);
     assert.equal(publicUser?.badges.length, 1);
+    assert.equal(publicUser?.visibility, "visible");
+    assert.ok(requests.some((r) => r.url === "/api/v1/badges/user/u-public"));
     const privateUser = await badgesStore.loadUser("private-user", true);
     assert.equal(privateUser?.badges.length, 0);
     assert.equal(privateUser?.featuredBadge, null);
+    assert.equal(privateUser?.visibility, "hidden");
+    assert.equal(badgesStore.getState().users["u-public"].badges.length, 1);
+    assert.equal(badgesStore.getState().users["private-user"].badges.length, 0);
+
+    const emptyUser = await badgesStore.loadUser("empty-user", true);
+    assert.equal(emptyUser?.badges.length, 0);
+    assert.equal(emptyUser?.visibility, "visible");
+
+    state.failUserBadges = true;
+    await assert.rejects(badgesStore.loadUser("error-user", true), /temporarily unavailable/i);
+    assert.equal(badgesStore.getState().loadingUsers["error-user"], false);
+    assert.match(badgesStore.getState().userErrors["error-user"], /temporarily unavailable/i);
+    state.failUserBadges = false;
+    const retriedUser = await badgesStore.loadUser("error-user", true);
+    assert.equal(retriedUser?.visibility, "visible");
 
     const detail = await badgesApi.getBadgeDetails("streak_master");
     assert.equal(detail.name, "Streak Master");
@@ -482,7 +543,7 @@ describe("Badges API, Token Auth Refresh, Store Sync, and Navigation", () => {
     assert.equal(state.refreshCalls, 1, "Concurrent 401s must share a single refresh call");
     assert.equal(unauthorizedCount, 0);
     assert.equal(authState.get(), true);
-    assert.equal(badgesStore.getState().catalog.length, 3);
+    assert.equal(badgesStore.getState().catalog.length, 4);
     assert.equal(await tokenStorage.get(), "access-token-v2");
   });
 
@@ -512,6 +573,8 @@ describe("Badges API, Token Auth Refresh, Store Sync, and Navigation", () => {
     const layout = fs.readFileSync(path.join(APP_DIR, "src/app/_layout.tsx"), "utf8");
     const settings = fs.readFileSync(path.join(APP_DIR, "src/app/settings.tsx"), "utf8");
     const badgesUi = fs.readFileSync(path.join(APP_DIR, "src/app/badges.tsx"), "utf8");
+    const contactUi = fs.readFileSync(path.join(APP_DIR, "src/app/contact/[userId].tsx"), "utf8");
+    const sharedBadgeCard = fs.readFileSync(path.join(APP_DIR, "src/components/badges/BadgeCollectionCard.tsx"), "utf8");
 
     assert.doesNotMatch(layout, /<Tabs\.Screen[^>]*name="badges(?:\/[^"]*)?"[^>]*href:\s*null/);
     assert.doesNotMatch(layout, /<Tabs\.Screen[^>]*name="badge\/\[badgeId\]"[^>]*href:\s*null/);
@@ -521,5 +584,10 @@ describe("Badges API, Token Auth Refresh, Store Sync, and Navigation", () => {
     assert.doesNotMatch(badgesUi, /rgba\(/i);
     assert.match(badgesUi, /SairaText/);
     assert.match(badgesUi, /usePalette/);
+    assert.match(badgesUi, /<BadgeCollectionCard/);
+    assert.match(contactUi, /<BadgeCollectionCard/);
+    assert.match(contactUi, /params:\s*\{\s*badgeId:\s*id,\s*userId\s*\}/);
+    assert.match(sharedBadgeCard, /SairaText/);
+    assert.match(sharedBadgeCard, /BadgeArtwork/);
   });
 });

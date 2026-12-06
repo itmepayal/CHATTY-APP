@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { ActivityIndicator, Animated, KeyboardAvoidingView, Platform, Pressable, RefreshControlProps, ScrollView, StyleSheet, Switch, TextInputProps, View } from "react-native";
+import { ActivityIndicator, Animated, KeyboardAvoidingView, Platform, Pressable, RefreshControlProps, ScrollView, StyleSheet, Switch, TextInputProps, View, type AccessibilityState, type StyleProp, type ViewStyle } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -273,13 +273,15 @@ export const SettingsDivider = Divider;
 
 export function SettingsGroup({
   danger,
+  style,
   children,
 }: {
   danger?: boolean;
+  style?: StyleProp<ViewStyle>;
   children: React.ReactNode;
 }) {
   const s = useSettingsStyles();
-  return <View style={[s.group, danger && s.groupDanger]}>{children}</View>;
+  return <View style={[s.group, danger && s.groupDanger, style]}>{children}</View>;
 }
 
 export const SettingsCard = SettingsGroup;
@@ -668,32 +670,41 @@ export function ToggleRow({
 export const SettingsToggle = ToggleRow;
 
 export function OptionRow({
+  icon,
+  tint,
   label,
   sub,
   selected,
   onPress,
   last,
+  disabled = false,
 }: {
+  icon?: IconName;
+  tint?: Tint;
   label: string;
   sub?: string;
   selected: boolean;
   onPress: () => void;
   last?: boolean;
+  disabled?: boolean;
 }) {
   const s = useSettingsStyles();
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="radio"
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, disabled }}
       accessibilityLabel={label}
       style={({ pressed }) => [
         s.setting,
         !last && s.settingDivider,
+        disabled && { opacity: 0.58 },
         pressed && { opacity: 0.6 },
       ]}
     >
       <View style={s.settingHead}>
+        {icon ? <IconTile icon={icon} tint={tint} /> : null}
         <View style={s.settingText}>
           <SairaText style={s.settingLabel}>{label}</SairaText>
           {!!sub && <SairaText style={s.settingSub}>{sub}</SairaText>}
@@ -795,12 +806,18 @@ export function Field({
   error,
   hint,
   secure,
+  icon,
+  iconTint,
+  right,
   ...rest
 }: {
   label: string;
   error?: string;
   hint?: string;
   secure?: boolean;
+  icon?: IconName;
+  iconTint?: Tint;
+  right?: React.ReactNode;
 } & TextInputProps) {
   const p = usePalette();
   const s = useSettingsStyles();
@@ -816,6 +833,7 @@ export function Field({
           !!error && { borderColor: DANGER },
         ]}
       >
+        {icon ? <IconTile icon={icon} tint={iconTint} /> : null}
         <SairaTextInput
           {...rest}
           secureTextEntry={secure && hidden}
@@ -852,6 +870,7 @@ export function Field({
             />
           </Pressable>
         ) : null}
+        {right}
       </View>
       {error ? (
         <SairaText style={s.error}>{error}</SairaText>
@@ -974,6 +993,8 @@ export function ActionButton({
   loading = false,
   disabled = false,
   flex,
+  accessibilityState,
+  accessibilityLabel,
 }: {
   label: string;
   onPress: () => void;
@@ -982,6 +1003,8 @@ export function ActionButton({
   loading?: boolean;
   disabled?: boolean;
   flex?: number;
+  accessibilityState?: AccessibilityState;
+  accessibilityLabel?: string;
 }) {
   const p = usePalette();
   const s = useSettingsStyles();
@@ -995,8 +1018,12 @@ export function ActionButton({
       onPress={onPress}
       disabled={disabled || loading}
       accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: disabled || loading, busy: loading }}
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{
+        ...accessibilityState,
+        disabled: disabled || loading,
+        busy: loading,
+      }}
       style={({ pressed }) => [
         s.actionBtn,
         ghost ? s.actionBtnGhost : { backgroundColor: bg },

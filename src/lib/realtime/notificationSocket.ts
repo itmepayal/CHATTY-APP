@@ -26,6 +26,7 @@ export type NotificationSocketHandlers = {
     updatedAt?: string;
   }) => void;
   onPrivacyUpdated?: (privacy: unknown) => void;
+  onAppearanceUpdated?: (payload: { userId?: string; appearance?: unknown; updatedAt?: string }) => void;
   onRelationsUpdated?: (payload: {
     blockedUsers?: string[];
     favorites?: string[];
@@ -406,6 +407,14 @@ const handleSocketIoEvent = (eventName: string, payload: any) => {
           updatedAt: payload?.updatedAt,
         }),
       );
+      break;
+    }
+    case "settings:appearance:updated": {
+      emitToSubscribers((h) => h.onAppearanceUpdated?.({
+        userId: payload?.userId ? String(payload.userId) : undefined,
+        appearance: payload?.appearance ?? payload,
+        updatedAt: payload?.updatedAt,
+      }));
       break;
     }
     case "privacy:settings-updated":

@@ -24,6 +24,7 @@ import {
   ToggleRow,
 } from "../../components/settings/settings";
 import { ChatHeader } from "../../components/chat/ChatHeader";
+import { ChatPrivacySecuritySection } from "../../components/chat/ChatPrivacySecuritySection";
 import {
   formatDisappearingShort,
   useChatTokens,
@@ -654,6 +655,8 @@ export default function GroupInfoScreen() {
               : `Active: new messages disappear after ${activeDisappearOption.label}.`}
           </SairaText>
         </View>
+
+        <ChatPrivacySecuritySection conversationId={groupId} type="group" />
 
         <View style={s.groupSection}>
           <SairaText style={[s.groupLabel, { color: tokens.muted }]}>

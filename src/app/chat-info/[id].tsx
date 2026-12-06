@@ -7,13 +7,18 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar, BottomSheet, Screen } from "../../components/ui";
 import {
+  Gap,
   NavRow,
   Segmented,
+  ScreenHeader,
+  SectionTitle,
+  Setting,
   SettingsGroup,
   ToggleRow,
+  useSettingsStyles,
 } from "../../components/settings/settings";
-import { ChatHeader } from "../../components/chat/ChatHeader";
 import { ReportUserSheet } from "../../components/chat/ReportUserSheet";
+import { ChatPrivacySecuritySection } from "../../components/chat/ChatPrivacySecuritySection";
 import {
   DISAPPEAR_OPTIONS,
   formatDisappearingShort,
@@ -34,12 +39,63 @@ import {
 import { alpha } from "../../theme/theme";
 import { fonts, secondaryFonts } from "../../theme/themes";
 
+/** App-style circular quick action (icon on top, label below). */
+function QuickAction({
+  icon,
+  label,
+  onPress,
+  accessibilityLabel,
+  badge,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+  accessibilityLabel: string;
+  badge?: string;
+}) {
+  const tokens = useChatTokens();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      style={({ pressed }) => [q.item, pressed && { opacity: 0.7 }]}
+    >
+      <View
+        style={[
+          q.circle,
+          {
+            backgroundColor: alpha(tokens.primary, 0.12),
+            borderColor: alpha(tokens.primary, 0.25),
+          },
+        ]}
+      >
+        <Ionicons name={icon} size={22} color={tokens.primary} />
+        {!!badge && (
+          <View style={[q.badge, { backgroundColor: tokens.primary }]}>
+            <SairaText style={[q.badgeText, { color: tokens.onPrimary }]}>
+              {badge}
+            </SairaText>
+          </View>
+        )}
+      </View>
+      <SairaText
+        style={[q.label, { color: tokens.textSecondary }]}
+        numberOfLines={1}
+      >
+        {label}
+      </SairaText>
+    </Pressable>
+  );
+}
+
 export default function ChatInfoScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const userId = decodeURIComponent(String(id || ""));
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const tokens = useChatTokens();
+  const settingsStyles = useSettingsStyles();
   const toast = useToast();
 
   const {
@@ -102,6 +158,12 @@ export default function ChatInfoScreen() {
     [disappearAfter],
   );
 
+  const presenceLabel = formatLastSeenLabel(
+    peer.lastSeen,
+    peer.isOnline,
+    peer.isLastSeenRestricted,
+  );
+
   const handleToggleDisappear = async (seconds: number) => {
     try {
       await setDisappearing(seconds);
@@ -148,182 +210,157 @@ export default function ChatInfoScreen() {
     );
   };
 
+  const openProfile = () =>
+    router.push(`/contact/${encodeURIComponent(userId)}` as never);
+
   return (
     <Screen>
-      <ChatHeader
-        mode="title"
-        title="Chat Info"
+      <ScreenHeader
+        icon="chatbubble-ellipses-outline"
+        title="Chat info"
+        subtitle="Profile, media and conversation settings"
         onBack={() => router.back()}
-        backLabel="Back to conversation"
       />
 
       <ScrollView
         contentContainerStyle={[
-          s.scroll,
-          { paddingBottom: Math.max(insets.bottom + 12, 28) },
+          settingsStyles.content,
+          { paddingBottom: Math.max(insets.bottom, 0) + 48 },
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Hero Contact Profile Card */}
-        <View
-          style={[
-            s.profileCard,
-            tokens.elevationSm,
-            {
-              backgroundColor: tokens.card,
-              borderColor: tokens.divider,
-            },
-          ]}
-        >
-          <View
-            style={[
-              s.profileBanner,
-              { backgroundColor: alpha(tokens.primary, tokens.isDark ? 0.12 : 0.08) },
-            ]}
-          />
-          <View style={s.profileInner}>
-            <View
-              style={[
-                s.avatarRing,
-                {
-                  borderColor: alpha(
-                    peer.isOnline ? tokens.online : tokens.primary,
-                    peer.isOnline ? 0.45 : 0.25,
-                  ),
-                  backgroundColor: tokens.card,
-                },
-              ]}
+        {/* Hero: centered avatar + name (app style) */}
+        <SettingsGroup style={s.fullWidthCard}>
+          <View style={s.hero}>
+            <Pressable
+              onPress={openProfile}
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${peer.name}'s profile`}
+              style={[s.avatarRing, { borderColor: tokens.primary }]}
             >
               <Avatar
                 name={peer.name}
                 uri={peer.avatar}
                 tint={getAvatarTint(userId)}
-                size={84}
+                size={104}
                 online={peer.isOnline}
               />
-            </View>
-
+            </Pressable>
             <SairaText
-              style={[s.name, { color: tokens.text }]}
+              style={[s.heroName, { color: tokens.text }]}
               numberOfLines={2}
-              ellipsizeMode="tail"
             >
               {peer.name}
             </SairaText>
-
             {!!peer.username && (
               <SairaText
-                style={[s.handle, { color: tokens.muted }]}
+                style={[s.heroUsername, { color: tokens.muted }]}
                 numberOfLines={1}
-                ellipsizeMode="middle"
               >
                 @{peer.username}
               </SairaText>
             )}
-
-            <View
-              style={[
-                s.presencePill,
-                {
-                  backgroundColor: peer.isOnline
-                    ? alpha(tokens.online, 0.14)
-                    : tokens.elevatedBg,
-                  borderColor: peer.isOnline
-                    ? alpha(tokens.online, 0.35)
-                    : tokens.divider,
-                },
-              ]}
-            >
+            {!!presenceLabel && (
               <View
                 style={[
-                  s.presenceDot,
+                  s.chip,
                   {
-                    backgroundColor: peer.isOnline ? tokens.online : tokens.muted,
-                  },
-                ]}
-              />
-              <SairaText
-                style={[
-                  s.presenceText,
-                  {
-                    color: peer.isOnline ? tokens.online : tokens.textSecondary,
+                    backgroundColor: alpha(
+                      peer.isOnline ? tokens.online : tokens.muted,
+                      0.12,
+                    ),
                   },
                 ]}
               >
-                {formatLastSeenLabel(
-                  peer.lastSeen,
-                  peer.isOnline,
-                  peer.isLastSeenRestricted,
-                )}
-              </SairaText>
-            </View>
-
+                <View
+                  style={[
+                    s.chipDot,
+                    {
+                      backgroundColor: peer.isOnline
+                        ? tokens.online
+                        : tokens.muted,
+                    },
+                  ]}
+                />
+                <SairaText
+                  style={[
+                    s.chipText,
+                    { color: peer.isOnline ? tokens.online : tokens.muted },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {presenceLabel}
+                </SairaText>
+              </View>
+            )}
             {!!peer.bio && (
-              <SairaText style={[s.bio, { color: tokens.textSecondary }]}>
+              <SairaText
+                style={[s.heroBio, { color: tokens.textSecondary }]}
+                numberOfLines={3}
+              >
                 {peer.bio}
               </SairaText>
             )}
           </View>
-        </View>
+        </SettingsGroup>
 
-        {/* Disappearing Messages Card */}
-        <View
-          style={[
-            s.sectionCard,
-            tokens.elevationSm,
-            {
-              backgroundColor: tokens.card,
-              borderColor: tokens.divider,
-            },
-          ]}
-        >
-          <View style={s.sectionHead}>
-            <View
-              style={[
-                s.sectionIconTile,
-                { backgroundColor: alpha(tokens.primary, 0.14) },
-              ]}
-            >
-              <Ionicons name="timer-outline" size={18} color={tokens.primary} />
-            </View>
-            <View style={s.sectionHeadText}>
-              <SairaText style={[s.sectionTitle, { color: tokens.text }]}>
-                Disappearing Messages
-              </SairaText>
-              <SairaText style={[s.sectionSub, { color: tokens.muted }]}>
-                New messages automatically expire after the selected time
-              </SairaText>
-            </View>
-            <View
-              style={[
-                s.activeBadge,
-                {
-                  backgroundColor:
-                    disappearAfter > 0
-                      ? alpha(tokens.primary, 0.16)
-                      : tokens.elevatedBg,
-                  borderColor:
-                    disappearAfter > 0
-                      ? alpha(tokens.primary, 0.35)
-                      : tokens.divider,
-                },
-              ]}
-            >
+        <View style={s.gapSm} />
+
+        {/* Quick actions: fixed-width items spread edge-to-edge (no extra side space) */}
+        <SettingsGroup style={s.fullWidthCard}>
+          <View style={s.quickRow}>
+            <QuickAction
+              icon="chatbubble-ellipses"
+              label="Chat"
+              accessibilityLabel="Back to chat"
+              onPress={() => router.back()}
+            />
+            <QuickAction
+              icon="person"
+              label="Profile"
+              accessibilityLabel={`View ${peer.name}'s profile`}
+              onPress={openProfile}
+            />
+            <QuickAction
+              icon="pin"
+              label="Pinned"
+              accessibilityLabel="Pinned messages"
+              badge={
+                pinnedMessages.length > 0
+                  ? String(pinnedMessages.length)
+                  : undefined
+              }
+              onPress={() => setPinnedSheetOpen(true)}
+            />
+            <QuickAction
+              icon="bookmark"
+              label="Saved"
+              accessibilityLabel="Saved messages"
+              onPress={() => router.push("/saved" as never)}
+            />
+          </View>
+        </SettingsGroup>
+
+        <View style={s.gapMd} />
+
+        {/* Disappearing messages */}
+        <SettingsGroup style={s.fullWidthCard}>
+          <Setting
+            icon="timer-outline"
+            label="Disappearing messages"
+            sub="New messages automatically expire after the selected time"
+            right={
               <SairaText
                 style={[
-                  s.activeBadgeText,
-                  {
-                    color:
-                      disappearAfter > 0 ? tokens.primary : tokens.textSecondary,
-                  },
+                  s.durationValue,
+                  { color: disappearAfter > 0 ? tokens.primary : tokens.muted },
                 ]}
               >
                 {activeDisappearOption.shortLabel}
               </SairaText>
-            </View>
-          </View>
-
-          <View style={s.segmentWrap}>
+            }
+            last
+          >
             <Segmented
               value={String(disappearAfter)}
               onChange={(val) => void handleToggleDisappear(Number(val))}
@@ -333,28 +370,39 @@ export default function ChatInfoScreen() {
                 label: opt.shortLabel,
               }))}
             />
-          </View>
+            <SairaText
+              style={[s.disappearHint, { color: tokens.textSecondary }]}
+            >
+              {disappearAfter === 0
+                ? "Off — messages remain in chat unless deleted."
+                : `Active: messages automatically disappear after ${activeDisappearOption.label}.`}
+            </SairaText>
+          </Setting>
+        </SettingsGroup>
 
-          <SairaText style={[s.disappearHint, { color: tokens.textSecondary }]}>
-            {disappearAfter === 0
-              ? "Off — messages remain in chat unless deleted."
-              : `Active: messages automatically disappear after ${activeDisappearOption.label}.`}
-          </SairaText>
-        </View>
+        {/* Privacy section brings its own top spacing, so only a small spacer here */}
+        <View style={s.gapSm} />
 
-        {/* Unified Conversation Management Container */}
-        <View style={s.groupSection}>
-          <SairaText style={[s.groupLabel, { color: tokens.muted }]}>
-            CONVERSATION
-          </SairaText>
-          <SettingsGroup>
+        <ChatPrivacySecuritySection
+          conversationId={userId}
+          type="user"
+          standardSectionHeading
+        />
+
+        {/* Conversation management */}
+        <Gap />
+        <View style={s.fullWidth}>
+          <SectionTitle title="Conversation" icon="chatbubble-outline" />
+          <SettingsGroup style={s.fullWidthCard}>
             <NavRow
               icon="calendar-outline"
               label="Scheduled Messages"
               sub="Pending auto-send messages"
               value={String(scheduled.length)}
               onPress={() =>
-                router.push(`/scheduled?userId=${encodeURIComponent(userId)}` as never)
+                router.push(
+                  `/scheduled?userId=${encodeURIComponent(userId)}` as never,
+                )
               }
             />
             <NavRow
@@ -386,16 +434,15 @@ export default function ChatInfoScreen() {
               label="Contact Profile"
               sub="View full profile, mutual contacts, and actions"
               last
-              onPress={() =>
-                router.push(`/contact/${encodeURIComponent(userId)}` as never)
-              }
+              onPress={openProfile}
             />
           </SettingsGroup>
         </View>
 
         {/* Safety / Destructive Action */}
-        <View style={s.groupSection}>
-          <SettingsGroup danger>
+        <Gap />
+        <View style={s.fullWidth}>
+          <SettingsGroup danger style={s.fullWidthCard}>
             <NavRow
               icon="flag-outline"
               label="Report User"
@@ -419,8 +466,11 @@ export default function ChatInfoScreen() {
         {pinnedMessages.length === 0 ? (
           <View style={s.emptyPinnedWrap}>
             <Ionicons name="pin-outline" size={26} color={tokens.muted} />
-            <SairaText style={[s.emptyPinnedText, { color: tokens.textSecondary }]}>
-              Long press any message in the conversation and choose Pin to keep it here.
+            <SairaText
+              style={[s.emptyPinnedText, { color: tokens.textSecondary }]}
+            >
+              Long press any message in the conversation and choose Pin to keep
+              it here.
             </SairaText>
           </View>
         ) : (
@@ -477,138 +527,94 @@ export default function ChatInfoScreen() {
 }
 
 const s = StyleSheet.create({
-  scroll: {
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    gap: 16,
-  },
-  profileCard: {
-    borderRadius: RADIUS.global,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
-  },
-  profileBanner: {
-    height: 54,
+  fullWidth: {
+    alignSelf: "stretch",
     width: "100%",
   },
-  profileInner: {
+  fullWidthCard: {
+    alignSelf: "stretch",
+    width: "100%",
+    marginHorizontal: 0,
+  },
+  gapSm: { height: 10 },
+  gapMd: { height: 16 },
+  hero: {
     alignItems: "center",
-    paddingHorizontal: 20,
-    paddingBottom: 20,
-    marginTop: -42,
-    gap: 6,
+    alignSelf: "stretch",
+    paddingTop: 18,
+    paddingBottom: 16,
+    gap: 4,
   },
   avatarRing: {
     padding: 4,
-    borderRadius: RADIUS.full,
+    borderRadius: 999,
     borderWidth: 2,
+    marginBottom: 10,
   },
-  name: {
-    fontFamily: fonts.bold,
-    fontSize: 20,
-    lineHeight: 26,
+  heroName: {
+    fontFamily: fonts.semiBold,
+    fontSize: 22,
+    lineHeight: 28,
     textAlign: "center",
-    marginTop: 6,
-    letterSpacing: -0.2,
+    alignSelf: "stretch",
     includeFontPadding: false,
   },
-  handle: {
-    fontFamily: secondaryFonts.medium,
-    fontSize: 13,
+  heroUsername: {
+    fontFamily: secondaryFonts.regular,
+    fontSize: 13.5,
     lineHeight: 18,
+    textAlign: "center",
+    alignSelf: "stretch",
     includeFontPadding: false,
   },
-  presencePill: {
+  chip: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    paddingHorizontal: 11,
-    paddingVertical: 4,
-    borderRadius: RADIUS.full,
-    borderWidth: StyleSheet.hairlineWidth,
-    marginTop: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    marginTop: 8,
   },
-  presenceDot: {
+  chipDot: {
     width: 7,
     height: 7,
-    borderRadius: RADIUS.full,
+    borderRadius: 4,
   },
-  presenceText: {
-    fontFamily: secondaryFonts.medium,
-    fontSize: 11.5,
-    includeFontPadding: false,
-  },
-  bio: {
-    fontFamily: secondaryFonts.regular,
-    fontSize: 13.5,
-    lineHeight: 20,
-    textAlign: "center",
-    marginTop: 6,
-    maxWidth: 320,
-  },
-  sectionCard: {
-    borderRadius: RADIUS.global,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 15,
-    gap: 12,
-  },
-  sectionHead: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 11,
-  },
-  sectionIconTile: {
-    width: 36,
-    height: 36,
-    borderRadius: RADIUS.global,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  sectionHeadText: {
-    flex: 1,
-    minWidth: 0,
-  },
-  sectionTitle: {
-    fontFamily: fonts.bold,
-    fontSize: 14.5,
-    lineHeight: 19,
-    includeFontPadding: false,
-  },
-  sectionSub: {
-    fontFamily: secondaryFonts.regular,
+  chipText: {
+    fontFamily: fonts.medium,
     fontSize: 11.5,
     lineHeight: 16,
-    marginTop: 2,
     includeFontPadding: false,
   },
-  activeBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: RADIUS.full,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  activeBadgeText: {
-    fontFamily: fonts.semiBold,
-    fontSize: 11.5,
+  heroBio: {
+    fontFamily: secondaryFonts.regular,
+    fontSize: 13,
+    lineHeight: 19,
+    textAlign: "center",
+    alignSelf: "stretch",
+    marginTop: 10,
     includeFontPadding: false,
   },
-  segmentWrap: {
-    width: "100%",
+  // space-between + fixed-width items => first/last icon sit at the same
+  // inset as the row icons below (no extra empty space on the sides).
+  quickRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    alignSelf: "stretch",
+    paddingVertical: 12,
+  },
+  durationValue: {
+    fontFamily: fonts.medium,
+    fontSize: 12.5,
+    lineHeight: 17,
+    includeFontPadding: false,
   },
   disappearHint: {
     fontFamily: secondaryFonts.regular,
     fontSize: 12,
     lineHeight: 17,
-    includeFontPadding: false,
-  },
-  groupSection: {
-    gap: 8,
-  },
-  groupLabel: {
-    fontFamily: fonts.semiBold,
-    fontSize: 11,
-    letterSpacing: 0.9,
-    paddingHorizontal: 4,
     includeFontPadding: false,
   },
   sheetTitle: {
@@ -652,6 +658,49 @@ const s = StyleSheet.create({
   unpinText: {
     fontFamily: fonts.semiBold,
     fontSize: 12,
+    includeFontPadding: false,
+  },
+});
+
+const q = StyleSheet.create({
+  // Fixed width (circle + 4) instead of flex:1 columns, so the outer circles
+  // reach the same left/right inset as the icons in the rows below.
+  item: {
+    width: 56,
+    alignItems: "center",
+    gap: 6,
+  },
+  circle: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  label: {
+    fontFamily: fonts.medium,
+    fontSize: 11.5,
+    lineHeight: 15,
+    textAlign: "center",
+    alignSelf: "stretch",
+    includeFontPadding: false,
+  },
+  badge: {
+    position: "absolute",
+    top: -2,
+    right: -2,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  badgeText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 10.5,
+    lineHeight: 14,
     includeFontPadding: false,
   },
 });

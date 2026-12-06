@@ -15,6 +15,7 @@ const CACHE_MS = 45_000;
 export type PublicUserBadges = {
   badges: EarnedBadge[];
   featuredBadge: BadgeItem | null;
+  visibility: "visible" | "hidden";
 };
 
 export type BadgesState = {
@@ -55,6 +56,7 @@ const createInitialState = (): BadgesState => ({
     totalBadges: 0,
     unlockedCount: 0,
     inProgressCount: 0,
+    lockedCount: 0,
     completionPercentage: 0,
     streak: 1,
   },

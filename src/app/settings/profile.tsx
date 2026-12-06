@@ -1,5 +1,5 @@
 import { RADIUS } from "../../theme/radius";
-import { SairaText, SairaTextInput } from "../../components/ui/SairaText";
+import { SairaText } from "../../components/ui/SairaText";
 import React, {
   useCallback,
   useEffect,
@@ -7,29 +7,32 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { ActivityIndicator, Animated, Easing, Image, Keyboard, Pressable, TextInput, TextInputProps, View } from "react-native";
+import { ActivityIndicator, Alert, Animated, Easing, Image, Keyboard, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
+import { StatusBar } from "expo-status-bar";
 import { useFocusEffect, useRouter } from "expo-router";
 import {
-  ActionSheet,
   Avatar,
-  SheetAction,
-  Text,
-  Tint,
   fonts,
   secondaryFonts,
+  usePalette,
 } from "../../components/ui";
 import AppAlert from "../../components/common/AppAlert";
 import {
   ActionButton,
+  Divider,
+  Field,
   Page,
+  Setting,
+  SettingsGroup,
   SectionTitle,
 } from "../../components/settings/settings";
 import { alpha, makeUseStyles, useTheme } from "../../theme/theme";
 import { apiErrorMessage } from "../../lib/api/auth.api";
 import { userApi, UserProfile } from "../../lib/api/user.api";
 import { ProfileBadgesPreview } from "../../components/badges/ProfileBadgesPreview";
+import { ProfilePhotoActionSheet } from "../../components/profile/ProfilePhotoActionSheet";
 
 /* ───────────────────────── Form helpers ───────────────────────── */
 
@@ -58,15 +61,13 @@ const KEYS: FieldKey[] = [
 ];
 
 // Backend jo values accept karta hai wahi rakho (Swagger example: "Female")
-const GENDERS = ["Male", "Female", "Other"];
+// Keep option order and labels aligned with Client Web / backend enum values.
+const GENDERS = ["Female", "Male", "Other", "Prefer not to say"];
 
-const BIO_MAX = 120;
-const AVATAR = 96;
+const BIO_MAX = 160;
+const AVATAR = 72;
 /** Avatar ke peeche halka glow. Chahiye to true kar do. */
 const SHOW_HALO = false;
-const LABEL_W = 96;
-const BASE: Tint = ["#FFE8D6", "#C2410C"];
-
 const MONTHS = [
   "January",
   "February",
@@ -163,8 +164,9 @@ const getCompletion = (f: Form, p: UserProfile | null) => {
 ────────────────────────────────────────────────────────── */
 
 const useStyles = makeUseStyles((t) => ({
-  stack: { gap: 26, paddingBottom: 8 },
-  section: { gap: 4 },
+  stack: { gap: 18, paddingBottom: 8 },
+  section: { gap: 0 },
+  fieldWrap: { paddingVertical: 10 },
   footerRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -172,11 +174,21 @@ const useStyles = makeUseStyles((t) => ({
     width: "100%",
   },
 
-  /* Hero (koi card/box nahi) */
-  hero: { alignItems: "center" },
+  /* Compact profile identity card */
+  hero: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    padding: 14,
+    borderRadius: RADIUS.global,
+    borderWidth: 1,
+    borderColor: t.colors.hairline,
+    backgroundColor: t.colors.card,
+  },
+  heroInfo: { flex: 1, minWidth: 0, alignItems: "flex-start" },
   avatarStage: {
-    width: AVATAR + 40,
-    height: AVATAR + 40,
+    width: AVATAR + 10,
+    height: AVATAR + 10,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -214,7 +226,7 @@ const useStyles = makeUseStyles((t) => ({
     borderRadius: RADIUS.full,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: alpha("#000000", 0.35),
+    backgroundColor: alpha(t.colors.ink, 0.35),
   },
   camera: {
     position: "absolute",
@@ -235,7 +247,7 @@ const useStyles = makeUseStyles((t) => ({
     lineHeight: 24,
     color: t.colors.ink,
     includeFontPadding: false,
-    textAlign: "center",
+    textAlign: "left",
   },
   sumUser: {
     fontFamily: secondaryFonts.regular,
@@ -245,10 +257,10 @@ const useStyles = makeUseStyles((t) => ({
     includeFontPadding: false,
   },
   linkRow: {
-    marginTop: 10,
+    marginTop: 6,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    justifyContent: "flex-start",
     flexWrap: "wrap",
     columnGap: 18,
     rowGap: 6,
@@ -275,18 +287,25 @@ const useStyles = makeUseStyles((t) => ({
     width: 6,
     height: 6,
     borderRadius: RADIUS.full,
-    backgroundColor: "#F59E0B",
+    backgroundColor: t.colors.warning,
   },
   dirtyText: {
     fontFamily: fonts.medium,
     fontSize: 11.5,
     lineHeight: 16,
-    color: "#B45309",
+    color: t.colors.warning,
     includeFontPadding: false,
   },
 
   /* Slim completion (card nahi) */
-  slim: { gap: 8 },
+  slim: {
+    gap: 8,
+    padding: 14,
+    borderRadius: RADIUS.global,
+    borderWidth: 1,
+    borderColor: t.colors.hairline,
+    backgroundColor: t.colors.card,
+  },
   slimHead: {
     flexDirection: "row",
     alignItems: "center",
@@ -335,25 +354,22 @@ const useStyles = makeUseStyles((t) => ({
     overflow: "hidden",
   },
 
-  /* Row: label left | value right */
+  /* Stacked native form control */
   row: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    paddingVertical: 13,
-    paddingHorizontal: 16,
-    gap: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    gap: 6,
   },
-  rowCenter: { alignItems: "center" },
   rowFocused: { backgroundColor: alpha(t.colors.primary, 0.04) },
   rowDivider: {
     borderBottomWidth: 1,
     borderBottomColor: t.colors.hairline,
   },
   labelCol: {
-    width: LABEL_W,
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    justifyContent: "space-between",
+    gap: 8,
     minHeight: 20,
   },
   label: {
@@ -364,14 +380,27 @@ const useStyles = makeUseStyles((t) => ({
     includeFontPadding: false,
   },
   labelFocused: { color: t.colors.primary },
-  valueCol: { flex: 1, gap: 3 },
+  valueCol: { gap: 3 },
+  control: {
+    minHeight: 42,
+    justifyContent: "center",
+    paddingHorizontal: 11,
+    borderRadius: RADIUS.global,
+    borderWidth: 1,
+    borderColor: t.colors.hairline,
+    backgroundColor: alpha(t.colors.muted, 0.045),
+  },
+  controlFocused: {
+    borderColor: t.colors.primary,
+    backgroundColor: t.colors.card,
+  },
   input: {
     fontFamily: secondaryFonts.regular,
     fontSize: 14,
     lineHeight: 20,
-    minHeight: 20,
+    minHeight: 40,
     color: t.colors.ink,
-    paddingVertical: 0,
+    paddingVertical: 8,
     paddingHorizontal: 0,
     includeFontPadding: false,
   },
@@ -394,16 +423,17 @@ const useStyles = makeUseStyles((t) => ({
 
   /* Gender segmented (row ke right me) */
   seg: {
-    flex: 1,
     flexDirection: "row",
+    flexWrap: "wrap",
     padding: 3,
-    gap: 3,
+    gap: 5,
     borderRadius: RADIUS.global,
     backgroundColor: alpha(t.colors.muted, 0.1),
   },
   segItem: {
-    flex: 1,
-    height: 30,
+    minWidth: 62,
+    flexGrow: 1,
+    height: 32,
     borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
@@ -418,19 +448,23 @@ const useStyles = makeUseStyles((t) => ({
     color: t.colors.muted,
     includeFontPadding: false,
   },
-  segTextActive: { color: "#FFFFFF", fontFamily: fonts.semiBold },
+  segTextActive: { fontFamily: fonts.semiBold },
 
   /* Bio (stacked) */
-  bioWrap: { paddingVertical: 13, paddingHorizontal: 16, gap: 8 },
+  bioWrap: { paddingVertical: 10, paddingHorizontal: 0, gap: 8 },
   bioInput: {
-    minHeight: 76,
+    minHeight: 84,
     fontFamily: secondaryFonts.regular,
     fontSize: 14,
     lineHeight: 20,
     color: t.colors.ink,
-    paddingVertical: 0,
-    paddingHorizontal: 0,
-    textAlignVertical: "top",
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: RADIUS.global,
+    borderWidth: 1,
+    borderColor: t.colors.hairline,
+    backgroundColor: alpha(t.colors.muted, 0.045),
+    textAlign: "center",
     includeFontPadding: false,
   },
   bioFoot: { flexDirection: "row", alignItems: "center", gap: 10 },
@@ -457,7 +491,7 @@ const useStyles = makeUseStyles((t) => ({
     fontSize: 12,
     lineHeight: 17,
     color: t.colors.error,
-    textAlign: "center",
+    textAlignVertical: "top",
     includeFontPadding: false,
   },
   note: {
@@ -470,100 +504,13 @@ const useStyles = makeUseStyles((t) => ({
   },
 }));
 
-/* ───────────────────────── Row (label left, value right) ───────────────────────── */
-
-type RowProps = Omit<TextInputProps, "onChange"> & {
-  label: string;
-  verified?: boolean;
-  error?: string;
-  hint?: string;
-  last?: boolean;
-};
-
-function Row({
-  label,
-  verified,
-  error,
-  hint,
-  last,
-  editable = true,
-  style,
-  onFocus,
-  onBlur,
-  ...rest
-}: RowProps) {
-  const st = useStyles();
-  const { colors } = useTheme();
-  const ref = useRef<React.ElementRef<typeof TextInput>>(null);
-  const [focused, setFocused] = useState(false);
-  const on = focused && editable;
-
-  return (
-    <Pressable
-      onPress={() => ref.current?.focus()}
-      disabled={!editable}
-      style={[st.row, !last && st.rowDivider, on && st.rowFocused]}
-    >
-      <View style={st.labelCol}>
-        <SairaText
-          style={[
-            st.label,
-            on && st.labelFocused,
-            !!error && { color: colors.error },
-          ]}
-          numberOfLines={1}
-        >
-          {label}
-        </SairaText>
-        {verified ? (
-          <Ionicons name="shield-checkmark" size={12} color={colors.primary} />
-        ) : null}
-      </View>
-
-      <View style={st.valueCol}>
-        <View style={st.inputRowWrap}>
-          <SairaTextInput
-            ref={ref}
-            {...rest}
-            editable={editable}
-            selectionColor={colors.primary}
-            placeholderTextColor={alpha(colors.muted, 0.6)}
-            accessibilityLabel={label}
-            onFocus={(e) => {
-              setFocused(true);
-              onFocus?.(e);
-            }}
-            onBlur={(e) => {
-              setFocused(false);
-              onBlur?.(e);
-            }}
-            style={[st.input, { flex: 1 }, !editable && st.inputLocked, style]}
-          />
-          {!editable ? (
-            <Ionicons
-              name="lock-closed"
-              size={13}
-              color={alpha(colors.muted, 0.7)}
-            />
-          ) : null}
-        </View>
-
-        {error ? (
-          <SairaText style={st.fieldError}>{error}</SairaText>
-        ) : hint ? (
-          <SairaText style={st.hint}>{hint}</SairaText>
-        ) : null}
-      </View>
-    </Pressable>
-  );
-}
-
 /* ───────────────────────── Screen ───────────────────────── */
 
 export default function Profile() {
   const router = useRouter();
   const st = useStyles();
   const { colors } = useTheme();
+  const palette = usePalette();
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [form, setForm] = useState<Form>(toForm(null));
@@ -577,6 +524,7 @@ export default function Profile() {
   const [serverErr, setServerErr] = useState<Errors>({});
 
   const [sheet, setSheet] = useState(false);
+  const [confirmRemovePhoto, setConfirmRemovePhoto] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarErr, setAvatarErr] = useState<string | undefined>();
 
@@ -658,14 +606,13 @@ export default function Profile() {
 
   /* ── save: PATCH /users/profile ── */
   const submit = async () => {
-    if (saving) return;
+    if (saving || !dirty) return;
     Keyboard.dismiss();
     setTried(true);
     setApiErr(undefined);
     if (hasErrors) return;
 
-    // Kuch change nahi hua to bhi poora form bhejo (button hamesha active hai)
-    const keys = dirty ? changed : KEYS;
+    const keys = changed;
     const payload: Partial<Form> = {};
     keys.forEach((k) => {
       payload[k] = form[k].trim(); // "" = field hata do
@@ -745,6 +692,27 @@ export default function Profile() {
     }
   };
 
+  const requestRemoveAvatar = () => {
+    setSheet(false);
+    setTimeout(() => setConfirmRemovePhoto(true), 300);
+  };
+
+  const requestLeave = () => {
+    if (saving) return;
+    if (!dirty) {
+      router.back();
+      return;
+    }
+    Alert.alert(
+      "Discard unsaved changes?",
+      "Your profile edits have not been saved.",
+      [
+        { text: "Keep editing", style: "cancel" },
+        { text: "Discard", style: "destructive", onPress: () => router.back() },
+      ],
+    );
+  };
+
   const avatarUrl = profile?.avatar?.url;
   const displayName = form.fullName.trim() || profile?.fullName || "?";
   const joined = joinedLabel(profile?.createdAt);
@@ -759,6 +727,7 @@ export default function Profile() {
       icon="person-outline"
       title="Edit profile"
       subtitle="How others see you"
+      onBack={requestLeave}
       footer={
         <View style={st.footerRow}>
           <ActionButton
@@ -766,7 +735,7 @@ export default function Profile() {
             variant="ghost"
             flex={1}
             disabled={saving}
-            onPress={() => router.back()}
+            onPress={requestLeave}
           />
           <ActionButton
             label={saving ? "Saving..." : "Save changes"}
@@ -774,15 +743,16 @@ export default function Profile() {
             icon="checkmark"
             flex={1.4}
             loading={saving}
-            disabled={loading || !!loadErr}
+            disabled={loading || !!loadErr || !dirty || hasErrors}
             onPress={submit}
           />
         </View>
       }
     >
+      <StatusBar style={palette.isDarkBg ? "light" : "dark"} />
       {loading ? (
         <View style={st.center}>
-          <ActivityIndicator />
+          <ActivityIndicator color={palette.primary} />
         </View>
       ) : loadErr ? (
         <View style={st.center}>
@@ -811,8 +781,8 @@ export default function Profile() {
             },
           ]}
         >
-          {/* ── Hero: avatar seedha page par ── */}
-          <View style={st.hero}>
+          {/* Profile identity and photo actions */}
+          <View style={[st.hero, { backgroundColor: palette.card }]}>
             <View style={st.avatarStage}>
               {SHOW_HALO ? (
                 <>
@@ -834,60 +804,65 @@ export default function Profile() {
                 {avatarUrl ? (
                   <Image source={{ uri: avatarUrl }} style={st.avatarImg} />
                 ) : (
-                  <Avatar name={displayName} tint={BASE} size={AVATAR} />
+                  <Avatar
+                    name={displayName}
+                    tint={[alpha(palette.primary, 0.14), palette.primary]}
+                    size={AVATAR}
+                  />
                 )}
 
                 {avatarBusy ? (
                   <View style={st.avatarBusy}>
-                    <ActivityIndicator color="#FFFFFF" />
+                    <ActivityIndicator color={palette.onPrimary} />
                   </View>
                 ) : (
                   <View style={st.camera}>
-                    <Ionicons name="camera" size={14} color="#FFFFFF" />
+                    <Ionicons name="camera" size={14} color={palette.onPrimary} />
                   </View>
                 )}
               </Pressable>
             </View>
 
-            <SairaText style={st.sumName} numberOfLines={1}>
-              {displayName}
-            </SairaText>
-            <SairaText style={st.sumUser} numberOfLines={1}>
-              {profile?.username ? `@${profile.username}` : "No username yet"}
-            </SairaText>
-
-            <View style={st.linkRow}>
-              <Pressable
-                onPress={() => setSheet(true)}
-                disabled={avatarBusy}
-                accessibilityRole="button"
-                style={st.link}
-              >
-                <SairaText style={st.linkText}>Change photo</SairaText>
-              </Pressable>
-              {avatarUrl ? (
+            <View style={st.heroInfo}>
+              <SairaText style={st.sumName} numberOfLines={1}>
+                {displayName}
+              </SairaText>
+              <SairaText style={st.sumUser} numberOfLines={1}>
+                {profile?.username ? `@${profile.username}` : "No username yet"}
+              </SairaText>
+              <View style={st.linkRow}>
                 <Pressable
-                  onPress={removeAvatar}
+                  onPress={() => setSheet(true)}
                   disabled={avatarBusy}
                   accessibilityRole="button"
-                  accessibilityLabel="Remove photo"
                   style={st.link}
                 >
-                  <SairaText style={[st.linkText, st.linkDanger]}>Remove</SairaText>
+                  <SairaText style={st.linkText}>Change photo</SairaText>
                 </Pressable>
+                {avatarUrl ? (
+                  <Pressable
+                    onPress={requestRemoveAvatar}
+                    disabled={avatarBusy}
+                    accessibilityRole="button"
+                    accessibilityLabel="Remove photo"
+                    style={st.link}
+                  >
+                    <SairaText style={[st.linkText, st.linkDanger]}>Remove</SairaText>
+                  </Pressable>
+                ) : null}
+              </View>
+
+              {dirty ? (
+                <View style={st.dirtyRow}>
+                  <View style={st.dirtyDot} />
+                  <SairaText style={st.dirtyText}>Unsaved changes</SairaText>
+                </View>
+              ) : null}
+
+              {avatarErr ? (
+                <SairaText style={[st.error, { marginTop: 6 }]}>{avatarErr}</SairaText>
               ) : null}
             </View>
-
-            {dirty ? (
-              <View style={st.dirtyRow}>
-                <View style={st.dirtyDot} />
-                <SairaText style={st.dirtyText}>Unsaved changes</SairaText>
-              </View>
-            ) : null}
-
-            {avatarErr ? (
-              <SairaText style={[st.error, { marginTop: 10 }]}>{avatarErr}</SairaText>
-            ) : null}
           </View>
 
           {/* ── Slim completion ── */}
@@ -924,45 +899,57 @@ export default function Profile() {
           {/* ── Basic details ── */}
           <View style={st.section}>
             <SectionTitle title="Basic details" icon="person-outline" />
-            <View style={st.group}>
-              <Row
-                label="Name"
-                value={form.fullName}
-                onChangeText={set("fullName")}
-                error={shown("fullName")}
-                maxLength={40}
-                editable={!saving}
-                placeholder="Your name"
-              />
-              <Row
-                label="Username"
-                value={form.username}
-                onChangeText={set("username")}
-                error={shown("username")}
-                hint="3–20 letters, numbers, . or _"
-                autoCapitalize="none"
-                autoCorrect={false}
-                maxLength={20}
-                editable={!saving}
-                placeholder="Not added"
-              />
-              <Row
-                label="Birthday"
-                value={form.dob}
-                onChangeText={(t) => set("dob")(maskDob(t))}
-                error={shown("dob")}
-                hint="Format: YYYY-MM-DD"
-                keyboardType="number-pad"
-                maxLength={10}
-                editable={!saving}
-                placeholder="YYYY-MM-DD"
-              />
-
-              {/* Gender: label left, segmented right */}
-              <View style={[st.row, st.rowCenter]}>
-                <View style={st.labelCol}>
-                  <SairaText style={st.label}>Gender</SairaText>
-                </View>
+            <SettingsGroup>
+              <View style={st.fieldWrap}>
+                <Field
+                  icon="person-outline"
+                  label="Full name"
+                  value={form.fullName}
+                  onChangeText={set("fullName")}
+                  error={shown("fullName")}
+                  maxLength={40}
+                  editable={!saving}
+                  placeholder="Your name"
+                  selectionColor={palette.primary}
+                  returnKeyType="next"
+                />
+              </View>
+              <Divider />
+              <View style={st.fieldWrap}>
+                <Field
+                  icon="at-outline"
+                  label="Username"
+                  value={form.username}
+                  onChangeText={set("username")}
+                  error={shown("username")}
+                  hint="3–20 letters, numbers, . or _"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  maxLength={20}
+                  editable={!saving}
+                  placeholder="Not added"
+                  selectionColor={palette.primary}
+                  returnKeyType="next"
+                />
+              </View>
+              <Divider />
+              <View style={st.fieldWrap}>
+                <Field
+                  icon="calendar-outline"
+                  label="Birthday"
+                  value={form.dob}
+                  onChangeText={(value) => set("dob")(maskDob(value))}
+                  error={shown("dob")}
+                  hint="Format: YYYY-MM-DD"
+                  keyboardType="number-pad"
+                  maxLength={10}
+                  editable={!saving}
+                  placeholder="YYYY-MM-DD"
+                  selectionColor={palette.primary}
+                />
+              </View>
+              <Divider />
+              <Setting icon="male-female-outline" label="Gender" last>
                 <View style={st.seg}>
                   {GENDERS.map((g) => {
                     const active = form.gender === g;
@@ -970,88 +957,113 @@ export default function Profile() {
                       <Pressable
                         key={g}
                         disabled={saving}
-                        // dubara tap karne par hat jayega
                         onPress={() => set("gender")(active ? "" : g)}
                         accessibilityRole="radio"
-                        accessibilityState={{ selected: active }}
+                        accessibilityState={{ selected: active, disabled: saving }}
+                        accessibilityLabel={g}
                         style={[st.segItem, active && st.segItemActive]}
                       >
-                        <SairaText style={[st.segText, active && st.segTextActive]}>
+                        <SairaText style={[
+                          st.segText,
+                          active && st.segTextActive,
+                          active && { color: palette.onPrimary },
+                        ]}>
                           {g}
                         </SairaText>
                       </Pressable>
                     );
                   })}
                 </View>
-              </View>
-            </View>
+              </Setting>
+            </SettingsGroup>
           </View>
 
           {/* ── Contact ── */}
           <View style={st.section}>
             <SectionTitle title="Contact" icon="mail-outline" />
-            <View style={st.group}>
-              <Row
-                label="Email"
-                verified
-                value={profile?.email ?? ""}
-                editable={false}
-                hint="Your email is verified and can't be changed here."
-              />
-              <Row
-                label="Phone"
-                last
-                value={form.phone}
-                onChangeText={set("phone")}
-                error={shown("phone")}
-                keyboardType="phone-pad"
-                editable={!saving}
-                placeholder="Not added"
-              />
-            </View>
+            <SettingsGroup>
+              <View style={st.fieldWrap}>
+                <Field
+                  icon="mail-outline"
+                  label="Email address"
+                  value={profile?.email ?? ""}
+                  editable={false}
+                  hint="Your email is verified and can't be changed here."
+                  right={
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                      <Ionicons name="shield-checkmark" size={16} color={palette.primary} />
+                      <Ionicons name="lock-closed-outline" size={14} color={palette.muted} />
+                    </View>
+                  }
+                />
+              </View>
+              <Divider />
+              <View style={st.fieldWrap}>
+                <Field
+                  icon="call-outline"
+                  label="Phone number"
+                  value={form.phone}
+                  onChangeText={set("phone")}
+                  error={shown("phone")}
+                  keyboardType="phone-pad"
+                  editable={!saving}
+                  placeholder="Not added"
+                  selectionColor={palette.primary}
+                />
+              </View>
+            </SettingsGroup>
           </View>
 
           {/* ── Find me online ── */}
           <View style={st.section}>
             <SectionTitle title="Find me online" icon="globe-outline" />
-            <View style={st.group}>
-              <Row
-                label="Location"
-                value={form.location}
-                onChangeText={set("location")}
-                editable={!saving}
-                placeholder="Not added"
-              />
-              <Row
-                label="Website"
-                last
-                value={form.website}
-                onChangeText={set("website")}
-                error={shown("website")}
-                keyboardType="url"
-                autoCapitalize="none"
-                autoCorrect={false}
-                editable={!saving}
-                placeholder="https://example.com"
-              />
-            </View>
+            <SettingsGroup>
+              <View style={st.fieldWrap}>
+                <Field
+                  icon="location-outline"
+                  label="Location"
+                  value={form.location}
+                  onChangeText={set("location")}
+                  editable={!saving}
+                  placeholder="Not added"
+                  selectionColor={palette.primary}
+                />
+              </View>
+              <Divider />
+              <View style={st.fieldWrap}>
+                <Field
+                  icon="link-outline"
+                  label="Website"
+                  value={form.website}
+                  onChangeText={set("website")}
+                  error={shown("website")}
+                  keyboardType="url"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  editable={!saving}
+                  placeholder="https://example.com"
+                  selectionColor={palette.primary}
+                />
+              </View>
+            </SettingsGroup>
           </View>
 
           {/* ── About ── */}
           <View style={st.section}>
             <SectionTitle title="About" icon="document-text-outline" />
-            <View style={st.group}>
+            <SettingsGroup>
               <View style={st.bioWrap}>
-                <SairaTextInput
+                <Field
+                  icon="document-text-outline"
+                  label="About me"
                   value={form.bio}
-                  onChangeText={(t) => set("bio")(t.slice(0, BIO_MAX))}
+                  onChangeText={(value) => set("bio")(value.slice(0, BIO_MAX))}
                   multiline
                   editable={!saving}
-                  selectionColor={colors.primary}
+                  selectionColor={palette.primary}
                   placeholder="A short line about you"
-                  placeholderTextColor={alpha(colors.muted, 0.6)}
-                  accessibilityLabel="Bio"
-                  style={st.bioInput}
+                  hint={`${form.bio.length}/${BIO_MAX} characters`}
+                  accessibilityLabel="About me"
                 />
                 <View style={st.bioFoot}>
                   <View style={st.bioTrack}>
@@ -1061,18 +1073,15 @@ export default function Profile() {
                         {
                           width: `${bioPct}%`,
                           backgroundColor: bioNearLimit
-                            ? colors.error
-                            : colors.primary,
+                            ? palette.danger
+                            : palette.primary,
                         },
                       ]}
                     />
                   </View>
-                  <SairaText style={st.bioCount}>
-                    {form.bio.length}/{BIO_MAX}
-                  </SairaText>
                 </View>
               </View>
-            </View>
+            </SettingsGroup>
           </View>
 
           {apiErr ? <SairaText style={st.error}>{apiErr}</SairaText> : null}
@@ -1085,33 +1094,36 @@ export default function Profile() {
         </Animated.View>
       )}
 
-      {/* Photo options */}
-      <ActionSheet
+      {/* Photo actions */}
+      <ProfilePhotoActionSheet
         visible={sheet}
         onClose={() => setSheet(false)}
-        title="Profile photo"
-        subtitle="Choose how to update it"
-        avatar={<Avatar name={displayName} tint={BASE} size={42} />}
-      >
-        <SheetAction
-          icon="image"
-          label="Choose from gallery"
-          onPress={pickAvatar}
-        />
-        {avatarUrl ? (
-          <SheetAction
-            icon="trash"
-            label="Remove photo"
-            danger
-            onPress={removeAvatar}
-          />
-        ) : null}
-        <SheetAction
-          icon="close"
-          label="Cancel"
-          onPress={() => setSheet(false)}
-        />
-      </ActionSheet>
+        name={displayName}
+        hasPhoto={!!avatarUrl}
+        busy={avatarBusy}
+        onChoosePhoto={pickAvatar}
+        onRemovePhoto={requestRemoveAvatar}
+      />
+
+      <AppAlert
+        visible={confirmRemovePhoto}
+        type="warning"
+        title="Remove your profile photo?"
+        message="Your photo will be replaced with the default avatar. You can upload a new one anytime."
+        buttons={[
+          {
+            text: "Cancel",
+            variant: "secondary",
+            onPress: () => setConfirmRemovePhoto(false),
+          },
+          {
+            text: "Remove photo",
+            variant: "primary",
+            onPress: () => void removeAvatar(),
+          },
+        ]}
+        onClose={() => setConfirmRemovePhoto(false)}
+      />
 
       {/* Saved */}
       <AppAlert

@@ -29,7 +29,6 @@ let state: ChatLockState = {
 
 const listeners = new Set<() => void>();
 const waiters: PendingWaiter[] = [];
-let appLockTokenGetter: (() => string | null | undefined) | null = null;
 
 function notify() {
   for (const fn of listeners) {
@@ -53,24 +52,11 @@ function flushWaiters(chatId: string, token: string | null) {
   }
 }
 
-export function registerAppLockTokenGetter(
-  getter: (() => string | null | undefined) | null,
-): void {
-  appLockTokenGetter = getter;
-}
-
 function initUnlockBridge() {
   configureChatUnlock({
     getUnlockToken: (chatId) => {
       const direct = getChatUnlockToken(chatId);
       if (direct) return direct;
-      if (appLockTokenGetter) {
-        try {
-          return appLockTokenGetter() ?? null;
-        } catch {
-          return null;
-        }
-      }
       return null;
     },
     onChatLocked: (chatId) => {
@@ -145,11 +131,13 @@ export const chatLockManager = {
 
     setState({ verifying: true, error: null });
     try {
+      // A conversation PIN may exist without enabling this device's global
+      // App Lock. In that case, verify against the account conversation PIN.
       const res = await privacyApi.verifyLockPin({
         pin: cleanPin,
         chatId: cid !== "app" ? cid : undefined,
         scope: cid,
-      });
+      }, { deviceScoped: cid === "app" });
       const token = String(res.unlockToken || "").trim();
       if (token) {
         setChatUnlockToken(cid, token);

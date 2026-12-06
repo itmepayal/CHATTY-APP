@@ -9,8 +9,9 @@ import { alpha } from "../../theme/theme";
 import { Text, fonts, usePalette, secondaryFonts} from "../ui";
 import { DANGER } from "../settings/settings";
 import { useAppLock } from "../../hooks/useAppLock";
+import { privacyApi } from "../../lib/api/privacy.api";
 
-export type PinModalMode = "SETUP" | "CHANGE" | "DISABLE";
+export type PinModalMode = "SETUP" | "CHAT_SETUP" | "CHANGE" | "DISABLE";
 
 type Props = {
   mode: PinModalMode | null;
@@ -44,10 +45,13 @@ export function AppLockSetupModal({ mode, onClose, onSuccess }: Props) {
   if (!mode) return null;
 
   const isDisable = mode === "DISABLE";
+  const isChatSetup = mode === "CHAT_SETUP";
   const accent = isDisable ? DANGER : p.primary;
   const modeLabel =
     mode === "SETUP"
       ? "Set App Lock PIN"
+      : isChatSetup
+        ? "Lock Conversation"
       : mode === "CHANGE"
         ? "Change PIN"
         : "Turn Off App Lock";
@@ -60,7 +64,7 @@ export function AppLockSetupModal({ mode, onClose, onSuccess }: Props) {
     setErrorMsg(null);
 
     if (next.length === 4) {
-      if (mode === "SETUP") {
+      if (mode === "SETUP" || mode === "CHAT_SETUP") {
         if (step === "ENTER") {
           setFirstPin(next);
           setPin("");
@@ -72,10 +76,16 @@ export function AppLockSetupModal({ mode, onClose, onSuccess }: Props) {
             setStep("ENTER");
           } else {
             setBusy(true);
-            const ok = await setupPin(next, autoLockDuration);
+            const ok = mode === "CHAT_SETUP"
+              ? await privacyApi.setupLockPin({ pin: next, scope: "chat" }).then(() => true).catch(() => false)
+              : await setupPin(next, autoLockDuration);
             setBusy(false);
             if (ok) {
-              onSuccess("App Lock PIN configured successfully.");
+              onSuccess(
+                mode === "CHAT_SETUP"
+                  ? "Conversation PIN configured successfully."
+                  : "App Lock PIN configured successfully.",
+              );
             } else {
               setErrorMsg("Failed to save PIN.");
             }
@@ -137,6 +147,10 @@ export function AppLockSetupModal({ mode, onClose, onSuccess }: Props) {
   const titleText =
     isDisable
       ? "Enter PIN to Disable"
+      : isChatSetup
+        ? step === "CONFIRM"
+          ? "Confirm Conversation PIN"
+          : "Enter a 4-Digit PIN"
       : step === "VERIFY_OLD"
         ? "Enter Current PIN"
         : step === "CONFIRM"
@@ -146,6 +160,10 @@ export function AppLockSetupModal({ mode, onClose, onSuccess }: Props) {
   const subText =
     isDisable
       ? "Verify your PIN to turn off screen lock"
+      : isChatSetup
+        ? step === "CONFIRM"
+          ? "Re-enter the PIN to confirm"
+          : "Choose a PIN to protect this conversation"
       : step === "VERIFY_OLD"
         ? "Enter your current PIN to continue"
         : step === "CONFIRM"

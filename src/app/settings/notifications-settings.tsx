@@ -7,17 +7,21 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { ActivityIndicator, AppState, BackHandler, Image, Modal, Platform, Pressable, RefreshControl, StyleSheet, Switch, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
+import { ActivityIndicator, AppState, BackHandler, Image, Modal, Platform, Pressable, RefreshControl, StyleSheet, Switch, View, type StyleProp, type ViewStyle } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { alpha } from "../../theme/theme";
-import { Text, fonts, usePalette, secondaryFonts} from "../../components/ui";
+import { fonts, usePalette, secondaryFonts} from "../../components/ui";
 import {
   ActionButton,
   Banner,
   Gap,
   HeaderPill,
   Page,
+  SectionTitle,
+  Setting,
+  SettingsGroup,
+  type Tint,
   SUCCESS,
   WARN,
   DANGER,
@@ -57,18 +61,6 @@ import {
 import { useToast } from "../../hooks/useToast";
 
 /* ───────────────────────────── Constants ───────────────────────────── */
-
-const ACCENT = {
-  blue: "#2563EB",
-  green: "#059669",
-  teal: "#0D9488",
-  sky: "#0284C7",
-  violet: "#7C3AED",
-  amber: "#D97706",
-  pink: "#DB2777",
-  orange: "#EA580C",
-  red: "#DC2626",
-} as const;
 
 const PREVIEW_OPTIONS: readonly {
   id: PreviewPrivacy;
@@ -136,14 +128,7 @@ function Card({
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
-  const p = usePalette();
-  return (
-    <View
-      style={[st.card, { backgroundColor: p.card, borderColor: p.line }, style]}
-    >
-      {children}
-    </View>
-  );
+  return <SettingsGroup style={style}>{children}</SettingsGroup>;
 }
 
 function Divider({ inset = true }: { inset?: boolean }) {
@@ -160,8 +145,8 @@ function Divider({ inset = true }: { inset?: boolean }) {
 
 function IconTile({
   name,
-  color,
-  size = 36,
+  color: _color,
+  size = 34,
   muted = false,
 }: {
   name: IconName;
@@ -170,6 +155,7 @@ function IconTile({
   muted?: boolean;
 }) {
   const p = usePalette();
+  const color = p.primary;
   return (
     <View
       style={[
@@ -196,37 +182,26 @@ function Group({
   title,
   description,
   hint,
-  hintTone = "muted",
   children,
 }: {
   title: string;
   description?: string;
   hint?: string;
-  hintTone?: "muted" | "warn" | "primary";
   children: React.ReactNode;
 }) {
   const p = usePalette();
-  const hintColor =
-    hintTone === "warn" ? WARN : hintTone === "primary" ? p.primary : p.muted;
   return (
     <View style={st.group}>
-      <View style={st.groupHeader}>
-        <View style={st.groupHeaderTop}>
-          <SairaText style={[st.groupTitle, { color: p.text }]}>{title}</SairaText>
-          {hint ? (
-            <View
-              style={[st.hintPill, { backgroundColor: alpha(hintColor, 0.12) }]}
-            >
-              <SairaText style={[st.hintPillText, { color: hintColor }]}>
-                {hint}
-              </SairaText>
-            </View>
-          ) : null}
-        </View>
-        {description ? (
-          <SairaText style={[st.groupDesc, { color: p.muted }]}>{description}</SairaText>
-        ) : null}
-      </View>
+      <SectionTitle
+        title={title}
+        icon={title.toLowerCase().includes("sound") ? "volume-high-outline" : title.toLowerCase().includes("quiet") ? "moon-outline" : title.toLowerCase().includes("muted") ? "notifications-off-outline" : "notifications-outline"}
+        hint={hint}
+      />
+      {description ? (
+        <SairaText style={[st.groupDesc, { color: p.muted, marginBottom: 10 }]}>
+          {description}
+        </SairaText>
+      ) : null}
       {children}
     </View>
   );
@@ -234,7 +209,7 @@ function Group({
 
 function SwitchRow({
   icon,
-  color,
+  color: _color,
   label,
   sub,
   value,
@@ -243,7 +218,7 @@ function SwitchRow({
   mutedIcon,
 }: {
   icon: IconName;
-  color: string;
+  color?: string;
   label: string;
   sub?: string;
   value: boolean;
@@ -253,30 +228,31 @@ function SwitchRow({
 }) {
   const p = usePalette();
   return (
-    <View style={[st.row, disabled && { opacity: 0.5 }]}>
-      <IconTile name={icon} color={color} muted={mutedIcon} />
-      <View style={st.rowBody}>
-        <SairaText style={[st.rowLabel, { color: p.text }]}>{label}</SairaText>
-        {sub ? (
-          <SairaText style={[st.rowSub, { color: p.muted }]}>{sub}</SairaText>
-        ) : null}
-      </View>
-      <Switch
-        value={value}
-        disabled={disabled}
-        onValueChange={onValueChange}
-        trackColor={{ false: p.line, true: p.primary }}
-        thumbColor="#FFFFFF"
-        ios_backgroundColor={p.line}
-        accessibilityLabel={label}
-      />
-    </View>
+    <Setting
+      icon={icon}
+      tint={mutedIcon ? [p.surface, p.muted] as Tint : undefined}
+      label={label}
+      sub={sub}
+      disabled={disabled}
+      last
+      right={(
+        <Switch
+          value={value}
+          disabled={disabled}
+          onValueChange={onValueChange}
+          trackColor={{ false: p.line, true: p.primary }}
+          thumbColor="#FFFFFF"
+          ios_backgroundColor={p.line}
+          accessibilityLabel={label}
+        />
+      )}
+    />
   );
 }
 
 function SelectRow({
   icon,
-  color,
+  color: _color,
   label,
   sub,
   value,
@@ -284,7 +260,7 @@ function SelectRow({
   disabled,
 }: {
   icon: IconName;
-  color: string;
+  color?: string;
   label: string;
   sub?: string;
   value: string;
@@ -293,31 +269,21 @@ function SelectRow({
 }) {
   const p = usePalette();
   return (
-    <Pressable
-      onPress={onPress}
+    <Setting
+      icon={icon}
+      label={label}
+      sub={sub}
       disabled={disabled}
-      accessibilityRole="button"
+      last
+      onPress={onPress}
       accessibilityLabel={`${label}: ${value}`}
-      style={({ pressed }) => [
-        st.row,
-        disabled && { opacity: 0.5 },
-        pressed && { backgroundColor: alpha(p.primary, 0.05) },
-      ]}
-    >
-      <IconTile name={icon} color={color} />
-      <View style={st.rowBody}>
-        <SairaText style={[st.rowLabel, { color: p.text }]}>{label}</SairaText>
-        {sub ? (
-          <SairaText style={[st.rowSub, { color: p.muted }]}>{sub}</SairaText>
-        ) : null}
-      </View>
-      <View style={st.selectValueWrap}>
-        <SairaText style={[st.selectValue, { color: p.text2 }]} numberOfLines={1}>
-          {value}
-        </SairaText>
-        <Ionicons name="chevron-forward" size={16} color={p.muted} />
-      </View>
-    </Pressable>
+      right={(
+        <View style={st.selectValueWrap}>
+          <SairaText style={[st.selectValue, { color: p.text2 }]} numberOfLines={1}>{value}</SairaText>
+          <Ionicons name="chevron-forward" size={16} color={p.muted} />
+        </View>
+      )}
+    />
   );
 }
 
@@ -486,7 +452,8 @@ export default function NotificationsSettings() {
 
   const [permissionState, setPermissionState] =
     useState<NotificationPermissionState>("prompt");
-  const [showSavedFeedback, setShowSavedFeedback] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const [expiredSavedAt, setExpiredSavedAt] = useState<number | null>(null);
   const [isTesting, setIsTesting] = useState(false);
   const [testPreviewBanner, setTestPreviewBanner] = useState<{
     title: string;
@@ -500,9 +467,16 @@ export default function NotificationsSettings() {
     null | "start" | "end"
   >(null);
 
-  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const testTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ringtoneTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showSavedFeedback = Boolean(
+    lastSavedAt && lastSavedAt !== expiredSavedAt && !saving,
+  );
+
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(interval);
+  }, []);
 
   const showNotice = useCallback(
     (tone: Tone, text: string, durationMs = 3500) => {
@@ -513,18 +487,14 @@ export default function NotificationsSettings() {
     [toast],
   );
 
-  // "Saved" indicator only after an actual save completes
+  // Keep the saved indicator visible briefly after an actual save completes.
   useEffect(() => {
-    if (!lastSavedAt || saving) {
-      if (saving) setShowSavedFeedback(false);
-      return;
-    }
-    setShowSavedFeedback(true);
-    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
-    savedTimerRef.current = setTimeout(() => {
-      setShowSavedFeedback(false);
+    if (!lastSavedAt) return;
+    const timer = setTimeout(() => {
+      setExpiredSavedAt(lastSavedAt);
     }, 2000);
-  }, [lastSavedAt, saving]);
+    return () => clearTimeout(timer);
+  }, [lastSavedAt]);
 
   const syncPermission = useCallback(async () => {
     const next = await getNativeNotificationPermission();
@@ -543,9 +513,6 @@ export default function NotificationsSettings() {
     return true;
   }, [router]);
 
-  const handleBackRef = useRef(handleBack);
-  handleBackRef.current = handleBack;
-
   useFocusEffect(
     useCallback(() => {
       void notificationSettingsStore.loadSettings({ refresh: false });
@@ -558,7 +525,7 @@ export default function NotificationsSettings() {
       });
 
       const backSub = BackHandler?.addEventListener?.("hardwareBackPress", () =>
-        handleBackRef.current(),
+        handleBack(),
       );
 
       return () => {
@@ -566,11 +533,10 @@ export default function NotificationsSettings() {
         setPlayingRingtonePreview(false);
         appSub?.remove?.();
         backSub?.remove?.();
-        if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
         if (testTimerRef.current) clearTimeout(testTimerRef.current);
         if (ringtoneTimerRef.current) clearTimeout(ringtoneTimerRef.current);
       };
-    }, [syncPermission]),
+    }, [handleBack, syncPermission]),
   );
 
   /* ───────────── Handlers (logic unchanged) ───────────── */
@@ -852,7 +818,7 @@ export default function NotificationsSettings() {
       : settings.soundVolume) || 0,
   );
 
-  const heroColor = masterActive ? p.primary : WARN;
+  const heroColor = masterActive ? p.primary : p.muted;
 
   /* ───────────── Render ───────────── */
 
@@ -1104,12 +1070,10 @@ export default function NotificationsSettings() {
         title="Messages"
         description="Alerts for direct chats, groups, communities and mentions."
         hint={masterActive ? undefined : "Paused"}
-        hintTone="warn"
       >
         <Card>
           <SwitchRow
             icon="chatbubble-outline"
-            color={ACCENT.blue}
             label="Direct messages"
             sub="One-on-one personal conversations"
             value={preferences.messagesPersonal !== false}
@@ -1124,7 +1088,6 @@ export default function NotificationsSettings() {
           <Divider />
           <SwitchRow
             icon="people-outline"
-            color={ACCENT.green}
             label="Group messages"
             sub="New messages in groups you've joined"
             value={preferences.messagesGroup !== false}
@@ -1139,7 +1102,6 @@ export default function NotificationsSettings() {
           <Divider />
           <SwitchRow
             icon="globe-outline"
-            color={ACCENT.teal}
             label="Community messages"
             sub="Announcements and chats in communities. Saved on this device."
             value={localPrefs.messagesCommunity}
@@ -1154,7 +1116,6 @@ export default function NotificationsSettings() {
           <Divider />
           <SwitchRow
             icon="information-circle-outline"
-            color={ACCENT.sky}
             label="Broadcast announcements"
             sub="Important alerts from official community channels"
             value={preferences.systemAnnouncements !== false}
@@ -1169,7 +1130,6 @@ export default function NotificationsSettings() {
           <Divider />
           <SwitchRow
             icon="return-up-back-outline"
-            color={ACCENT.violet}
             label="Replies & quotes"
             sub="When someone replies directly to your message"
             value={preferences.messageReplies !== false}
@@ -1184,7 +1144,6 @@ export default function NotificationsSettings() {
           <Divider />
           <SwitchRow
             icon="at-outline"
-            color={ACCENT.amber}
             label="Mentions & @all"
             sub="When you're mentioned by username or with @all"
             value={preferences.messageMentions !== false}
@@ -1199,7 +1158,6 @@ export default function NotificationsSettings() {
           <Divider />
           <SwitchRow
             icon="happy-outline"
-            color={ACCENT.pink}
             label="Emoji reactions"
             sub="When members react to your messages"
             value={preferences.messageReactions !== false}
@@ -1214,7 +1172,6 @@ export default function NotificationsSettings() {
           <Divider />
           <SwitchRow
             icon="attach-outline"
-            color={ACCENT.orange}
             label="Media & attachments"
             sub="Photos, videos, voice notes and documents"
             value={preferences.mediaNotifications !== false}
@@ -1241,7 +1198,6 @@ export default function NotificationsSettings() {
                 ? "volume-high-outline"
                 : "volume-mute-outline"
             }
-            color={ACCENT.blue}
             mutedIcon={!settings.soundEnabled}
             label="Notification sounds"
             sub="Play a chime when messages and alerts arrive"
@@ -1320,7 +1276,6 @@ export default function NotificationsSettings() {
 
           <SelectRow
             icon="musical-notes-outline"
-            color={ACCENT.violet}
             label="Message sound"
             sub="Saved on this device"
             value={selectedMessageTone.name}
@@ -1330,7 +1285,6 @@ export default function NotificationsSettings() {
           <Divider />
           <SelectRow
             icon="call-outline"
-            color={ACCENT.green}
             label="Call ringtone"
             sub="Voice and video calls. Saved on this device."
             value={selectedCallTone.name}
@@ -1340,7 +1294,6 @@ export default function NotificationsSettings() {
           <Divider />
           <SwitchRow
             icon="phone-portrait-outline"
-            color={ACCENT.teal}
             label="Haptic vibration"
             sub="Vibrate when messages or calls arrive. Saved on this device."
             value={localPrefs.vibrationEnabled}
@@ -1356,7 +1309,7 @@ export default function NotificationsSettings() {
           <Divider inset={false} />
 
           <View style={st.testRow}>
-            <IconTile name="flask-outline" color={ACCENT.sky} />
+            <IconTile name="flask-outline" color={p.primary} />
             <View style={st.rowBody}>
               <SairaText style={[st.rowLabel, { color: p.text }]}>
                 Sound & alert test
@@ -1394,7 +1347,6 @@ export default function NotificationsSettings() {
                   ? "notifications-outline"
                   : "notifications-off-outline"
               }
-              color={ACCENT.blue}
               label="Desktop notifications"
               sub="Show system banners when Chatty is in the background"
               value={
@@ -1408,7 +1360,6 @@ export default function NotificationsSettings() {
           ) : (
             <SwitchRow
               icon="laptop-outline"
-              color={ACCENT.blue}
               mutedIcon
               label="Desktop notifications"
               sub="Only available in web browsers. Use push notifications below on mobile."
@@ -1439,7 +1390,6 @@ export default function NotificationsSettings() {
           <Divider />
           <SwitchRow
             icon="albums-outline"
-            color={ACCENT.violet}
             label="In-app banners"
             sub="Floating toasts and badge counts inside the app. Saved on this device."
             value={localPrefs.inAppNotifications}
@@ -1454,7 +1404,6 @@ export default function NotificationsSettings() {
           <Divider />
           <SwitchRow
             icon="paper-plane-outline"
-            color={ACCENT.orange}
             label="Push notifications"
             sub={
               Platform.OS === "web"
@@ -1654,7 +1603,6 @@ export default function NotificationsSettings() {
         <Card>
           <SwitchRow
             icon="moon-outline"
-            color={ACCENT.red}
             label="Do Not Disturb"
             sub="Temporarily silence alerts. Security alerts always bypass DND."
             value={preferences.dndEnabled}
@@ -1701,7 +1649,7 @@ export default function NotificationsSettings() {
                             preferences.dndUntil &&
                             Math.abs(
                               new Date(preferences.dndUntil).getTime() -
-                                Date.now() -
+                                now -
                                 opt.hours * 3600 * 1000,
                             ) < 180000,
                           );
@@ -1723,7 +1671,6 @@ export default function NotificationsSettings() {
           <Divider />
           <SwitchRow
             icon="calendar-outline"
-            color={ACCENT.amber}
             label="Scheduled quiet hours"
             sub="Silence non-critical alerts on a recurring schedule"
             value={preferences.quietHoursEnabled}
@@ -1855,7 +1802,6 @@ export default function NotificationsSettings() {
         title="Muted chats"
         description="Conversations and groups you've silenced."
         hint={totalMutedCount > 0 ? `${totalMutedCount} muted` : undefined}
-        hintTone="primary"
       >
         <Card>
           <View style={st.mutedWrap}>

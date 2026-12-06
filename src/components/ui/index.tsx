@@ -542,13 +542,22 @@ const useStyles = makeUseStyles((t) => {
       alignItems: "center",
       justifyContent: "center",
     },
+    actionIconPrimary: { backgroundColor: alpha(p.primary, 0.12) },
     actionIconDanger: { backgroundColor: p.dangerBg },
+    actionTextWrap: { flex: 1, minWidth: 0, marginLeft: 12 },
     actionText: {
       fontFamily: fonts.medium,
       fontSize: 13.5,
       lineHeight: 20,
       color: p.text,
-      marginLeft: 12,
+      includeFontPadding: false,
+    },
+    actionSub: {
+      fontFamily: secondaryFonts.regular,
+      fontSize: 11.5,
+      lineHeight: 16,
+      color: p.muted,
+      marginTop: 1,
       includeFontPadding: false,
     },
     actionTextDanger: { color: p.danger },
@@ -1225,10 +1234,14 @@ export function BottomSheet({
   visible,
   onClose,
   children,
+  sheetStyle,
+  bottomInset,
 }: {
   visible: boolean;
   onClose: () => void;
   children: React.ReactNode;
+  sheetStyle?: StyleProp<ViewStyle>;
+  bottomInset?: number;
 }) {
   const s = useStyles();
   const insets = useSafeAreaInsets();
@@ -1249,7 +1262,13 @@ export function BottomSheet({
           onPress={onClose}
           accessibilityLabel="Close menu"
         />
-        <View style={[s.sheet, { paddingBottom: insets.bottom + 16 }]}>
+        <View
+          style={[
+            s.sheet,
+            { paddingBottom: bottomInset ?? insets.bottom + 16 },
+            sheetStyle,
+          ]}
+        >
           <View style={s.grabber} />
           {children}
         </View>
@@ -1302,26 +1321,38 @@ export function ActionSheet({
 export function SheetAction({
   icon,
   label,
+  sub,
   onPress,
   danger,
+  primary,
+  disabled = false,
 }: {
   icon: IconName;
   label: string;
+  sub?: string;
   onPress: () => void;
   danger?: boolean;
+  primary?: boolean;
+  disabled?: boolean;
 }) {
   const s = useStyles();
   const p = usePalette();
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="button"
-      style={({ pressed }) => [s.action, pressed && s.rowPressed]}
+      accessibilityLabel={sub ? `${label}. ${sub}` : label}
+      accessibilityState={{ disabled }}
+      style={({ pressed }) => [s.action, disabled && { opacity: 0.55 }, pressed && !disabled && s.rowPressed]}
     >
-      <View style={[s.actionIcon, danger && s.actionIconDanger]}>
-        <Ionicons name={icon} size={17} color={danger ? p.danger : p.text2} />
+      <View style={[s.actionIcon, primary && s.actionIconPrimary, danger && s.actionIconDanger]}>
+        <Ionicons name={icon} size={17} color={danger ? p.danger : primary ? p.primary : p.text2} />
       </View>
-      <Text style={[s.actionText, danger && s.actionTextDanger]}>{label}</Text>
+      <View style={s.actionTextWrap}>
+        <Text style={[s.actionText, danger && s.actionTextDanger]}>{label}</Text>
+        {!!sub && <Text style={s.actionSub}>{sub}</Text>}
+      </View>
     </Pressable>
   );
 }

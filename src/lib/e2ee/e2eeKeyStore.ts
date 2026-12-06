@@ -2,14 +2,7 @@ import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
-  aesGcmDecrypt,
-  aesGcmEncrypt,
-  b64ToBytes,
-  bytesToB64,
-  bytesToUtf8,
   randomBytes,
-  randomIv,
-  utf8ToBytes,
 } from "./e2eeCrypto";
 
 const isNativeSecure = Platform.OS !== "web";
@@ -18,11 +11,11 @@ const PREFIX_KEY = "chatty_e2ee_key_";
 const PREFIX_KEY_HISTORY = "chatty_e2ee_khist_";
 const PREFIX_VAULT = "chatty_e2ee_vault_";
 const PREFIX_PLAINTEXT_CACHE = "chatty_e2ee_pt_";
-const PREFIX_PT_KEY = "chatty_e2ee_pt_key_";
 const PREFIX_PT_MSG = "chatty_e2ee_pt_m_";
 const PREFIX_PT_INDEX = "chatty_e2ee_pt_idx_";
 const PREFIX_KEYS_HEALTHY = "chatty_e2ee_healthy_";
-const MAX_PLAINTEXT_CACHE_ENTRIES = 500;
+const SECURE_STORAGE_ERROR =
+  "E2EE_SECURE_STORAGE_UNAVAILABLE: Chatty cannot access protected key storage on this device. Encryption is paused; your existing keys have not been replaced.";
 
 export interface MobileE2EEKeyVersionEntry {
   version: number;
@@ -64,9 +57,6 @@ export interface MobileE2EEKeyRecord {
 }
 
 const memoryPlaintextCache = new Map<string, string>();
-const cacheKeyMemory = new Map<string, Uint8Array>();
-const cacheKeyInFlight = new Map<string, Promise<Uint8Array | null>>();
-const cacheWriteQueues = new Map<string, Promise<unknown>>();
 
 function sanitizeIdForKey(userId: string): string {
   return String(userId).trim().replace(/[^a-zA-Z0-9._-]/g, "_");
@@ -88,26 +78,32 @@ function getStorageAdapter() {
 
 async function secureReadItemWithSource(
   key: string,
-): Promise<{ value: string | null; backend: "SecureStore" | "AsyncStorage" | "none" }> {
-  const asyncStore = getStorageAdapter();
-  if (isNativeSecure && typeof SecureStore?.getItemAsync === "function") {
-    try {
-      const val = await SecureStore.getItemAsync(key);
-      if (val !== null && val !== undefined) {
-        return { value: val, backend: "SecureStore" };
-      }
-    } catch {
-      // Fall through to AsyncStorage fallback
-    }
-  }
+): Promise<{ value: string | null; backend: "SecureStore" | "none" }> {
+  await assertSecureStorageAvailable();
+  let value: string | null;
   try {
-    const fallbackVal = (await asyncStore?.getItem?.(key)) ?? null;
-    return {
-      value: fallbackVal,
-      backend: fallbackVal !== null ? "AsyncStorage" : "none",
-    };
+    value = await SecureStore.getItemAsync(key);
   } catch {
-    return { value: null, backend: "none" };
+    throw new Error(SECURE_STORAGE_ERROR);
+  }
+  if (value !== null && value !== undefined) {
+    return { value, backend: "SecureStore" };
+  }
+
+  // Migrate an old ordinary-storage record only after secure write/read-back.
+  const legacyStore = getStorageAdapter();
+  const legacyValue = await legacyStore?.getItem?.(key);
+  if (legacyValue == null) return { value: null, backend: "none" };
+  try {
+    await SecureStore.setItemAsync(key, legacyValue, {
+      keychainAccessible: SecureStore.WHEN_UNLOCKED,
+    });
+    const verified = await SecureStore.getItemAsync(key);
+    if (verified !== legacyValue) throw new Error("Secure storage migration mismatch");
+    await legacyStore?.removeItem?.(key);
+    return { value: verified, backend: "SecureStore" };
+  } catch {
+    throw new Error(SECURE_STORAGE_ERROR);
   }
 }
 
@@ -119,21 +115,20 @@ async function secureReadItem(key: string): Promise<string | null> {
 async function secureWriteItemWithSource(
   key: string,
   value: string,
-): Promise<"SecureStore" | "AsyncStorage"> {
-  const asyncStore = getStorageAdapter();
-  if (isNativeSecure && typeof SecureStore?.setItemAsync === "function") {
-    try {
-      await SecureStore.setItemAsync(key, value, {
-        keychainAccessible: SecureStore.WHEN_UNLOCKED,
-      });
-      await asyncStore?.removeItem?.(key).catch(() => {});
-      return "SecureStore";
-    } catch {
-      // Fall back to AsyncStorage if SecureStore write fails (e.g. size/keystore issue)
+): Promise<"SecureStore"> {
+  await assertSecureStorageAvailable();
+  try {
+    await SecureStore.setItemAsync(key, value, {
+      keychainAccessible: SecureStore.WHEN_UNLOCKED,
+    });
+    if ((await SecureStore.getItemAsync(key)) !== value) {
+      throw new Error("Secure storage read-back mismatch");
     }
+    await getStorageAdapter()?.removeItem?.(key);
+    return "SecureStore";
+  } catch {
+    throw new Error(SECURE_STORAGE_ERROR);
   }
-  await asyncStore?.setItem?.(key, value);
-  return "AsyncStorage";
 }
 
 async function secureWriteItem(key: string, value: string): Promise<void> {
@@ -142,7 +137,7 @@ async function secureWriteItem(key: string, value: string): Promise<void> {
 
 function logKeyStoreDev(params: {
   action: "saveKeyRecord" | "getKeyRecord";
-  backend: "SecureStore" | "AsyncStorage" | "none";
+  backend: "SecureStore" | "none";
   present: boolean;
   hasPrivateJwk: boolean;
   hasPublicJwk: boolean;
@@ -154,15 +149,35 @@ function logKeyStoreDev(params: {
       ? Boolean(__DEV__)
       : process.env.NODE_ENV !== "production";
   if (!isDev || process.env.NODE_ENV === "test") return;
-  console.debug("[Mobile E2EE KeyStore]", params);
+  // Do not put account IDs or key-state breadcrumbs into application logs.
+  void params;
 }
 
 async function secureDeleteItem(key: string): Promise<void> {
   const asyncStore = getStorageAdapter();
-  if (isNativeSecure && typeof SecureStore?.deleteItemAsync === "function") {
-    await SecureStore.deleteItemAsync(key).catch(() => {});
+  await assertSecureStorageAvailable();
+  try {
+    await SecureStore.deleteItemAsync(key);
+    await asyncStore?.removeItem?.(key);
+  } catch {
+    throw new Error(SECURE_STORAGE_ERROR);
   }
-  await asyncStore?.removeItem?.(key).catch(() => {});
+}
+
+export async function assertSecureStorageAvailable(): Promise<void> {
+  if (
+    !isNativeSecure ||
+    typeof SecureStore?.isAvailableAsync !== "function" ||
+    typeof SecureStore?.getItemAsync !== "function" ||
+    typeof SecureStore?.setItemAsync !== "function"
+  ) {
+    throw new Error(SECURE_STORAGE_ERROR);
+  }
+  try {
+    if (!(await SecureStore.isAvailableAsync())) throw new Error("Unavailable");
+  } catch {
+    throw new Error(SECURE_STORAGE_ERROR);
+  }
 }
 
 function makeHistoryEntryKey(uid: string, entry: MobileE2EEKeyVersionEntry): string {
@@ -206,7 +221,6 @@ export const saveKeyRecord = async (
     publicJwk: MobileE2EEKeyRecord["publicJwk"];
     version?: number;
     history?: MobileE2EEKeyVersionEntry[];
-    overwriteHistory?: boolean;
   },
 ): Promise<MobileE2EEKeyRecord> => {
   if (!userId) throw new Error("userId is required to persist keys.");
@@ -216,9 +230,7 @@ export const saveKeyRecord = async (
 
   const uid = String(userId);
   const storageKey = `${PREFIX_KEY}${sanitizeIdForKey(uid)}`;
-  const existing = record.overwriteHistory
-    ? null
-    : await getKeyRecord(uid).catch(() => null);
+  const existing = await getKeyRecord(uid);
 
   const mergedHistory = dedupeHistory(
     Array.isArray(record.history)
@@ -233,15 +245,6 @@ export const saveKeyRecord = async (
     const hKey = makeHistoryEntryKey(uid, entry);
     historyKeys.push(hKey);
     await secureWriteItem(hKey, JSON.stringify(entry));
-  }
-
-  if (existing?.historyKeys?.length) {
-    const keepSet = new Set(historyKeys);
-    for (const oldKey of existing.historyKeys) {
-      if (!keepSet.has(oldKey)) {
-        await secureDeleteItem(oldKey);
-      }
-    }
   }
 
   const normalizedPrivateJwk: MobileE2EEKeyRecord["privateJwk"] = {
@@ -268,6 +271,14 @@ export const saveKeyRecord = async (
 
   const serializedPayload = JSON.stringify(diskPayload);
   const backend = await secureWriteItemWithSource(storageKey, serializedPayload);
+  // Replace the manifest before pruning prior entries. If any earlier write
+  // fails, the old main record and all of its history remain usable.
+  if (existing?.historyKeys?.length) {
+    const keepSet = new Set(historyKeys);
+    for (const oldKey of existing.historyKeys) {
+      if (!keepSet.has(oldKey)) await secureDeleteItem(oldKey);
+    }
+  }
   logKeyStoreDev({
     action: "saveKeyRecord",
     backend,
@@ -296,7 +307,7 @@ export const rotateKeyRecord = async (
   },
 ): Promise<MobileE2EEKeyRecord> => {
   const uid = String(userId);
-  const existing = await getKeyRecord(uid).catch(() => null);
+  const existing = await getKeyRecord(uid);
   const history = Array.isArray(existing?.history) ? [...existing.history] : [];
 
   if (existing?.privateJwk && existing?.publicJwk) {
@@ -327,7 +338,6 @@ export const rotateKeyRecord = async (
     publicJwk: next.publicJwk,
     version,
     history,
-    overwriteHistory: true,
   });
 };
 
@@ -341,9 +351,8 @@ export const getKeyRecord = async (
   const uid = String(userId);
   const storageKey = `${PREFIX_KEY}${sanitizeIdForKey(uid)}`;
 
-  try {
-    const { value: raw, backend } = await secureReadItemWithSource(storageKey);
-    if (!raw) {
+  const { value: raw, backend } = await secureReadItemWithSource(storageKey);
+  if (!raw) {
       logKeyStoreDev({
         action: "getKeyRecord",
         backend,
@@ -353,9 +362,14 @@ export const getKeyRecord = async (
         byteLength: 0,
         version: null,
       });
-      return null;
-    }
-    const parsed = JSON.parse(raw) as MobileE2EEKeyRecord;
+    return null;
+  }
+  let parsed: MobileE2EEKeyRecord;
+  try {
+    parsed = JSON.parse(raw) as MobileE2EEKeyRecord;
+  } catch {
+    throw new Error("E2EE_KEY_RECORD_INVALID: Stored encryption identity is unreadable; it was not replaced.");
+  }
     logKeyStoreDev({
       action: "getKeyRecord",
       backend,
@@ -373,13 +387,14 @@ export const getKeyRecord = async (
 
     if (Array.isArray(parsed.historyKeys)) {
       for (const hKey of parsed.historyKeys) {
+        const hRaw = await secureReadItem(hKey);
+        if (!hRaw) {
+          throw new Error("E2EE_KEY_HISTORY_MISSING: A previous key version is unavailable; encryption is paused to preserve access to history.");
+        }
         try {
-          const hRaw = await secureReadItem(hKey);
-          if (hRaw) {
-            loadedHistory.push(JSON.parse(hRaw) as MobileE2EEKeyVersionEntry);
-          }
+          loadedHistory.push(JSON.parse(hRaw) as MobileE2EEKeyVersionEntry);
         } catch {
-          // ignore single corrupt history item
+          throw new Error("E2EE_KEY_HISTORY_INVALID: A previous key version is unreadable; encryption is paused to preserve history.");
         }
       }
     }
@@ -388,10 +403,6 @@ export const getKeyRecord = async (
       ...parsed,
       history: dedupeHistory(loadedHistory),
     };
-  } catch (err) {
-    console.warn(`[Mobile E2EE KeyStore] Failed to get key for ${uid}:`, err);
-    return null;
-  }
 };
 
 /**
@@ -411,20 +422,13 @@ export const deleteKeyRecord = async (userId: string): Promise<void> => {
   const uid = String(userId);
   const keyStorageKey = `${PREFIX_KEY}${sanitizeIdForKey(uid)}`;
 
-  try {
-    const existing = await getKeyRecord(uid).catch(() => null);
-    if (existing?.historyKeys?.length) {
-      for (const hKey of existing.historyKeys) {
-        await secureDeleteItem(hKey);
-      }
+  const existing = await getKeyRecord(uid);
+  if (existing?.historyKeys?.length) {
+    for (const hKey of existing.historyKeys) {
+      await secureDeleteItem(hKey);
     }
-    await secureDeleteItem(keyStorageKey);
-  } catch (err) {
-    console.warn(
-      `[Mobile E2EE KeyStore] Failed to delete key for ${uid}:`,
-      err,
-    );
   }
+  await secureDeleteItem(keyStorageKey);
 
   await deleteRecoveryKey(uid);
   await setKeysHealthyFlag(uid, false);
@@ -441,14 +445,7 @@ export const saveRecoveryKey = async (
   const uid = String(userId);
   const vaultKey = `${PREFIX_VAULT}${sanitizeIdForKey(uid)}`;
 
-  try {
-    await secureWriteItem(vaultKey, recoveryKey);
-  } catch (err) {
-    console.warn(
-      `[Mobile E2EE KeyStore] Failed to save vault key for ${uid}:`,
-      err,
-    );
-  }
+  await secureWriteItem(vaultKey, recoveryKey);
 };
 
 /**
@@ -461,15 +458,7 @@ export const getRecoveryKey = async (
   const uid = String(userId);
   const vaultKey = `${PREFIX_VAULT}${sanitizeIdForKey(uid)}`;
 
-  try {
-    return await secureReadItem(vaultKey);
-  } catch (err) {
-    console.warn(
-      `[Mobile E2EE KeyStore] Failed to get vault key for ${uid}:`,
-      err,
-    );
-    return null;
-  }
+  return secureReadItem(vaultKey);
 };
 
 /**
@@ -480,14 +469,7 @@ export const deleteRecoveryKey = async (userId: string): Promise<void> => {
   const uid = String(userId);
   const vaultKey = `${PREFIX_VAULT}${sanitizeIdForKey(uid)}`;
 
-  try {
-    await secureDeleteItem(vaultKey);
-  } catch (err) {
-    console.warn(
-      `[Mobile E2EE KeyStore] Failed to delete vault key for ${uid}:`,
-      err,
-    );
-  }
+  await secureDeleteItem(vaultKey);
 };
 
 /**
@@ -499,57 +481,10 @@ export const clearAllKeys = async (userId?: string): Promise<void> => {
   }
 };
 
-/* ---------------- ENCRYPTED & SERIALIZED LOCAL PLAINTEXT CACHE ---------------- */
-
-function enqueueCacheOp<T>(uid: string, op: () => Promise<T>): Promise<T> {
-  const prev = cacheWriteQueues.get(uid) ?? Promise.resolve();
-  const next = prev.then(op, op);
-  cacheWriteQueues.set(
-    uid,
-    next.catch(() => undefined),
-  );
-  return next;
-}
-
-async function getOrCreateCacheKey(uid: string): Promise<Uint8Array | null> {
-  const mem = cacheKeyMemory.get(uid);
-  if (mem && mem.length === 32) return mem;
-
-  const existingPromise = cacheKeyInFlight.get(uid);
-  if (existingPromise) return existingPromise;
-
-  const p = (async () => {
-    try {
-      const keyStorage = `${PREFIX_PT_KEY}${sanitizeIdForKey(uid)}`;
-      const existingB64 = await secureReadItem(keyStorage);
-      if (existingB64) {
-        const bytes = b64ToBytes(existingB64);
-        if (bytes.length === 32) {
-          cacheKeyMemory.set(uid, bytes);
-          return bytes;
-        }
-      }
-      const created = randomBytes(32);
-      await secureWriteItem(keyStorage, bytesToB64(created));
-      cacheKeyMemory.set(uid, created);
-      return created;
-    } catch {
-      return null;
-    } finally {
-      cacheKeyInFlight.delete(uid);
-    }
-  })();
-
-  cacheKeyInFlight.set(uid, p);
-  return p;
-}
+/* ---------------- IN-MEMORY PLAINTEXT CACHE ---------------- */
 
 function getMsgBlobKey(uid: string, mid: string): string {
   return `${PREFIX_PT_MSG}${sanitizeIdForKey(uid)}_${sanitizeIdForKey(mid)}`;
-}
-
-function getMsgIndexKey(uid: string): string {
-  return `${PREFIX_PT_INDEX}${sanitizeIdForKey(uid)}`;
 }
 
 export const getCachedPlaintext = async (
@@ -557,54 +492,7 @@ export const getCachedPlaintext = async (
   messageId: string,
 ): Promise<string | null> => {
   if (!userId || !messageId) return null;
-  const uid = String(userId);
-  const mid = String(messageId);
-  const memKey = `${uid}:${mid}`;
-  if (memoryPlaintextCache.has(memKey)) {
-    return memoryPlaintextCache.get(memKey) ?? null;
-  }
-
-  try {
-    const asyncStore = getStorageAdapter();
-    if (!asyncStore?.getItem) return null;
-
-    const encBlobRaw = await asyncStore.getItem(getMsgBlobKey(uid, mid));
-    if (encBlobRaw) {
-      const parsed = JSON.parse(encBlobRaw) as {
-        v?: number;
-        iv?: string;
-        ct?: string;
-      };
-      if (parsed?.iv && parsed?.ct) {
-        const cacheKey = await getOrCreateCacheKey(uid);
-        if (cacheKey) {
-          const plainBytes = aesGcmDecrypt(
-            cacheKey,
-            b64ToBytes(parsed.iv),
-            b64ToBytes(parsed.ct),
-          );
-          const decoded = bytesToUtf8(plainBytes);
-          memoryPlaintextCache.set(memKey, decoded);
-          return decoded;
-        }
-      }
-    }
-
-    // Legacy unencrypted map fallback (read-only)
-    const legacyRaw = await asyncStore.getItem(
-      `${PREFIX_PLAINTEXT_CACHE}${sanitizeIdForKey(uid)}`,
-    );
-    if (legacyRaw) {
-      const legacyParsed = JSON.parse(legacyRaw) as Record<string, string>;
-      if (typeof legacyParsed[mid] === "string") {
-        memoryPlaintextCache.set(memKey, legacyParsed[mid]);
-        return legacyParsed[mid];
-      }
-    }
-    return null;
-  } catch {
-    return null;
-  }
+  return memoryPlaintextCache.get(`${String(userId)}:${String(messageId)}`) ?? null;
 };
 
 export const setCachedPlaintext = async (
@@ -613,55 +501,7 @@ export const setCachedPlaintext = async (
   plaintext: string,
 ): Promise<void> => {
   if (!userId || !messageId || typeof plaintext !== "string") return;
-  const uid = String(userId);
-  const mid = String(messageId);
-  memoryPlaintextCache.set(`${uid}:${mid}`, plaintext);
-
-  await enqueueCacheOp(uid, async () => {
-    try {
-      const asyncStore = getStorageAdapter();
-      if (!asyncStore?.setItem) return;
-      const cacheKey = await getOrCreateCacheKey(uid);
-      if (!cacheKey) return;
-
-      const iv = randomIv();
-      const ct = aesGcmEncrypt(cacheKey, iv, utf8ToBytes(plaintext));
-      const blob = JSON.stringify({
-        v: 1,
-        iv: bytesToB64(iv),
-        ct: bytesToB64(ct),
-      });
-      await asyncStore.setItem(getMsgBlobKey(uid, mid), blob);
-
-      const idxKey = getMsgIndexKey(uid);
-      const rawIdx = await asyncStore.getItem?.(idxKey);
-      let indexList: string[] = [];
-      if (rawIdx) {
-        try {
-          const parsed = JSON.parse(rawIdx);
-          if (Array.isArray(parsed)) indexList = parsed.map(String);
-        } catch {
-          indexList = [];
-        }
-      }
-      indexList = indexList.filter((id) => id !== mid);
-      indexList.push(mid);
-
-      if (indexList.length > MAX_PLAINTEXT_CACHE_ENTRIES) {
-        const evicted = indexList.splice(
-          0,
-          indexList.length - MAX_PLAINTEXT_CACHE_ENTRIES,
-        );
-        for (const oldMid of evicted) {
-          memoryPlaintextCache.delete(`${uid}:${oldMid}`);
-          await asyncStore.removeItem?.(getMsgBlobKey(uid, oldMid)).catch(() => {});
-        }
-      }
-      await asyncStore.setItem(idxKey, JSON.stringify(indexList));
-    } catch {
-      // ignore cache write failure
-    }
-  });
+  memoryPlaintextCache.set(`${String(userId)}:${String(messageId)}`, plaintext);
 };
 
 export const rekeyCachedPlaintext = async (
@@ -683,14 +523,6 @@ export const rekeyCachedPlaintext = async (
   }
   if (oldKey && oldKey !== newKey) {
     memoryPlaintextCache.delete(`${uid}:${oldKey}`);
-    await enqueueCacheOp(uid, async () => {
-      try {
-        const asyncStore = getStorageAdapter();
-        await asyncStore?.removeItem?.(getMsgBlobKey(uid, oldKey));
-      } catch {
-        // ignore
-      }
-    });
   }
 };
 
@@ -728,40 +560,34 @@ export const setKeysHealthyFlag = async (
 export const clearPlaintextCache = async (userId?: string): Promise<void> => {
   if (!userId) {
     memoryPlaintextCache.clear();
-    cacheKeyMemory.clear();
     return;
   }
   const uid = String(userId);
   for (const key of [...memoryPlaintextCache.keys()]) {
     if (key.startsWith(`${uid}:`)) memoryPlaintextCache.delete(key);
   }
-  cacheKeyMemory.delete(uid);
-
-  await enqueueCacheOp(uid, async () => {
+  // Purge persisted cache records from older releases, including the legacy
+  // plaintext map. New versions never persist decrypted message text.
+  const asyncStore = getStorageAdapter();
+  const idxKey = `${PREFIX_PT_INDEX}${sanitizeIdForKey(uid)}`;
+  let rawIdx: string | null = null;
+  try {
+    rawIdx = (await asyncStore?.getItem?.(idxKey)) ?? null;
+  } catch {
+    // Continue best-effort cleanup of known legacy cache keys.
+  }
+  if (rawIdx) {
     try {
-      const asyncStore = getStorageAdapter();
-      if (!asyncStore) return;
-      const idxKey = getMsgIndexKey(uid);
-      const rawIdx = await asyncStore.getItem?.(idxKey);
-      if (rawIdx) {
-        try {
-          const parsed = JSON.parse(rawIdx);
-          if (Array.isArray(parsed)) {
-            for (const mid of parsed) {
-              await asyncStore.removeItem?.(getMsgBlobKey(uid, String(mid))).catch(() => {});
-            }
-          }
-        } catch {
-          // ignore
+      const parsed: unknown = JSON.parse(rawIdx);
+      if (Array.isArray(parsed)) {
+        for (const mid of parsed) {
+          await asyncStore?.removeItem?.(getMsgBlobKey(uid, String(mid)));
         }
       }
-      await asyncStore.removeItem?.(idxKey).catch(() => {});
-      await asyncStore.removeItem
-        ?.(`${PREFIX_PLAINTEXT_CACHE}${sanitizeIdForKey(uid)}`)
-        .catch(() => {});
-      await secureDeleteItem(`${PREFIX_PT_KEY}${sanitizeIdForKey(uid)}`);
     } catch {
-      // ignore
+      // Continue to remove the index and legacy aggregate below.
     }
-  });
+  }
+  await asyncStore?.removeItem?.(idxKey);
+  await asyncStore?.removeItem?.(`${PREFIX_PLAINTEXT_CACHE}${sanitizeIdForKey(uid)}`);
 };

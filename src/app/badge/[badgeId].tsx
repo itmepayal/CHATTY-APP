@@ -11,13 +11,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { BadgeArtwork } from "../../components/badges/BadgeArtwork";
 import {
-  HeaderButton,
   Screen,
-  ScreenTop,
   fonts,
   usePalette,
-  useScrolled,
 } from "../../components/ui";
+import { ScreenHeader, Setting, SettingsGroup } from "../../components/settings/settings";
 import { SairaText } from "../../components/ui/SairaText";
 import { useToast } from "../../hooks/useToast";
 import {
@@ -46,25 +44,14 @@ function DetailInfoRow({
   title,
   value,
   icon,
+  last,
 }: {
   title: string;
   value: string;
   icon: keyof typeof Ionicons.glyphMap;
+  last?: boolean;
 }) {
-  const p = usePalette();
-  return (
-    <View style={s.infoRow}>
-      <Ionicons name={icon} size={18} color={p.primary} />
-      <View style={{ flex: 1 }}>
-        <SairaText style={{ color: p.text, fontFamily: fonts.semiBold }}>
-          {title}
-        </SairaText>
-        <SairaText style={{ color: p.muted, fontSize: 13 }}>
-          {value}
-        </SairaText>
-      </View>
-    </View>
-  );
+  return <Setting icon={icon} label={title} sub={value} last={last} />;
 }
 
 export default function BadgeDetailScreen() {
@@ -86,7 +73,6 @@ export default function BadgeDetailScreen() {
   const [detail, setDetail] = useState<BadgeItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const { scrolled, onScroll } = useScrolled();
 
   useEffect(() => {
     mountedRef.current = true;
@@ -219,28 +205,36 @@ export default function BadgeDetailScreen() {
   };
 
   const showNonBlockingError = Boolean(error && !award);
+  const detailRows = badge
+    ? [
+        { title: "How to earn it", value: badge.criteria?.description || "No requirement details were provided.", icon: "checkmark-circle-outline" as const },
+        ...(badge.criteria?.threshold != null ? [{ title: "Target", value: String(badge.criteria.threshold), icon: "flag-outline" as const }] : []),
+        ...(award?.unlockedAt ? [{ title: "Earned on", value: new Date(award.unlockedAt).toLocaleDateString(), icon: "calendar-outline" as const }] : []),
+        ...(badge.rewards?.coins ? [{ title: "Coin reward", value: `${badge.rewards.coins} coins`, icon: "sparkles-outline" as const }] : []),
+        ...(badge.rewards?.title ? [{ title: "Profile title", value: badge.rewards.title, icon: "ribbon-outline" as const }] : []),
+      ]
+    : [];
 
   return (
     <Screen>
-      <ScreenTop
+      <ScreenHeader
+        icon="ribbon-outline"
         title="Badge details"
         subtitle={badge?.category?.replaceAll("_", " ") || "Achievement"}
-        scrolled={scrolled}
-        actions={
-          <HeaderButton icon="arrow-back" label="Go back" onPress={goBack} />
-        }
+        onBack={goBack}
       />
       <ScrollView
         contentContainerStyle={s.content}
         showsVerticalScrollIndicator={false}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
       >
         {loading && !badge ? (
-          <ActivityIndicator color={p.primary} style={{ marginTop: 44 }} />
+          <View style={[s.loadingState, { backgroundColor: p.card, borderColor: p.line }]}>
+            <ActivityIndicator color={p.primary} />
+            <SairaText style={{ color: p.muted }}>Loading badge details…</SairaText>
+          </View>
         ) : badge ? (
           <>
-            <View
+            <SettingsGroup
               style={[
                 s.hero,
                 {
@@ -249,7 +243,7 @@ export default function BadgeDetailScreen() {
                 },
               ]}
             >
-              <BadgeArtwork badge={badge} size={112} muted={!award} />
+              <BadgeArtwork badge={badge} size={64} muted={!award} />
               <SairaText style={[s.name, { color: p.text }]}>
                 {badge.name}
               </SairaText>
@@ -269,52 +263,18 @@ export default function BadgeDetailScreen() {
                   <DetailPill text="Featured" tone={p.primary} />
                 ) : null}
               </View>
-            </View>
+            </SettingsGroup>
 
-            <View
-              style={[
-                s.infoCard,
-                { backgroundColor: p.card, borderColor: p.line },
-              ]}
-            >
-              <DetailInfoRow
-                title="How to earn it"
-                value={
-                  badge.criteria?.description ||
-                  "No requirement details were provided."
-                }
-                icon="checkmark-circle-outline"
-              />
-              {badge.criteria?.threshold != null ? (
+            <SettingsGroup>
+              {detailRows.map((row, index) => (
                 <DetailInfoRow
-                  title="Target"
-                  value={String(badge.criteria.threshold)}
-                  icon="flag-outline"
+                  key={row.title}
+                  {...row}
+                  last={index === detailRows.length - 1 && (Boolean(award) || !achievement)}
                 />
-              ) : null}
-              {award?.unlockedAt ? (
-                <DetailInfoRow
-                  title="Earned on"
-                  value={new Date(award.unlockedAt).toLocaleDateString()}
-                  icon="calendar-outline"
-                />
-              ) : null}
-              {badge.rewards?.coins ? (
-                <DetailInfoRow
-                  title="Coin reward"
-                  value={`${badge.rewards.coins} coins`}
-                  icon="sparkles-outline"
-                />
-              ) : null}
-              {badge.rewards?.title ? (
-                <DetailInfoRow
-                  title="Profile title"
-                  value={badge.rewards.title}
-                  icon="ribbon-outline"
-                />
-              ) : null}
+              ))}
               {!award && achievement ? (
-                <>
+                <View style={s.progressWrap}>
                   <View style={[s.progressTrack, { backgroundColor: p.line }]}>
                     <View
                       style={[
@@ -330,9 +290,9 @@ export default function BadgeDetailScreen() {
                     {achievement.currentProgress} / {achievement.targetProgress}{" "}
                     progress · {achievement.percentage}%
                   </SairaText>
-                </>
+                </View>
               ) : null}
-            </View>
+            </SettingsGroup>
 
             {isOwner && award ? (
               <Pressable
@@ -407,16 +367,14 @@ const s = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 32,
-    gap: 14,
+    gap: 12,
   },
   hero: {
     alignItems: "center",
-    borderWidth: 1,
-    borderRadius: RADIUS.global,
-    padding: 24,
-    gap: 10,
+    padding: 16,
+    gap: 8,
   },
-  name: { fontFamily: fonts.bold, fontSize: 23, textAlign: "center" },
+  name: { fontFamily: fonts.semiBold, fontSize: 18, textAlign: "center" },
   chips: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -425,14 +383,8 @@ const s = StyleSheet.create({
     marginTop: 3,
   },
   pill: { borderRadius: RADIUS.global, paddingHorizontal: 11, paddingVertical: 6 },
-  infoCard: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADIUS.global,
-    padding: 15,
-    gap: 14,
-  },
-  infoRow: { flexDirection: "row", alignItems: "flex-start", gap: 11 },
-  progressTrack: { height: 7, borderRadius: RADIUS.full, overflow: "hidden" },
+  progressWrap: { paddingHorizontal: 12, paddingVertical: 12, gap: 8 },
+  progressTrack: { height: 5, borderRadius: RADIUS.full, overflow: "hidden" },
   progressFill: { height: "100%", borderRadius: RADIUS.full },
   action: {
     minHeight: 48,
@@ -447,6 +399,14 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 12,
+  },
+  loadingState: {
+    minHeight: 100,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: RADIUS.global,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
   },
   retryBtn: {
     borderRadius: RADIUS.global,

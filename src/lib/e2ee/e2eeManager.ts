@@ -48,6 +48,7 @@ import {
 } from "./e2eeDevice";
 import {
   clearPlaintextCache,
+  assertSecureStorageAvailable,
   deleteKeyRecord,
   generateRecoveryKey,
   getKeyRecord,
@@ -276,8 +277,12 @@ class MobileE2EEManager {
 
     const run = (async (): Promise<MobileE2EEStatus> => {
       // Always load local key record FIRST before any runtime or server setup decision.
-      const localRecord = await getKeyRecord(uid).catch(() => null);
+      let localRecord: MobileE2EEKeyRecord | null = null;
       try {
+        // Purge decrypted cache records from older releases before any E2EE
+        // startup path can read or recreate cached plaintext.
+        await clearPlaintextCache(uid);
+        localRecord = await getKeyRecord(uid);
         try {
           assertCryptoReady();
         } catch (cryptoErr: unknown) {
@@ -505,6 +510,7 @@ class MobileE2EEManager {
     if (!this.currentUserId) return this.setStatus(E2EE_STATUS.NOT_CONFIGURED);
     const uid = this.currentUserId;
     this.requireSecureCrypto(uid);
+    await assertSecureStorageAvailable();
     this.setStatus(E2EE_STATUS.SETTING_UP);
 
     try {
@@ -512,18 +518,20 @@ class MobileE2EEManager {
       const recoveryKey = generateRecoveryKey();
       const backup = encryptPrivateKeyBackup(privateJwk, recoveryKey);
 
-      await registerE2EEKeysApi({
-        publicKey: publicJwk,
-        encryptedPrivateKey: backup.serialized,
-        backupVersion: 1,
-      });
-
+      // Commit the only private-key copy to protected local storage before publishing
+      // the public identity. A failed upload is recoverable by retrying this record.
       const saved = await saveKeyRecord(uid, {
         privateJwk,
         publicJwk,
         version: 1,
       });
       await saveRecoveryKey(uid, recoveryKey);
+
+      await registerE2EEKeysApi({
+        publicKey: publicJwk,
+        encryptedPrivateKey: backup.serialized,
+        backupVersion: 1,
+      });
 
       this.me = {
         userId: uid,
@@ -567,13 +575,14 @@ class MobileE2EEManager {
     }
     const uid = this.currentUserId;
     this.requireSecureCrypto(uid);
+    await assertSecureStorageAvailable();
     this.lastError = null;
     this.lastErrorCode = null;
     this.retryable = false;
     this.setStatus(E2EE_STATUS.SETTING_UP);
 
     try {
-      const existingLocal = await getKeyRecord(uid).catch(() => null);
+      const existingLocal = await getKeyRecord(uid);
       const hasExistingPair = Boolean(
         existingLocal?.privateJwk?.d && existingLocal?.publicJwk?.x,
       );
@@ -582,18 +591,18 @@ class MobileE2EEManager {
       const publicJwk = existingLocal?.publicJwk ?? pair!.publicJwk;
       const backup = encryptPrivateKeyBackup(privateJwk, cleanPassphrase);
 
-      await registerE2EEKeysApi({
-        publicKey: publicJwk,
-        encryptedPrivateKey: backup.serialized,
-        backupVersion: existingLocal?.version || 1,
-      });
-
       const saved = await saveKeyRecord(uid, {
         privateJwk,
         publicJwk,
         version: existingLocal?.version || 1,
       });
       await saveRecoveryKey(uid, cleanPassphrase);
+
+      await registerE2EEKeysApi({
+        publicKey: publicJwk,
+        encryptedPrivateKey: backup.serialized,
+        backupVersion: existingLocal?.version || 1,
+      });
 
       this.me = {
         userId: uid,
@@ -668,6 +677,7 @@ class MobileE2EEManager {
     }
 
     const uid = this.currentUserId;
+    await assertSecureStorageAvailable();
     const backupData = await getE2EEBackupApi();
     if (!backupData?.encryptedPrivateKey) {
       throw new Error("No encrypted key backup found on server.");
@@ -754,6 +764,7 @@ class MobileE2EEManager {
       throw new Error("Recovery passphrase is required.");
     }
     const uid = this.currentUserId;
+    await assertSecureStorageAvailable();
     this.lastError = null;
     this.lastErrorCode = null;
     this.retryable = false;
@@ -1143,6 +1154,7 @@ class MobileE2EEManager {
     }
 
     this.requireSecureCrypto(this.currentUserId);
+    await assertSecureStorageAvailable();
     const uid = this.currentUserId;
 
     // 1. Server reset MUST succeed before touching local keys or plaintext cache
@@ -1214,6 +1226,10 @@ class MobileE2EEManager {
    * Clears in-memory session state on logout WITHOUT deleting hardware-backed private keys.
    */
   clear() {
+    const previousUserId = this.currentUserId;
+    if (previousUserId) {
+      void clearPlaintextCache(previousUserId).catch(() => {});
+    }
     this.status = E2EE_STATUS.IDLE;
     this.me = null;
     this.serverStatus = null;

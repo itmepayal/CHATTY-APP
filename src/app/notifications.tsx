@@ -7,9 +7,9 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { alpha } from "../theme/theme";
-import { Text, UiPalette, fonts, radius, usePalette, secondaryFonts} from "../components/ui";
+import { UiPalette, fonts, radius, usePalette, secondaryFonts} from "../components/ui";
 import AppAlert from "../components/common/AppAlert";
-import { ActionButton, Banner, DANGER } from "../components/settings/settings";
+import { ActionButton, Banner, DANGER, ScreenHeader } from "../components/settings/settings";
 import { NotificationCard } from "../components/notifications/NotificationCard";
 import { NotificationSkeletons } from "../components/notifications/NotificationSkeletons";
 import type { NotificationItem } from "../lib/api/notifications.api";
@@ -185,62 +185,45 @@ export default function Notifications() {
     <SafeAreaView style={st.safe} edges={["top", "bottom"]}>
       <StatusBar style={p.isDarkBg ? "light" : "dark"} />
 
-      {/* Header */}
-      <View style={st.header}>
-        <Pressable
-          onPress={handleBack}
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-          hitSlop={8}
-          style={({ pressed }) => [st.iconBtn, pressed && { opacity: 0.65 }]}
-        >
-          <Ionicons name="chevron-back" size={22} color={p.text} />
-        </Pressable>
-
-        <View style={st.headerTitleWrap}>
-          <SairaText style={st.headerTitle} accessibilityRole="header">
-            Notifications
-          </SairaText>
-          <SairaText style={st.headerSub}>
-            {unreadCount > 0 ? `${unreadCount} unread` : "All caught up"}
-          </SairaText>
-        </View>
-
-        <Pressable
-          onPress={handleMarkAllRead}
-          disabled={mutatingBulk || activeCategoryUnread === 0}
-          accessibilityRole="button"
-          accessibilityLabel="Mark all notifications as read"
-          hitSlop={6}
-          style={({ pressed }) => [
-            st.markAllBtn,
-            (mutatingBulk || activeCategoryUnread === 0) && { opacity: 0.45 },
-            pressed && { opacity: 0.72 },
-          ]}
-        >
-          {mutatingBulk ? (
-            <ActivityIndicator size="small" color={p.primary} />
-          ) : (
-            <Ionicons
-              name="checkmark-done-outline"
-              size={18}
-              color={p.primary}
-            />
-          )}
-          <SairaText style={st.markAllText}>Read all</SairaText>
-        </Pressable>
-
-        <Pressable
-          onPress={() => setOptionsMenuOpen(true)}
-          disabled={mutatingBulk}
-          accessibilityRole="button"
-          accessibilityLabel="Notification cleanup options"
-          hitSlop={8}
-          style={({ pressed }) => [st.iconBtn, pressed && { opacity: 0.65 }]}
-        >
-          <Ionicons name="ellipsis-horizontal" size={20} color={p.text} />
-        </Pressable>
-      </View>
+      <ScreenHeader
+        icon="notifications-outline"
+        title="Notifications"
+        subtitle={unreadCount > 0 ? `${unreadCount} unread` : "All caught up"}
+        onBack={handleBack}
+        right={(
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Pressable
+              onPress={handleMarkAllRead}
+              disabled={mutatingBulk || activeCategoryUnread === 0}
+              accessibilityRole="button"
+              accessibilityLabel="Mark all notifications as read"
+              hitSlop={6}
+              style={({ pressed }) => [
+                st.markAllBtn,
+                (mutatingBulk || activeCategoryUnread === 0) && { opacity: 0.45 },
+                pressed && { opacity: 0.72 },
+              ]}
+            >
+              {mutatingBulk ? (
+                <ActivityIndicator size="small" color={p.primary} />
+              ) : (
+                <Ionicons name="checkmark-done-outline" size={18} color={p.primary} />
+              )}
+              <SairaText style={st.markAllText}>Read all</SairaText>
+            </Pressable>
+            <Pressable
+              onPress={() => setOptionsMenuOpen(true)}
+              disabled={mutatingBulk}
+              accessibilityRole="button"
+              accessibilityLabel="Notification cleanup options"
+              hitSlop={8}
+              style={({ pressed }) => [st.iconBtn, pressed && { opacity: 0.65 }]}
+            >
+              <Ionicons name="ellipsis-horizontal" size={20} color={p.text} />
+            </Pressable>
+          </View>
+        )}
+      />
 
       {/* Category Filter Strip */}
       <View style={st.filterBar}>

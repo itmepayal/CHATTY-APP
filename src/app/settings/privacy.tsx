@@ -9,16 +9,21 @@ import React, {
 } from "react";
 import { ActivityIndicator, Animated, BackHandler, Easing, Modal, Pressable, RefreshControl, StyleSheet, Switch, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
+import { StatusBar } from "expo-status-bar";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { alpha, useTheme } from "../../theme/theme";
-import { Text, fonts, usePalette, secondaryFonts} from "../../components/ui";
+import { alpha } from "../../theme/theme";
+import { fonts, usePalette, secondaryFonts } from "../../components/ui";
 import {
   ActionButton,
   Banner,
   HeaderPill,
   Page,
+  SettingsGroup,
+  Setting as SettingsRow,
+  OptionRow as SettingsOptionRow,
+  SectionTitle as SettingsSectionTitle,
+  type Tint,
   SUCCESS,
   WARN,
   DANGER,
@@ -43,6 +48,8 @@ import {
   usePrivacyStore,
   privacyStore,
 } from "../../lib/privacy/privacyStore";
+import { badgesStore, useBadgesStore } from "../../lib/badges/badgesStore";
+import type { BadgeVisibility } from "../../lib/api/badges.api";
 import { useToast } from "../../hooks/useToast";
 
 /* ───────────────────────── Types & config ───────────────────────── */
@@ -151,7 +158,7 @@ const VIS_FIELDS: readonly VisField[] = [
     key: "onlineStatusVisibility",
     label: "Online status",
     sub: "Who can see when you're online",
-    icon: "radio-outline",
+    icon: "pulse-outline",
     options: ONLINE_OPTIONS,
     normalize: (v) => (v === "same_as_last_seen" ? v : "everyone"),
   },
@@ -159,7 +166,7 @@ const VIS_FIELDS: readonly VisField[] = [
     key: "profilePhotoVisibility",
     label: "Profile photo",
     sub: "Who can see your photo in chats and groups",
-    icon: "image-outline",
+    icon: "person-circle-outline",
     options: VISIBILITY_OPTIONS,
     exclude: {
       field: "profilePhotoExceptions",
@@ -171,7 +178,7 @@ const VIS_FIELDS: readonly VisField[] = [
     key: "aboutVisibility",
     label: "About",
     sub: "Who can read your bio and status message",
-    icon: "document-text-outline",
+    icon: "information-circle-outline",
     options: VISIBILITY_OPTIONS,
     exclude: {
       field: "aboutExceptions",
@@ -183,7 +190,7 @@ const VIS_FIELDS: readonly VisField[] = [
     key: "statusVisibility",
     label: "Status updates",
     sub: "Who can see your status and stories",
-    icon: "aperture-outline",
+    icon: "play-circle-outline",
     options: STATUS_OPTIONS,
     normalize: (v) => (typeof v === "string" && v ? v : "contacts"),
     exclude: {
@@ -207,28 +214,45 @@ const TIMEOUT_LABELS: Record<string, string> = {
   "1h": "After 1 hour",
 };
 
+const BADGE_VISIBILITY_OPTIONS: {
+  value: BadgeVisibility;
+  label: string;
+  description: string;
+  icon: IconName;
+}[] = [
+  {
+    value: "public",
+    label: "Everyone",
+    description: "Anyone can view your earned badges.",
+    icon: "globe-outline",
+  },
+  {
+    value: "contacts",
+    label: "Contacts",
+    description: "Only people in your contacts can view your badges.",
+    icon: "people-outline",
+  },
+  {
+    value: "private",
+    label: "Only me",
+    description: "Your badges stay private.",
+    icon: "lock-closed-outline",
+  },
+];
+
 /* ───────────────────────── Building blocks ───────────────────────── */
 
 function SectionHeader({
   title,
   hint,
+  icon = "options-outline",
 }: {
   title: string;
   hint?: string;
+  icon?: IconName;
 }) {
-  const p = usePalette();
   return (
-    <View style={st.sectionHeader}>
-      <SairaText
-        style={[st.sectionTitle, { color: p.text2 }]}
-        accessibilityRole="header"
-      >
-        {title}
-      </SairaText>
-      {hint ? (
-        <SairaText style={[st.sectionHint, { color: p.muted }]}>{hint}</SairaText>
-      ) : null}
-    </View>
+    <SettingsSectionTitle title={title} hint={hint} icon={icon} />
   );
 }
 
@@ -236,24 +260,26 @@ function CardGroup({ children }: { children: React.ReactNode }) {
   const p = usePalette();
   const items = React.Children.toArray(children).filter(Boolean);
   return (
-    <View style={[st.card, { backgroundColor: p.card, borderColor: p.line }]}>
+    <SettingsGroup>
       {items.map((child, i) => (
         <React.Fragment key={i}>
           {i > 0 ? <View style={[st.divider, { backgroundColor: p.line }]} /> : null}
           {child}
         </React.Fragment>
       ))}
-    </View>
+    </SettingsGroup>
   );
 }
 
 function Section({
   title,
+  icon,
   hint,
   footer,
   children,
 }: {
   title: string;
+  icon?: IconName;
   hint?: string;
   footer?: string;
   children: React.ReactNode;
@@ -261,7 +287,7 @@ function Section({
   const p = usePalette();
   return (
     <View style={st.section}>
-      <SectionHeader title={title} hint={hint} />
+      <SectionHeader title={title} hint={hint} icon={icon} />
       <CardGroup>{children}</CardGroup>
       {footer ? (
         <SairaText style={[st.sectionFooter, { color: p.muted }]}>{footer}</SairaText>
@@ -312,34 +338,28 @@ function BadgePill({
 function Row({
   icon,
   label,
-  labelBadge,
   sub,
-  subBadge,
   value,
   badge,
   onPress,
   right,
   tone = "primary",
-  mutedIcon = false,
   disabled,
   accessibilityLabel,
 }: {
   icon: IconName;
   label: string;
-  labelBadge?: { label: string; tone?: "neutral" | "primary" | "success" | "warn" | "danger" };
   sub?: string;
-  subBadge?: { label: string; tone?: "neutral" | "primary" | "success" | "warn" | "danger" };
   value?: string;
   badge?: { label: string; tone?: "neutral" | "primary" | "success" | "warn" | "danger" };
   onPress?: () => void;
   right?: React.ReactNode;
   tone?: "primary" | "danger" | "warn" | "success";
-  mutedIcon?: boolean;
   disabled?: boolean;
   accessibilityLabel?: string;
 }) {
   const p = usePalette();
-  const tint =
+  const color =
     tone === "danger"
       ? DANGER
       : tone === "warn"
@@ -348,129 +368,77 @@ function Row({
           ? SUCCESS
           : p.primary;
 
-  const iconBg = mutedIcon ? p.surface : alpha(tint, p.isDarkBg ? 0.18 : 0.11);
-  const iconColor = mutedIcon ? p.muted : tint;
-  const isDanger = tone === "danger";
-
-  const body = (
-    <>
-      <View style={[st.tile, { backgroundColor: iconBg }]}>
-        <Ionicons name={icon} size={18} color={iconColor} />
-      </View>
-
-      <View style={st.rowBody}>
-        <View style={st.rowLabelLine}>
-          <SairaText
-            style={[st.rowLabel, { color: isDanger ? DANGER : p.text }]}
-            numberOfLines={1}
-          >
-            {label}
-          </SairaText>
-          {labelBadge ? (
-            <BadgePill label={labelBadge.label} tone={labelBadge.tone} />
-          ) : null}
-        </View>
-        {sub || subBadge ? (
-          <View style={st.rowSubLine}>
-            {sub ? (
-              <SairaText style={[st.rowSub, { color: p.muted }]}>{sub}</SairaText>
-            ) : null}
-            {subBadge ? (
-              <BadgePill label={subBadge.label} tone={subBadge.tone} />
-            ) : null}
-          </View>
-        ) : null}
-      </View>
-
-      <View style={st.rowRight}>
-        {badge ? (
-          <BadgePill label={badge.label} tone={badge.tone} />
-        ) : value ? (
-          <SairaText style={[st.rowValue, { color: p.text2 }]} numberOfLines={1}>
-            {value}
-          </SairaText>
-        ) : null}
-        {right ??
-          (onPress ? (
-            <Ionicons
-              name="chevron-forward"
-              size={16}
-              color={isDanger ? alpha(DANGER, 0.7) : p.muted}
-            />
-          ) : null)}
-      </View>
-    </>
+  const tint: Tint | undefined =
+    tone === "primary" ? undefined : [alpha(color, 0.12), color];
+  const trailing = (
+    <View style={st.rowRight}>
+      {badge ? <BadgePill label={badge.label} tone={badge.tone} /> : null}
+      {!badge && value ? (
+        <SairaText style={[st.rowValue, { color: p.text2 }]} numberOfLines={1}>
+          {value}
+        </SairaText>
+      ) : null}
+      {right ??
+        (onPress ? (
+          <Ionicons
+            name="chevron-forward"
+            size={16}
+            color={tone === "danger" ? alpha(DANGER, 0.7) : p.muted}
+          />
+        ) : null)}
+    </View>
   );
 
-  if (!onPress) {
-    return (
-      <View style={[st.row, disabled && { opacity: 0.56 }]}>{body}</View>
-    );
-  }
-
   return (
-    <Pressable
-      onPress={onPress}
+    <SettingsRow
+      icon={icon}
+      tint={tint}
+      label={label}
+      sub={sub}
+      danger={tone === "danger"}
       disabled={disabled}
-      accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled }}
-      accessibilityLabel={
-        accessibilityLabel ?? (value ? `${label}, ${value}` : label)
-      }
-      style={({ pressed }) => [
-        st.row,
-        pressed && !disabled && { backgroundColor: p.pressed },
-        disabled && { opacity: 0.56 },
-      ]}
-    >
-      {body}
-    </Pressable>
+      last
+      onPress={onPress}
+      accessibilityLabel={accessibilityLabel}
+      right={trailing}
+    />
   );
 }
 
 function ToggleRow({
   icon,
   label,
-  labelBadge,
   sub,
   value,
   onChange,
   disabled,
   tone = "primary",
-  showStateText = true,
+  badge,
 }: {
   icon: IconName;
   label: string;
-  labelBadge?: { label: string; tone?: "neutral" | "primary" | "success" | "warn" | "danger" };
   sub?: string;
   value: boolean;
   onChange: (v: boolean) => void;
   disabled?: boolean;
   tone?: "primary" | "danger" | "warn" | "success";
-  showStateText?: boolean;
+  badge?: { label: string; tone?: "neutral" | "primary" | "success" | "warn" | "danger" };
 }) {
   const p = usePalette();
+  const iconColor = value ? p.primary : p.muted;
+  const tint: Tint | undefined =
+    tone === "primary" ? undefined : [alpha(iconColor, 0.12), iconColor];
   return (
-    <Row
+    <SettingsRow
       icon={icon}
+      tint={tint}
       label={label}
-      labelBadge={labelBadge}
       sub={sub}
-      tone={tone}
-      mutedIcon={!value}
       disabled={disabled}
+      last
       right={
         <View style={st.switchWrap}>
-          {showStateText ? (
-            <SairaText
-              style={[
-                st.switchStateTxt,
-                { color: value ? p.primary : p.muted },
-              ]}
-            >
-              {value ? "On" : "Off"}
-            </SairaText>
-          ) : null}
+          {badge ? <BadgePill label={badge.label} tone={badge.tone} /> : null}
           <Switch
             value={value}
             disabled={disabled}
@@ -711,7 +679,6 @@ function OptionSheet({
 export default function Privacy() {
   const router = useRouter();
   const p = usePalette();
-  const { colors } = useTheme();
   const toast = useToast();
 
   const {
@@ -729,6 +696,7 @@ export default function Privacy() {
     error,
     saveError,
   } = usePrivacyStore();
+  const badgeState = useBadgesStore();
 
   const {
     isConfigured: appLockConfigured,
@@ -758,8 +726,45 @@ export default function Privacy() {
     mode: "exclude",
     selectedIds: [],
   });
+  const [badgeVisibilityLoading, setBadgeVisibilityLoading] = useState(false);
+  const [badgeVisibilityLoadError, setBadgeVisibilityLoadError] = useState(false);
+  const badgeVisibilityMountedRef = useRef(true);
 
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const loadBadgeVisibility = useCallback(async () => {
+    setBadgeVisibilityLoading(true);
+    setBadgeVisibilityLoadError(false);
+    try {
+      await badgesStore.loadMine(true);
+    } catch {
+      if (badgeVisibilityMountedRef.current) {
+        setBadgeVisibilityLoadError(true);
+      }
+    } finally {
+      if (badgeVisibilityMountedRef.current) {
+        setBadgeVisibilityLoading(false);
+      }
+    }
+  }, []);
+
+  const updateBadgeVisibility = async (next: BadgeVisibility) => {
+    if (
+      next === badgeState.visibility ||
+      badgeState.updatingVisibility ||
+      !badgeState.loadedAt.mine
+    ) {
+      return;
+    }
+    try {
+      await badgesStore.setVisibility(next);
+      toast.success("Badge visibility updated.");
+    } catch (e: unknown) {
+      toast.error(
+        e instanceof Error ? e.message : "Could not update badge visibility.",
+      );
+    }
+  };
 
   useEffect(() => {
     if (!lastSavedAt || saving) {
@@ -787,17 +792,20 @@ export default function Privacy() {
 
   useFocusEffect(
     useCallback(() => {
+      badgeVisibilityMountedRef.current = true;
       void privacyStore.loadAll({ refresh: false });
+      void loadBadgeVisibility();
 
       const backSub = BackHandler?.addEventListener?.("hardwareBackPress", () =>
         handleBackRef.current(),
       );
 
       return () => {
+        badgeVisibilityMountedRef.current = false;
         backSub?.remove?.();
         if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
       };
-    }, []),
+    }, [loadBadgeVisibility]),
   );
 
   const openExclusion = (
@@ -909,70 +917,68 @@ export default function Privacy() {
       ? "Lock a chat from Contact Info or Group Info"
       : `${lockedIndividualCount} chat${lockedIndividualCount === 1 ? "" : "s"} · ${lockedGroupCount} group${lockedGroupCount === 1 ? "" : "s"}`;
 
-  const gradStart = alpha(p.primary, p.isDarkBg ? 0.24 : 0.11);
-  const gradEnd = alpha(colors.gradientEnd ?? p.primary, p.isDarkBg ? 0.1 : 0.04);
-
   return (
     <Page
-      icon="shield-checkmark-outline"
-      title="Privacy"
-      subtitle="Visibility, messaging receipts & screen lock"
-      onBack={handleBack}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => {
-            void privacyStore.loadAll({ refresh: true });
-          }}
-          tintColor={p.primary}
-          colors={[p.primary]}
-        />
-      }
-      right={
-        initialLoading ? (
-          <View style={st.headerStatusWrap}>
-            <ActivityIndicator size="small" color={p.primary} />
-          </View>
-        ) : (
-          <HeaderPill
-            icon={
-              saving
-                ? "sync-outline"
-                : showSavedPill
-                  ? "checkmark-circle"
-                  : isAppLockActive
-                    ? "shield-checkmark-outline"
-                    : "lock-closed-outline"
-            }
-            label={
-              saving
-                ? "Saving"
-                : showSavedPill
-                  ? "Saved"
-                  : isAppLockActive
-                    ? "Protected"
-                    : "Standard"
-            }
-            color={
-              saving
-                ? p.primary
-                : showSavedPill || isAppLockActive
-                  ? SUCCESS
-                  : p.muted
-            }
-            accessibilityLabel={
-              saving
-                ? "Saving privacy settings"
-                : showSavedPill
-                  ? "Privacy settings saved"
-                  : isAppLockActive
-                    ? "App Lock protected"
-                    : "Standard privacy"
-            }
+        icon="shield-checkmark"
+        title="Privacy"
+        subtitle="Visibility, messaging and security"
+        onBack={handleBack}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              void privacyStore.loadAll({ refresh: true });
+            }}
+            tintColor={p.primary}
+            colors={[p.primary]}
           />
-        )
-      }
-    >
+        }
+        right={
+          initialLoading ? (
+            <View style={st.headerStatusWrap}>
+              <ActivityIndicator size="small" color={p.primary} />
+            </View>
+          ) : (
+            <HeaderPill
+              icon={
+                saving
+                  ? "sync-outline"
+                  : showSavedPill
+                    ? "checkmark-circle"
+                    : isAppLockActive
+                      ? "shield-checkmark-outline"
+                      : "lock-closed-outline"
+              }
+              label={
+                saving
+                  ? "Saving"
+                  : showSavedPill
+                    ? "Saved"
+                    : isAppLockActive
+                      ? "Protected"
+                      : "Standard"
+              }
+              color={
+                saving
+                  ? p.primary
+                  : showSavedPill || isAppLockActive
+                    ? SUCCESS
+                    : p.muted
+              }
+              accessibilityLabel={
+                saving
+                  ? "Saving privacy settings"
+                  : showSavedPill
+                    ? "Privacy settings saved"
+                    : isAppLockActive
+                      ? "App Lock protected"
+                      : "Standard privacy"
+              }
+            />
+          )
+        }
+      >
+      <StatusBar style={p.isDarkBg ? "light" : "dark"} />
       {/* Sync / Error / Save Banners */}
       {initialLoading ? (
         <View
@@ -1016,88 +1022,29 @@ export default function Privacy() {
         </View>
       ) : null}
 
-      {/* Privacy Checkup Card */}
-      <View
-        style={[
-          st.checkupWrap,
-          {
-            backgroundColor: p.card,
-            borderColor: alpha(p.primary, p.isDarkBg ? 0.34 : 0.22),
-          },
-        ]}
-      >
-        <LinearGradient
-          colors={[gradStart, gradEnd]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={st.checkupCard}
-        >
-          <Ionicons
-            name="shield-checkmark"
-            size={108}
-            color={alpha(p.primary, p.isDarkBg ? 0.08 : 0.06)}
-            style={st.checkupWatermark}
+      {/* Privacy checkup */}
+      <View style={[st.section, { marginTop: 0 }]}>
+        <SectionHeader title="Privacy checkup" icon="shield-checkmark-outline" />
+        <CardGroup>
+          <Row
+            icon="shield-checkmark-outline"
+            label="Review your privacy"
+            sub="Review your settings in four guided steps"
+            badge={{
+              label: isAppLockActive ? "Lock on" : "Quick audit",
+              tone: isAppLockActive ? "success" : "primary",
+            }}
+            onPress={() => setCheckupOpen(true)}
+            disabled={initialLoading}
+            accessibilityLabel="Start privacy checkup"
           />
-
-          <View style={st.checkupMain}>
-            <View
-              style={[
-                st.shieldHalo,
-                { backgroundColor: alpha(p.primary, p.isDarkBg ? 0.22 : 0.14) },
-              ]}
-            >
-              <View style={[st.shieldCore, { backgroundColor: p.primary }]}>
-                <Ionicons
-                  name="shield-checkmark"
-                  size={19}
-                  color={p.onPrimary}
-                />
-              </View>
-            </View>
-
-            <View style={st.checkupBody}>
-              <View style={st.checkupTitleRow}>
-                <SairaText style={[st.checkupTitle, { color: p.text }]}>
-                  Privacy checkup
-                </SairaText>
-                <BadgePill
-                  label={isAppLockActive ? "Lock on" : "Quick audit"}
-                  tone={isAppLockActive ? "success" : "primary"}
-                />
-              </View>
-              <SairaText style={[st.checkupDesc, { color: p.text2 }]}>
-                Review who can reach you, what info you share, and your screen
-                lock in 4 guided steps.
-              </SairaText>
-            </View>
-          </View>
-
-          <View style={st.checkupFooter}>
-            <Pressable
-              onPress={() => setCheckupOpen(true)}
-              disabled={initialLoading}
-              accessibilityRole="button"
-              accessibilityLabel="Start privacy checkup"
-              accessibilityState={{ disabled: initialLoading }}
-              style={({ pressed }) => [
-                st.checkupCta,
-                { backgroundColor: p.primary },
-                pressed && !initialLoading && { opacity: 0.88 },
-                initialLoading && { opacity: 0.55 },
-              ]}
-            >
-              <SairaText style={[st.checkupCtaTxt, { color: p.onPrimary }]}>
-                Start checkup
-              </SairaText>
-              <Ionicons name="arrow-forward" size={15} color={p.onPrimary} />
-            </Pressable>
-          </View>
-        </LinearGradient>
+        </CardGroup>
       </View>
 
-      {/* Personal Information */}
+      {/* Profile privacy */}
       <Section
-        title="Personal information"
+        title="Profile visibility"
+        icon="eye-outline"
         hint="5 settings"
         footer="If you hide your Last seen, you also won't see other people's last seen or online status."
       >
@@ -1119,9 +1066,71 @@ export default function Privacy() {
         })}
       </Section>
 
-      {/* Messaging */}
+      {/* Badge visibility */}
+      <View style={st.section}>
+        <SectionHeader
+          title="Badge visibility"
+          icon="trophy-outline"
+          hint={
+            badgeState.updatingVisibility
+              ? "Saving…"
+              : badgeVisibilityLoading
+                ? "Loading…"
+                : undefined
+          }
+        />
+        <SairaText style={[st.sectionFooter, { color: p.muted, marginTop: -8, marginBottom: 8 }]}>Control who can view your earned achievements.</SairaText>
+
+        {badgeVisibilityLoadError ? (
+          <View style={[st.alertStack, { marginBottom: 8 }]}>
+            <Banner
+              tone="danger"
+              text="Could not load badge visibility. Check your connection and try again."
+            />
+            <ActionButton
+              label="Retry"
+              icon="refresh-outline"
+              variant="ghost"
+              onPress={() => void loadBadgeVisibility()}
+            />
+          </View>
+        ) : null}
+
+        <CardGroup>
+          {badgeVisibilityLoading && !badgeState.loadedAt.mine ? (
+            <View style={st.badgeVisibilityLoading} accessibilityRole="progressbar">
+              <ActivityIndicator size="small" color={p.primary} />
+              <SairaText style={[st.rowSub, { color: p.muted }]}>
+                Loading saved preference…
+              </SairaText>
+            </View>
+          ) : null}
+          {badgeState.loadedAt.mine
+            ? BADGE_VISIBILITY_OPTIONS.map((option) => {
+                const selected = badgeState.visibility === option.value;
+                const disabled = badgeState.updatingVisibility;
+                return (
+                  <SettingsOptionRow
+                    key={option.value}
+                    icon={option.icon}
+                    tint={selected ? undefined : [alpha(p.muted, 0.12), p.muted]}
+                    label={option.label}
+                    sub={option.description}
+                    selected={selected}
+                    onPress={() => void updateBadgeVisibility(option.value)}
+                    disabled={disabled}
+                    last={true}
+                  />
+                );
+              })
+            : null}
+        </CardGroup>
+      </View>
+
+      {/* Communication privacy */}
       <Section
         title="Messaging"
+        icon="chatbubbles-outline"
         footer="Read receipts are mutual: turning them off also hides receipts from everyone else."
       >
         <ToggleRow
@@ -1150,6 +1159,7 @@ export default function Privacy() {
       <View style={st.section}>
         <SectionHeader
           title="Security"
+          icon="lock-closed-outline"
           hint={isAppLockActive ? "PIN active" : undefined}
         />
 
@@ -1167,7 +1177,7 @@ export default function Privacy() {
             onPress={() => setBlockedOpen(true)}
           />
           <Row
-            icon="chatbubbles-outline"
+            icon="lock-closed-outline"
             label="Locked chats"
             sub={lockedChatsSub}
             badge={
@@ -1190,15 +1200,10 @@ export default function Privacy() {
             }
             accessibilityLabel={`Locked chats, ${isGroupsBusy ? "Loading" : lockedTotal === 0 ? "None" : `${lockedTotal} locked`}`}
           />
-        </CardGroup>
-
-        <View style={st.cardGap} />
-
-        <CardGroup>
           <ToggleRow
             icon={isAppLockActive ? "shield-checkmark-outline" : "lock-closed-outline"}
             label="App Lock"
-            labelBadge={{
+            badge={{
               label: isAppLockActive ? "Enabled" : "Off",
               tone: isAppLockActive ? "success" : "neutral",
             }}
@@ -1206,7 +1211,6 @@ export default function Privacy() {
             value={isAppLockActive}
             disabled={initialLoading}
             tone={isAppLockActive ? "success" : "primary"}
-            showStateText={false}
             onChange={(on) => setAppLockModalMode(on ? "SETUP" : "DISABLE")}
           />
 
@@ -1381,106 +1385,9 @@ const st = StyleSheet.create({
     marginBottom: 14,
   },
 
-  /* Checkup hero card */
-  checkupWrap: {
-    borderRadius: RADIUS.global,
-    borderWidth: 1,
-    overflow: "hidden",
-  },
-  checkupCard: {
-    paddingHorizontal: 16,
-    paddingVertical: 15,
-    gap: 13,
-    overflow: "hidden",
-  },
-  checkupWatermark: {
-    position: "absolute",
-    right: -18,
-    bottom: -24,
-  },
-  checkupMain: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 13,
-  },
-  shieldHalo: {
-    width: 48,
-    height: 48,
-    borderRadius: RADIUS.global,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  shieldCore: {
-    width: 36,
-    height: 36,
-    borderRadius: RADIUS.global,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  checkupBody: {
-    flex: 1,
-    minWidth: 0,
-    gap: 4,
-  },
-  checkupTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  checkupTitle: {
-    fontFamily: fonts.bold,
-    fontSize: 16.5,
-    lineHeight: 21,
-    letterSpacing: -0.25,
-    includeFontPadding: false,
-  },
-  checkupDesc: {
-    fontFamily: secondaryFonts.regular,
-    fontSize: 12.5,
-    lineHeight: 18,
-  },
-  checkupFooter: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  checkupCta: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 7,
-    minHeight: 44,
-    paddingHorizontal: 18,
-    borderRadius: RADIUS.full,
-  },
-  checkupCtaTxt: {
-    fontFamily: fonts.semiBold,
-    fontSize: 13.5,
-    includeFontPadding: false,
-  },
-
   /* Sections & cards */
   section: {
     marginTop: 22,
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 6,
-    marginBottom: 8,
-  },
-  sectionTitle: {
-    fontFamily: fonts.semiBold,
-    fontSize: 12.5,
-    letterSpacing: 0.4,
-    textTransform: "uppercase",
-    includeFontPadding: false,
-  },
-  sectionHint: {
-    fontFamily: fonts.medium,
-    fontSize: 11.5,
-    includeFontPadding: false,
   },
   sectionFooter: {
     fontFamily: secondaryFonts.regular,
@@ -1489,17 +1396,12 @@ const st = StyleSheet.create({
     paddingHorizontal: 6,
     marginTop: 8,
   },
-  card: {
-    borderRadius: RADIUS.global,
-    borderWidth: 1,
-    overflow: "hidden",
-  },
   cardGap: {
     height: 12,
   },
   divider: {
     height: StyleSheet.hairlineWidth,
-    marginLeft: 64,
+    marginLeft: 46,
   },
 
   /* Rows */
@@ -1507,13 +1409,41 @@ const st = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    paddingHorizontal: 14,
+    paddingHorizontal: 0,
     paddingVertical: 12,
     minHeight: 58,
   },
+  badgeVisibilityLoading: {
+    minHeight: 58,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    paddingHorizontal: 0,
+  },
+  badgeSectionTitle: {
+    fontFamily: fonts.semiBold,
+    fontSize: 14,
+    lineHeight: 19,
+    marginHorizontal: 6,
+    marginTop: 4,
+  },
+  badgeVisibilityRadio: {
+    width: 20,
+    height: 20,
+    borderRadius: RADIUS.full,
+    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  badgeVisibilityRadioDot: {
+    width: 10,
+    height: 10,
+    borderRadius: RADIUS.full,
+  },
   tile: {
-    width: 38,
-    height: 38,
+    width: 34,
+    height: 34,
     borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
@@ -1530,7 +1460,7 @@ const st = StyleSheet.create({
   },
   rowLabel: {
     fontFamily: fonts.semiBold,
-    fontSize: 14.5,
+    fontSize: 14,
     lineHeight: 19,
     includeFontPadding: false,
     flexShrink: 1,

@@ -12,22 +12,20 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { BadgeArtwork } from "../components/badges/BadgeArtwork";
+import { BadgeCollectionCard } from "../components/badges/BadgeCollectionCard";
 import {
-  HeaderButton,
   Screen,
-  ScreenTop,
   SearchBar,
   fonts,
-  secondaryFonts,
   usePalette,
-  useScrolled,
 } from "../components/ui";
+import { ScreenHeader, SectionTitle, SettingsGroup, useSettingsStyles } from "../components/settings/settings";
 import { SairaText } from "../components/ui/SairaText";
 import { useToast } from "../hooks/useToast";
 import {
+  normalizeEarnedBadgeCollection,
   type AchievementProgress,
   type BadgeItem,
-  type BadgeVisibility,
   type EarnedBadge,
 } from "../lib/api/badges.api";
 import { badgesStore } from "../lib/badges/badgesStore";
@@ -46,36 +44,7 @@ const RARITIES = [
   "mythic",
 ] as const;
 
-const VISIBILITY: {
-  value: BadgeVisibility;
-  label: string;
-  description: string;
-  icon: keyof typeof Ionicons.glyphMap;
-}[] = [
-  {
-    value: "public",
-    label: "Everyone",
-    description: "Anyone can view your earned badges.",
-    icon: "globe-outline",
-  },
-  {
-    value: "contacts",
-    label: "Contacts",
-    description: "Only people in your contacts can view them.",
-    icon: "people-outline",
-  },
-  {
-    value: "private",
-    label: "Only me",
-    description: "Your badges stay private.",
-    icon: "lock-closed-outline",
-  },
-];
-
 type BadgePalette = ReturnType<typeof usePalette>;
-
-const badgeFromAward = (item: EarnedBadge): BadgeItem | EarnedBadge =>
-  item.badge ?? item;
 
 const isDisplayBadge = (badge: unknown): badge is BadgeItem =>
   Boolean(
@@ -99,43 +68,19 @@ const matchesBadge = (
   );
 
 const findAwardForBadge = (
-  earned: EarnedBadge[],
+  earned: ReturnType<typeof normalizeEarnedBadgeCollection>,
   badge: { _id?: string; slug?: string },
 ) =>
   earned.find(
-    (entry) =>
-      (badge.slug &&
-        (entry?.badge?.slug ?? entry?.badgeSlug ?? entry?.slug) ===
-          badge.slug) ||
-      (badge._id &&
-        String(entry?.badge?._id ?? entry?.badgeId) === String(badge._id)),
-  );
+    ({ badge: earnedBadge }) =>
+      (badge.slug && earnedBadge.slug === badge.slug) ||
+      (badge._id && earnedBadge._id === badge._id),
+  )?.award;
 
 const formatEarnedDate = (raw?: string | null) => {
   if (typeof raw !== "string" || !Number.isFinite(Date.parse(raw))) return null;
   return new Date(raw).toLocaleDateString();
 };
-
-function Stat({
-  label,
-  value,
-  color,
-  palette,
-}: {
-  label: string;
-  value: number | string;
-  color: string;
-  palette: BadgePalette;
-}) {
-  return (
-    <View style={s.statCol}>
-      <SairaText style={[s.statValue, { color }]}>{value}</SairaText>
-      <SairaText style={[s.statLabel, { color: palette.muted }]}>
-        {label}
-      </SairaText>
-    </View>
-  );
-}
 
 function MetaChip({
   label,
@@ -175,6 +120,11 @@ function AchievementRow({
         : (achievement.percentage ?? Math.round((current / target) * 100)),
     ),
   );
+  const state = achievement.isUnlocked
+    ? "unlocked"
+    : current > 0 || percent > 0
+      ? "in_progress"
+      : "locked";
   const coins = achievement.rewards?.coins ?? 0;
   const earnedDate = formatEarnedDate(achievement.unlockedAt);
 
@@ -192,7 +142,7 @@ function AchievementRow({
         <BadgeArtwork
           badge={achievement}
           size={46}
-          muted={!achievement.isUnlocked}
+          muted={state === "locked"}
         />
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <View style={s.achievementTitleRow}>
@@ -202,17 +152,24 @@ function AchievementRow({
             >
               {achievement.name}
             </SairaText>
-            <SairaText
-              style={[
-                s.achievementPercent,
-                {
-                  color: achievement.isUnlocked
+          <SairaText
+            style={[
+              s.achievementPercent,
+              {
+                color:
+                  state === "unlocked"
                     ? palette.online
-                    : palette.primary,
-                },
-              ]}
-            >
-              {achievement.isUnlocked ? "Done" : `${Math.round(percent)}%`}
+                    : state === "in_progress"
+                      ? palette.primary
+                      : palette.muted,
+              },
+            ]}
+          >
+              {state === "unlocked"
+                ? "Done"
+                : state === "in_progress"
+                  ? `${Math.round(percent)}%`
+                  : "Locked"}
             </SairaText>
           </View>
           <SairaText
@@ -225,9 +182,13 @@ function AchievementRow({
             {achievement.rarity ? (
               <MetaChip
                 label={achievement.rarity}
-                tone={achievement.isUnlocked ? palette.online : palette.primary}
+                tone={state === "unlocked" ? palette.online : state === "in_progress" ? palette.primary : palette.muted}
               />
             ) : null}
+            <MetaChip
+              label={state === "unlocked" ? "Unlocked" : state === "in_progress" ? "In progress" : "Locked"}
+              tone={state === "unlocked" ? palette.online : state === "in_progress" ? palette.primary : palette.muted}
+            />
             {coins > 0 ? (
               <MetaChip label={`+${coins} coins`} tone={palette.primary} />
             ) : null}
@@ -248,7 +209,9 @@ function AchievementRow({
               width: `${percent}%`,
               backgroundColor: achievement.isUnlocked
                 ? palette.online
-                : palette.primary,
+                : state === "in_progress"
+                  ? palette.primary
+                  : palette.muted,
             },
           ]}
         />
@@ -262,7 +225,9 @@ function AchievementRow({
           {achievement.criteria?.description ||
             (achievement.isUnlocked
               ? "Achievement unlocked"
-              : "Complete milestone to unlock badge")}
+              : state === "in_progress"
+                ? "Complete milestone to unlock badge"
+                : "Start this milestone to make progress")}
         </SairaText>
         <SairaText style={[s.smallMetaStrong, { color: palette.text2 }]}>
           {current} / {target}
@@ -366,10 +331,10 @@ function LoadingSkeleton({ palette }: { palette: BadgePalette }) {
 
 export default function BadgesScreen() {
   const p = usePalette();
+  const settingsStyles = useSettingsStyles();
   const router = useRouter();
   const toast = useToast();
   const { width } = useWindowDimensions();
-  const { scrolled, onScroll } = useScrolled();
   const state = useBadges();
   const mountedRef = useRef(true);
 
@@ -379,7 +344,7 @@ export default function BadgesScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [refreshing, setRefreshing] = useState(false);
 
-  const cardWidth = Math.max(132, Math.floor((width - 44) / 2));
+  const cardWidth = Math.floor((width - 44) / 2);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -411,22 +376,40 @@ export default function BadgesScreen() {
   );
 
   const earnedList = useMemo(
-    () =>
-      state.myBadges
-        .filter((entry) => entry && typeof entry === "object")
-        .map((entry) => ({
-          award: entry,
-          badge: badgeFromAward(entry),
-        }))
-        .filter((item): item is { award: EarnedBadge; badge: BadgeItem } =>
-          isDisplayBadge(item.badge),
-        ),
+    () => normalizeEarnedBadgeCollection(state.myBadges),
     [state.myBadges],
+  );
+  // Featured is only a presentation choice. It remains part of the earned set.
+  const earnedCollection = earnedList;
+
+  const achievementForBadge = useCallback(
+    (badge: { _id?: string; slug?: string }) =>
+      state.achievements.find(
+        (achievement) =>
+          (badge.slug && achievement.slug === badge.slug) ||
+          (badge._id && achievement._id === badge._id),
+      ),
+    [state.achievements],
+  );
+  const hasProgress = useCallback(
+    (badge: { _id?: string; slug?: string }) => {
+      const achievement = achievementForBadge(badge);
+      return Boolean(
+        achievement &&
+          !achievement.isUnlocked &&
+          achievement.currentProgress > 0,
+      );
+    },
+    [achievementForBadge],
   );
 
   const lockedList = useMemo(
-    () => catalog.filter((badge) => !matchesBadge(state.myBadges, badge)),
-    [catalog, state.myBadges],
+    () =>
+      catalog.filter(
+        (badge) =>
+          !matchesBadge(state.myBadges, badge) && !hasProgress(badge),
+      ),
+    [catalog, state.myBadges, hasProgress],
   );
 
   const categories = useMemo(
@@ -484,7 +467,12 @@ export default function BadgesScreen() {
   const inProgressAchievements = useMemo(
     () =>
       state.achievements
-        .filter((item) => !item.isUnlocked && matchesFilters(item))
+        .filter(
+          (item) =>
+            !item.isUnlocked &&
+            item.currentProgress > 0 &&
+            matchesFilters(item),
+        )
         .sort((a, b) => (b.percentage || 0) - (a.percentage || 0)),
     [state.achievements, matchesFilters],
   );
@@ -496,22 +484,13 @@ export default function BadgesScreen() {
 
   const total = state.stats.totalBadges || catalog.length;
   const earnedCount = earnedList.length;
-  const lockedCount = Math.max(0, total - earnedCount);
-  const inProgressCount =
-    state.stats.inProgressCount ||
-    state.achievements.filter((a) => !a.isUnlocked).length;
   const completion = Math.max(
     0,
     Math.min(
       100,
-      Number.isFinite(state.stats.completionPercentage)
-        ? state.stats.completionPercentage
-        : total
-          ? Math.round((earnedCount * 100) / total)
-          : 0,
+      total ? Math.round((earnedCount * 100) / total) : 0,
     ),
   );
-  const streakDays = Math.max(1, state.stats.streak || 1);
 
   const activeError =
     tab === "earned"
@@ -572,24 +551,6 @@ export default function BadgesScreen() {
     }
   };
 
-  const setVisibility = async (next: BadgeVisibility) => {
-    if (next === state.visibility || state.updatingVisibility) return;
-    try {
-      await badgesStore.setVisibility(next);
-      if (mountedRef.current) {
-        toast.success("Badge visibility updated.");
-      }
-    } catch (error) {
-      if (mountedRef.current) {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : "Could not update badge visibility.",
-        );
-      }
-    }
-  };
-
   const openBadgeDetail = (badgeId: string) => {
     if (!badgeId) return;
     router.push({
@@ -617,7 +578,7 @@ export default function BadgesScreen() {
       <View style={s.grid}>
         {items.map(({ badge, award }, index) => {
           const resolvedAward =
-            award ?? findAwardForBadge(state.myBadges, badge);
+            award ?? findAwardForBadge(earnedList, badge);
           const owned = Boolean(resolvedAward);
           const earnedDate = formatEarnedDate(resolvedAward?.unlockedAt);
           const featured =
@@ -625,112 +586,26 @@ export default function BadgesScreen() {
             (Boolean(state.featuredBadge) &&
               (state.featuredBadge?._id === badge._id ||
                 state.featuredBadge?.slug === badge.slug));
-          const ach = state.achievements.find(
-            (a) => a.slug === badge.slug || a._id === badge._id,
-          );
+          const ach = achievementForBadge(badge);
           const progressText =
             !owned && ach && ach.targetProgress > 1
               ? `${ach.currentProgress}/${ach.targetProgress}`
               : null;
 
           return (
-            <View
+            <BadgeCollectionCard
               key={String(resolvedAward?._id || badge._id || badge.slug || index)}
-              style={[
-                s.badgeCard,
-                {
-                  width: cardWidth,
-                  backgroundColor: p.card,
-                  borderColor: featured ? p.primary : p.line,
-                  opacity: owned ? 1 : 0.78,
-                },
-              ]}
-            >
-              <Pressable
-                onPress={() =>
-                  openBadgeDetail(badge.slug || badge._id || "unknown")
-                }
-                style={s.badgeCardContent}
-                accessibilityRole="button"
-                accessibilityLabel={`View ${badge.name || "badge"} details`}
-              >
-                <BadgeArtwork badge={badge} size={58} muted={!owned} />
-                <SairaText
-                  style={[s.badgeName, { color: p.text }]}
-                  numberOfLines={2}
-                >
-                  {badge.name || "Badge"}
-                </SairaText>
-                <View style={s.badgeMetaRow}>
-                  <SairaText
-                    style={{
-                      color: owned ? p.primary : p.muted,
-                      fontSize: 11,
-                      textTransform: "capitalize",
-                    }}
-                  >
-                    {badge.rarity || (owned ? "earned" : "locked")}
-                  </SairaText>
-                  {badge.rewards?.coins ? (
-                    <SairaText style={{ color: p.muted, fontSize: 10 }}>
-                      · +{badge.rewards.coins}
-                    </SairaText>
-                  ) : null}
-                </View>
-                {earnedDate ? (
-                  <SairaText style={{ color: p.muted, fontSize: 10 }}>
-                    Earned {earnedDate}
-                  </SairaText>
-                ) : progressText ? (
-                  <SairaText style={{ color: p.muted, fontSize: 10 }}>
-                    Progress {progressText}
-                  </SairaText>
-                ) : !owned ? (
-                  <SairaText style={{ color: p.muted, fontSize: 10 }}>
-                    Locked
-                  </SairaText>
-                ) : null}
-                {featured ? (
-                  <SairaText
-                    style={{
-                      color: p.primary,
-                      fontSize: 10,
-                      fontFamily: fonts.semiBold,
-                    }}
-                  >
-                    FEATURED
-                  </SairaText>
-                ) : null}
-              </Pressable>
-
-              {owned ? (
-                <Pressable
-                  onPress={() =>
-                    void toggleFeatured(
-                      badge.slug || badge._id || "",
-                      featured,
-                    )
-                  }
-                  disabled={state.updatingFeatured}
-                  hitSlop={10}
-                  style={s.featureButton}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    featured ? "Remove featured badge" : "Feature this badge"
-                  }
-                >
-                  <Ionicons
-                    name={featured ? "star" : "star-outline"}
-                    size={17}
-                    color={featured ? p.primary : p.muted}
-                  />
-                </Pressable>
-              ) : (
-                <View style={s.lockIcon}>
-                  <Ionicons name="lock-closed" size={12} color={p.muted} />
-                </View>
-              )}
-            </View>
+              badge={badge}
+              owned={owned}
+              width={cardWidth}
+              earnedDate={earnedDate}
+              progressText={progressText}
+              progressPercentage={ach?.percentage || 0}
+              featured={featured}
+              onPress={() => openBadgeDetail(badge.slug || badge._id || "unknown")}
+              onToggleFeatured={owned ? toggleFeatured : undefined}
+              updatingFeatured={state.updatingFeatured}
+            />
           );
         })}
       </View>
@@ -739,19 +614,15 @@ export default function BadgesScreen() {
 
   return (
     <Screen>
-      <ScreenTop
+      <ScreenHeader
+        icon="trophy"
         title="Badges & achievements"
         subtitle="Celebrate your Chatty milestones"
-        scrolled={scrolled}
-        actions={
-          <HeaderButton icon="arrow-back" label="Go back" onPress={goBack} />
-        }
+        onBack={goBack}
       />
       <ScrollView
-        contentContainerStyle={s.content}
+        contentContainerStyle={[settingsStyles.content, s.content]}
         showsVerticalScrollIndicator={false}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -765,6 +636,17 @@ export default function BadgesScreen() {
           <LoadingSkeleton palette={p} />
         ) : (
           <>
+            {activeError && hasInitialData ? (
+              <View style={[s.errorCard, { backgroundColor: p.card, borderColor: p.line }]}>
+                <Ionicons name="cloud-offline-outline" size={17} color={p.muted} />
+                <SairaText style={{ color: p.muted, flex: 1 }} numberOfLines={2}>
+                  Unable to refresh; showing previously loaded badge information.
+                </SairaText>
+                <Pressable onPress={() => void refresh()} accessibilityRole="button">
+                  <SairaText style={{ color: p.primary, fontFamily: fonts.semiBold }}>Retry</SairaText>
+                </Pressable>
+              </View>
+            ) : null}
             {activeError &&
             !(tab === "earned"
               ? state.myBadges.length
@@ -796,10 +678,16 @@ export default function BadgesScreen() {
             ) : null}
 
             {/* 1. MY FEATURED BADGE HERO */}
-            <View
+            <SettingsGroup
               style={[s.hero, { backgroundColor: p.card, borderColor: p.line }]}
             >
-              <View style={s.heroTop}>
+              <Pressable
+                style={s.heroTop}
+                onPress={() => state.featuredBadge && openBadgeDetail(state.featuredBadge.slug || state.featuredBadge._id || "")}
+                disabled={!state.featuredBadge}
+                accessibilityRole={state.featuredBadge ? "button" : undefined}
+                accessibilityLabel={state.featuredBadge ? "View featured badge details" : undefined}
+              >
                 <View
                   style={[
                     s.heroArtwork,
@@ -807,7 +695,7 @@ export default function BadgesScreen() {
                   ]}
                 >
                   {state.featuredBadge ? (
-                    <BadgeArtwork badge={state.featuredBadge} size={62} />
+                    <BadgeArtwork badge={state.featuredBadge} size={48} />
                   ) : (
                     <Ionicons
                       name="trophy-outline"
@@ -834,32 +722,8 @@ export default function BadgesScreen() {
                       "Choose an earned badge to showcase on your profile."}
                   </SairaText>
                 </View>
-                {state.featuredBadge ? (
-                  <Pressable
-                    onPress={() =>
-                      void toggleFeatured(
-                        state.featuredBadge?.slug ||
-                          state.featuredBadge?._id ||
-                          "",
-                        true,
-                      )
-                    }
-                    disabled={state.updatingFeatured}
-                    accessibilityRole="button"
-                    accessibilityLabel="Remove featured badge"
-                  >
-                    {state.updatingFeatured ? (
-                      <ActivityIndicator size="small" color={p.primary} />
-                    ) : (
-                      <Ionicons
-                        name="close-circle-outline"
-                        size={22}
-                        color={p.muted}
-                      />
-                    )}
-                  </Pressable>
-                ) : null}
-              </View>
+                {state.featuredBadge ? <Ionicons name="chevron-forward" size={16} color={p.muted} /> : null}
+              </Pressable>
 
               <View style={s.heroActionRow}>
                 <Pressable
@@ -884,28 +748,6 @@ export default function BadgesScreen() {
                     color={p.primary}
                   />
                 </Pressable>
-                {state.featuredBadge ? (
-                  <Pressable
-                    onPress={() =>
-                      openBadgeDetail(
-                        state.featuredBadge?.slug ||
-                          state.featuredBadge?._id ||
-                          "",
-                      )
-                    }
-                    accessibilityRole="button"
-                  >
-                    <SairaText
-                      style={{
-                        color: p.muted,
-                        fontFamily: fonts.medium,
-                        fontSize: 12,
-                      }}
-                    >
-                      View details
-                    </SairaText>
-                  </Pressable>
-                ) : null}
               </View>
 
               <View style={[s.progressTrack, { backgroundColor: p.line }]}>
@@ -922,59 +764,45 @@ export default function BadgesScreen() {
               <SairaText style={{ color: p.muted, fontSize: 12 }}>
                 {completion}% complete across {total} available badges
               </SairaText>
-            </View>
+            </SettingsGroup>
 
-            {/* STATS BAR */}
-            <View
-              style={[
-                s.statsRow,
-                { backgroundColor: p.card, borderColor: p.line },
-              ]}
-            >
-              <Stat
-                label="Earned"
-                value={earnedCount}
-                color={p.primary}
-                palette={p}
-              />
-              <Stat
-                label="In Progress"
-                value={inProgressCount}
-                color={p.text}
-                palette={p}
-              />
-              <Stat
-                label="Locked"
-                value={lockedCount}
-                color={p.muted}
-                palette={p}
-              />
-              <Stat
-                label="Streak"
-                value={`${streakDays}d`}
-                color={p.online}
-                palette={p}
-              />
-            </View>
+            {/* EARNED SUMMARY */}
+            <SectionTitle title="Earned badges" icon="ribbon-outline" hint={String(earnedCount)} />
+            {/* RECENTLY EARNED BADGES */}
+            <SettingsGroup style={[s.earnedStripCard, { padding: 12 }]}>
 
-            {/* 2. MY EARNED BADGES COLLECTION STRIP */}
-            <View
-              style={[
-                s.earnedStripCard,
-                { backgroundColor: p.card, borderColor: p.line },
-              ]}
-            >
-              <View style={s.sectionHeaderRow}>
-                <View style={s.sectionTitleGroup}>
-                  <Ionicons name="trophy-outline" size={17} color={p.primary} />
-                  <SairaText style={[s.sectionTitle, { color: p.text }]}>
-                    My Earned Badges
+              {earnedCollection.length === 0 &&
+              (state.loadingMine || state.refreshing) ? (
+                <View style={[s.stripEmpty, { borderColor: p.line }]}>
+                  <ActivityIndicator color={p.primary} />
+                  <SairaText style={{ color: p.muted, fontSize: 12 }}>
+                    Loading earned badges…
                   </SairaText>
                 </View>
-                <MetaChip label={String(earnedCount)} tone={p.primary} />
-              </View>
-
-              {earnedList.length === 0 ? (
+              ) : earnedCollection.length === 0 && state.errors.mine ? (
+                <View style={{ gap: 8 }}>
+                  <SairaText style={{ color: p.danger, fontSize: 12 }}>
+                    {state.errors.mine}
+                  </SairaText>
+                  <Pressable
+                    onPress={() => void refresh()}
+                    accessibilityRole="button"
+                  >
+                    <SairaText
+                      style={{ color: p.primary, fontFamily: fonts.semiBold }}
+                    >
+                      Retry
+                    </SairaText>
+                  </Pressable>
+                </View>
+              ) : earnedCollection.length === 0 && state.loadedAt.mine === 0 ? (
+                <View style={[s.stripEmpty, { borderColor: p.line }]}>
+                  <ActivityIndicator color={p.primary} />
+                  <SairaText style={{ color: p.muted, fontSize: 12 }}>
+                    Loading earned badges…
+                  </SairaText>
+                </View>
+              ) : earnedCollection.length === 0 ? (
                 <View
                   style={[
                     s.stripEmpty,
@@ -1011,7 +839,7 @@ export default function BadgesScreen() {
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={s.earnedStripList}
                 >
-                  {earnedList.map(({ award, badge }, index) => {
+                  {earnedCollection.map(({ award, badge }, index) => {
                     const isFeatured =
                       Boolean(award.isFeatured) ||
                       state.featuredBadge?._id === badge._id ||
@@ -1057,7 +885,7 @@ export default function BadgesScreen() {
                   })}
                 </ScrollView>
               )}
-            </View>
+            </SettingsGroup>
 
             {/* TABS & REFRESH */}
             <View style={[s.tabRow, { backgroundColor: p.surface }]}>
@@ -1066,7 +894,7 @@ export default function BadgesScreen() {
                   ["all", "All"],
                   ["earned", "Earned"],
                   ["locked", "Locked"],
-                  ["achievements", "Progress"],
+                  ["achievements", "In Progress"],
                 ] as [Tab, string][]
               ).map(([value, label]) => (
                 <Pressable
@@ -1193,7 +1021,7 @@ export default function BadgesScreen() {
                 renderBadgeGrid(
                   filteredAll.map((badge) => ({
                     badge,
-                    award: findAwardForBadge(state.myBadges, badge),
+                    award: findAwardForBadge(earnedList, badge),
                   })),
                   state.errors.catalog ||
                     "No badges match your current filters.",
@@ -1310,90 +1138,6 @@ export default function BadgesScreen() {
                 />
               ))}
 
-            {/* 7. BADGE VISIBILITY SETTINGS */}
-            <View
-              style={[
-                s.visibilityCard,
-                { backgroundColor: p.card, borderColor: p.line },
-              ]}
-            >
-              <View style={s.visibilityTitle}>
-                <Ionicons name="eye-outline" size={19} color={p.primary} />
-                <SairaText style={[s.sectionTitle, { color: p.text, flex: 1 }]}>
-                  Badge visibility
-                </SairaText>
-                {state.updatingVisibility ? (
-                  <ActivityIndicator size="small" color={p.primary} />
-                ) : null}
-              </View>
-              {VISIBILITY.map((item) => {
-                const selected = state.visibility === item.value;
-                return (
-                  <Pressable
-                    key={item.value}
-                    onPress={() => void setVisibility(item.value)}
-                    disabled={state.updatingVisibility}
-                    style={[
-                      s.visibilityOption,
-                      {
-                        borderColor: selected
-                          ? alpha(p.primary, 0.35)
-                          : "transparent",
-                        backgroundColor: selected
-                          ? alpha(p.primary, 0.06)
-                          : "transparent",
-                      },
-                    ]}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: selected }}
-                  >
-                    <View
-                      style={[
-                        s.radio,
-                        { borderColor: selected ? p.primary : p.line },
-                      ]}
-                    >
-                      {selected ? (
-                        <View
-                          style={[s.radioDot, { backgroundColor: p.primary }]}
-                        />
-                      ) : null}
-                    </View>
-                    <Ionicons
-                      name={item.icon}
-                      size={17}
-                      color={selected ? p.primary : p.muted}
-                    />
-                    <View style={{ flex: 1 }}>
-                      <SairaText
-                        style={{
-                          color: p.text,
-                          fontFamily: fonts.semiBold,
-                        }}
-                      >
-                        {item.label}
-                      </SairaText>
-                      <SairaText
-                        style={{
-                          color: p.muted,
-                          fontSize: 12,
-                          fontFamily: secondaryFonts.regular,
-                        }}
-                      >
-                        {item.description}
-                      </SairaText>
-                    </View>
-                    {selected ? (
-                      <Ionicons
-                        name="checkmark-circle"
-                        size={18}
-                        color={p.primary}
-                      />
-                    ) : null}
-                  </Pressable>
-                );
-              })}
-            </View>
           </>
         )}
       </ScrollView>
@@ -1402,7 +1146,7 @@ export default function BadgesScreen() {
 }
 
 const s = StyleSheet.create({
-  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 32, gap: 14 },
+  content: { paddingTop: 20, paddingBottom: 48, gap: 14 },
   hero: {
     borderRadius: RADIUS.global,
     padding: 16,
@@ -1411,8 +1155,8 @@ const s = StyleSheet.create({
   },
   heroTop: { flexDirection: "row", alignItems: "center", gap: 12 },
   heroArtwork: {
-    width: 66,
-    height: 66,
+    width: 56,
+    height: 56,
     borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",
@@ -1433,15 +1177,6 @@ const s = StyleSheet.create({
   featuredName: { fontSize: 17, lineHeight: 22, fontFamily: fonts.bold },
   progressTrack: { height: 7, borderRadius: RADIUS.full, overflow: "hidden" },
   progressFill: { height: "100%", borderRadius: RADIUS.full },
-  statsRow: {
-    flexDirection: "row",
-    padding: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADIUS.global,
-  },
-  statCol: { flex: 1, alignItems: "center", gap: 2 },
-  statValue: { fontFamily: fonts.bold, fontSize: 18 },
-  statLabel: { fontSize: 11 },
   earnedStripCard: {
     borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
@@ -1452,11 +1187,6 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 8,
-  },
-  sectionTitleGroup: {
-    flexDirection: "row",
-    alignItems: "center",
     gap: 8,
   },
   earnedStripList: { gap: 10, paddingVertical: 2 },
@@ -1529,6 +1259,14 @@ const s = StyleSheet.create({
     justifyContent: "center",
     gap: 6,
   },
+  pressedCard: { opacity: 0.78, transform: [{ scale: 0.98 }] },
+  cardProgressTrack: {
+    width: "82%",
+    height: 4,
+    borderRadius: RADIUS.full,
+    overflow: "hidden",
+    marginTop: 1,
+  },
   badgeName: {
     fontFamily: fonts.semiBold,
     fontSize: 13,
@@ -1589,38 +1327,7 @@ const s = StyleSheet.create({
   },
   smallMeta: { fontSize: 11 },
   smallMetaStrong: { fontSize: 11, fontFamily: fonts.semiBold },
-  visibilityCard: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADIUS.global,
-    padding: 14,
-    gap: 8,
-  },
-  visibilityTitle: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingBottom: 4,
-  },
   sectionTitle: { fontSize: 15, fontFamily: fonts.bold },
-  visibilityOption: {
-    minHeight: 54,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: RADIUS.global,
-    borderWidth: 1,
-  },
-  radio: {
-    width: 19,
-    height: 19,
-    borderRadius: RADIUS.global,
-    borderWidth: 1.5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  radioDot: { width: 9, height: 9, borderRadius: RADIUS.full },
   errorCard: {
     borderWidth: 1,
     borderRadius: RADIUS.global,

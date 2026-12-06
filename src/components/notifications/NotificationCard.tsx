@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { alpha } from "../../theme/theme";
 import { secondaryFonts } from "../../theme/typography";
-import { Text, UiPalette, fonts, radius, usePalette } from "../ui";
+import { UiPalette, fonts, usePalette } from "../ui";
 import { DANGER, INFO, SUCCESS, WARN } from "../settings/settings";
 import type { NotificationItem } from "../../lib/api/notifications.api";
 import {
@@ -74,7 +74,7 @@ function NotificationCardBase({
           { backgroundColor: alpha(accent, unread ? 0.16 : 0.11) },
         ]}
       >
-        <Ionicons name={visual.icon} size={20} color={accent} />
+        <Ionicons name={visual.icon} size={17} color={accent} />
         {unread ? <View style={[st.unreadDot, { borderColor: p.card }]} /> : null}
       </View>
 
@@ -145,8 +145,8 @@ const makeStyles = (p: UiPalette) =>
       alignItems: "flex-start",
       gap: 12,
       paddingHorizontal: 14,
-      paddingVertical: 13,
-      borderRadius: radius.card,
+      paddingVertical: 14,
+      borderRadius: RADIUS.global,
       borderWidth: 1,
       borderColor: p.line,
       backgroundColor: p.card,
@@ -156,8 +156,8 @@ const makeStyles = (p: UiPalette) =>
       backgroundColor: alpha(p.primary, 0.06),
     },
     iconWrap: {
-      width: 42,
-      height: 42,
+      width: 34,
+      height: 34,
       borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
@@ -206,8 +206,8 @@ const makeStyles = (p: UiPalette) =>
     },
     desc: {
       fontFamily: secondaryFonts.regular,
-      fontSize: 12.5,
-      lineHeight: 18,
+      fontSize: 11.5,
+      lineHeight: 16,
       color: p.text2,
       includeFontPadding: false,
     },

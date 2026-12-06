@@ -50,12 +50,63 @@ export type AchievementProgress = BadgeItem & {
   percentage: number;
 };
 
+export type EarnedBadgeRecord = { award: EarnedBadge; badge: BadgeItem };
+
+/**
+ * Produces the one UI collection for earned awards. Featured state is metadata
+ * on an award and never changes whether that award belongs in this collection.
+ */
+export const normalizeEarnedBadgeCollection = (
+  awards: EarnedBadge[],
+): EarnedBadgeRecord[] => {
+  const records: EarnedBadgeRecord[] = [];
+  const seen = new Set<string>();
+
+  for (const award of awards) {
+    const flatId =
+      typeof award.badgeId === "string" && award.badgeId.trim()
+        ? award.badgeId.trim()
+        : typeof award._id === "string" && award._id.trim()
+          ? award._id.trim()
+          : undefined;
+    const flatSlug =
+      typeof award.badgeSlug === "string" && award.badgeSlug.trim()
+        ? award.badgeSlug.trim()
+        : typeof award.slug === "string" && award.slug.trim()
+          ? award.slug.trim()
+          : undefined;
+    const candidate =
+      (isBadge(award.badge) && award.badge) ||
+      (flatId || flatSlug
+        ? {
+            ...award,
+            _id: flatId ?? flatSlug,
+            slug: flatSlug ?? flatId,
+          }
+        : isBadge(award)
+          ? award
+          : null);
+    if (!isBadge(candidate)) continue;
+    const badge = normalizeBadge(candidate);
+    const slugKey = badge.slug ? `slug:${badge.slug.toLowerCase()}` : "";
+    const idKey = badge._id ? `id:${badge._id}` : "";
+    if ((slugKey && seen.has(slugKey)) || (idKey && seen.has(idKey))) continue;
+    if (slugKey) seen.add(slugKey);
+    if (idKey) seen.add(idKey);
+    records.push({ award, badge });
+  }
+
+  return records;
+};
+
 export type BadgeVisibility = "public" | "contacts" | "private";
+export type UserBadgesVisibility = "visible" | "hidden";
 
 export type AchievementStats = {
   totalBadges: number;
   unlockedCount: number;
   inProgressCount: number;
+  lockedCount: number;
   completionPercentage: number;
   streak: number;
 };
@@ -373,50 +424,36 @@ export const badgesApi = {
         unwrap<unknown>(await api.get("/badges/achievements", { signal })),
         "The achievements response was invalid.",
       );
-      const achievements = requiredRecords(
+      const rawAchievements = requiredRecords(
         data.achievements,
         isAchievement,
         "The achievements response did not contain a valid achievement list.",
       ).map(normalizeAchievement);
-
-      const achieved = Array.isArray(data.achieved)
-        ? requiredRecords(
-            data.achieved,
-            isAchievement,
-            "The achievements response did not contain a valid completed list.",
-          ).map(normalizeAchievement)
-        : achievements.filter((a) => a.isUnlocked);
-
-      const inProgress = Array.isArray(data.inProgress)
-        ? requiredRecords(
-            data.inProgress,
-            isAchievement,
-            "The achievements response did not contain a valid in-progress list.",
-          ).map(normalizeAchievement)
-        : achievements.filter((a) => !a.isUnlocked);
-
+      const achievementsByKey = new Map<string, AchievementProgress>();
+      for (const achievement of rawAchievements) {
+        const key = achievement.slug
+          ? `slug:${achievement.slug.toLowerCase()}`
+          : `id:${achievement._id}`;
+        if (!achievementsByKey.has(key)) achievementsByKey.set(key, achievement);
+      }
+      const achievements = [...achievementsByKey.values()];
+      // Derive all badge statistics and lists from the same normalized records.
+      // The backend's legacy inProgress array included zero-progress badges.
+      const achieved = achievements.filter((item) => item.isUnlocked);
+      const inProgress = achievements.filter(
+        (item) => !item.isUnlocked && item.currentProgress > 0,
+      );
+      const totalBadges = achievements.length;
+      const unlockedCount = achieved.length;
+      const inProgressCount = inProgress.length;
+      const lockedCount = Math.max(
+        0,
+        totalBadges - unlockedCount - inProgressCount,
+      );
+      const completionPercentage = totalBadges
+        ? Math.round((unlockedCount / totalBadges) * 100)
+        : 0;
       const rawStats = object(data.stats);
-      const totalBadges = safeNonNegNumber(
-        rawStats.totalBadges,
-        achievements.length,
-      );
-      const unlockedCount = safeNonNegNumber(
-        rawStats.unlockedCount,
-        achieved.length,
-      );
-      const inProgressCount = safeNonNegNumber(
-        rawStats.inProgressCount,
-        inProgress.length,
-      );
-      const completionPercentage = Math.min(
-        100,
-        safeNonNegNumber(
-          rawStats.completionPercentage ?? rawStats.totalCompletionPercent,
-          totalBadges > 0
-            ? Math.round((unlockedCount / totalBadges) * 100)
-            : 0,
-        ),
-      );
       const streak = Math.max(
         1,
         safeNonNegNumber(rawStats.streak ?? rawStats.activityStreak, 1),
@@ -430,6 +467,7 @@ export const badgesApi = {
           totalBadges,
           unlockedCount,
           inProgressCount,
+          lockedCount,
           completionPercentage,
           streak,
         },
@@ -468,6 +506,10 @@ export const badgesApi = {
         featuredBadge: isBadge(data.featuredBadge)
           ? normalizeBadge(data.featuredBadge)
           : null,
+        // Older servers omit this additive field; treat their filtered list as
+        // visible to preserve compatibility while newer servers distinguish
+        // an empty collection from one hidden by privacy rules.
+        visibility: data.visibility === "hidden" ? ("hidden" as const) : ("visible" as const),
       };
     } catch (error) {
       return badgeError(error);

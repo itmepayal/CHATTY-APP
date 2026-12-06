@@ -49,6 +49,8 @@ export type PrivacySettings = {
   typingIndicator: boolean;
   silenceUnknownCallers: boolean;
   appLockEnabled: boolean;
+  /** Whether an account or device PIN is available for conversation locking. */
+  chatLockEnabled: boolean;
   appLockTimeout: AppLockTimeout;
   lastSeenVisibility: VisibilityLevel;
   profilePhotoVisibility: VisibilityLevel;
@@ -186,6 +188,7 @@ export const normalizePrivacySettings = (raw: any = {}): PrivacySettings => {
     typingIndicator: src.typingIndicator !== false,
     silenceUnknownCallers: Boolean(src.silenceUnknownCallers),
     appLockEnabled: Boolean(src.appLockEnabled),
+    chatLockEnabled: Boolean(src.chatLockEnabled),
     appLockTimeout: VALID_TIMEOUTS.has(src.appLockTimeout)
       ? src.appLockTimeout
       : "immediately",
@@ -407,6 +410,7 @@ export const privacyApi = {
   async setupLockPin(payload: {
     pin: string;
     timeout?: AppLockTimeout;
+    scope?: string;
   }): Promise<LockSetupResult> {
     const { deviceId, platform, headers } = await getDeviceContext();
     const pinStr = typeof payload.pin === "string" ? payload.pin : String(payload.pin ?? "");
@@ -432,12 +436,17 @@ export const privacyApi = {
   },
 
   /** POST /users/lock/verify */
-  async verifyLockPin(payload: {
+  async verifyLockPin(
+    payload: {
     pin: string;
     chatId?: string;
     scope?: string;
-  }): Promise<LockVerifyResult> {
-    const { deviceId, platform, headers } = await getDeviceContext();
+    },
+    options: { deviceScoped?: boolean } = {},
+  ): Promise<LockVerifyResult> {
+    const { deviceId, platform, headers } = options.deviceScoped === false
+      ? { deviceId: undefined, platform: "mobile", headers: {} }
+      : await getDeviceContext();
     const pinStr = typeof payload.pin === "string" ? payload.pin : String(payload.pin ?? "");
     const res = await api.post(
       "/users/lock/verify",

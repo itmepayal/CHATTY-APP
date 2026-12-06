@@ -1,7 +1,7 @@
 import { RADIUS } from "../theme/radius";
 import { SairaText } from "../components/ui/SairaText";
 import React, { memo, useCallback, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, SectionList, StyleSheet, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import ReanimatedSwipeable, {
   type SwipeableMethods,
 } from "react-native-gesture-handler/ReanimatedSwipeable";
@@ -23,7 +23,6 @@ import {
   Screen,
   ScreenTop,
   SearchBar,
-  SectionHeader,
   Separator,
   SheetAction,
   StripItem,
@@ -41,14 +40,12 @@ import {
 } from "../components/ui";
 import AppAlert from "../components/common/AppAlert";
 import { ChatListSkeletons } from "../components/contacts/ContactSkeletons";
-import { ContactRequestsView } from "../components/contacts/ContactRequestsView";
 import {
   EditNicknameSheet,
   type EditNicknameTarget,
 } from "../components/contacts/EditNicknameSheet";
 import {
   useContactChats,
-  useContactRequests,
   useContactsCount,
   useContactsList,
   useContactsStore,
@@ -63,8 +60,10 @@ import { useAppLock } from "../hooks/useAppLock";
 import { usePrivacyStore } from "../lib/privacy/privacyStore";
 import { useNotificationUnreadCount } from "../lib/notifications/notificationStore";
 import { useToast } from "../hooks/useToast";
-import type { ContactUser } from "../lib/api/contacts.api";
 import type { EnrichedChatListItem } from "../lib/contacts/contactsStore";
+import { useCallHistory } from "../hooks/useCallHistory";
+import { useGroupsList, useGroupsStore } from "../hooks/useGroups";
+import { formatMessageTime, formatSidebarMessagePreview } from "../components/chat/chatTokens";
 import {
   formatLastMessagePreview,
   formatRelativeTime,
@@ -82,11 +81,13 @@ import { storiesStore } from "../lib/stories/storiesStore";
 /*  Types & constants                                                         */
 /* -------------------------------------------------------------------------- */
 
-type Segment = "chats" | "contacts" | "requests";
+type Segment = "chats" | "calls" | "groups";
 const FILTER_TABS = ["All", "Unread", "Online"] as const;
 type FilterTab = (typeof FILTER_TABS)[number];
-const CONTACT_FILTER_TABS = ["All", "Online"] as const;
-type ContactFilterTab = (typeof CONTACT_FILTER_TABS)[number];
+const CALL_FILTER_TABS = ["All", "Missed"] as const;
+type CallFilterTab = (typeof CALL_FILTER_TABS)[number];
+const GROUP_FILTER_TABS = ["All", "Unread"] as const;
+type GroupFilterTab = (typeof GROUP_FILTER_TABS)[number];
 
 type ContactMenuTarget = {
   userId: string;
@@ -296,111 +297,6 @@ const ArchivedBanner = memo(function ArchivedBanner({
 /*  Rows                                                                      */
 /* -------------------------------------------------------------------------- */
 
-const ContactDirectoryRow = memo(function ContactDirectoryRow({
-  item,
-  index,
-  reduceMotion,
-  p,
-  s,
-  onOpenProfile,
-  onOpenMenu,
-  onEditNickname,
-  onConfirmRemove,
-  onSwipeStart,
-}: {
-  item: ContactUser;
-  index: number;
-  reduceMotion: boolean;
-  p: UiPalette;
-  s: ReturnType<typeof makeStyles>;
-  onOpenProfile: (userId: string) => void;
-  onOpenMenu: (item: ContactUser) => void;
-  onEditNickname: (item: ContactUser) => void;
-  onConfirmRemove: (item: ContactUser) => void;
-  onSwipeStart: (ref: SwipeableMethods | null) => void;
-}) {
-  const swipeRef = useRef<SwipeableMethods | null>(null);
-  const displayName = getContactDisplayName(item, item.nickname);
-  const tint = getAvatarTint(item.id);
-  const avatarUri = !item.isPhotoRestricted ? item.avatar?.url : null;
-  const subLabel = item.isOnline
-    ? "Online"
-    : item.nickname && item.nickname !== item.fullName
-      ? `${item.fullName}${item.username ? ` · @${item.username}` : ""}`
-      : !item.isAboutRestricted && item.bio
-        ? item.bio
-        : item.username
-          ? `@${item.username}`
-          : "Contact";
-
-  const renderRightActions = () => (
-    <View style={s.swipeActions}>
-      <SwipeAction
-        s={s}
-        icon="create-outline"
-        label="Nickname"
-        background={p.primary}
-        foreground={p.onPrimary}
-        accessibilityLabel={`Edit nickname for ${displayName}`}
-        onPress={() => {
-          swipeRef.current?.close();
-          onEditNickname(item);
-        }}
-      />
-      <SwipeAction
-        s={s}
-        icon="trash-outline"
-        label="Remove"
-        background={p.danger}
-        foreground={p.onDanger}
-        accessibilityLabel={`Remove ${displayName} from contacts`}
-        onPress={() => {
-          swipeRef.current?.close();
-          onConfirmRemove(item);
-        }}
-      />
-    </View>
-  );
-
-  return (
-    <ReanimatedSwipeable
-      ref={swipeRef}
-      friction={2}
-      rightThreshold={40}
-      overshootRight={false}
-      onSwipeableWillOpen={() => onSwipeStart(swipeRef.current)}
-      renderRightActions={renderRightActions}
-    >
-      <View style={{ backgroundColor: p.bg }}>
-        <ListRow
-          index={index}
-          reduceMotion={reduceMotion}
-          avatar={
-            <Avatar
-              name={displayName}
-              uri={avatarUri}
-              tint={tint}
-              online={item.isOnline}
-            />
-          }
-          title={displayName}
-          onPress={() => onOpenProfile(item.id)}
-          onLongPress={() => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
-              () => {},
-            );
-            onOpenMenu(item);
-          }}
-          accessibilityHint="Tap to view contact profile, swipe left for actions, or long press for menu"
-          accessibilityLabel={`${displayName}. ${subLabel}`}
-        >
-          <PreviewText accent={Boolean(item.isOnline)}>{subLabel}</PreviewText>
-        </ListRow>
-      </View>
-    </ReanimatedSwipeable>
-  );
-});
-
 const ChatRow = memo(function ChatRow({
   item,
   index,
@@ -597,27 +493,26 @@ export default function Chats() {
   } = useChatSidebar();
   const msgStoreState = useMessagesStore();
   const { allScheduledCount } = useAllScheduledMessages();
+  const callHistory = useCallHistory();
+  const groups = useGroupsList();
+  const groupsState = useGroupsStore();
   const {
     contacts,
     loaded: contactsLoaded,
-    hasMore: contactsHasMore,
     loading: loadingContacts,
-    loadingMore: loadingMoreContacts,
-    offline: contactsOffline,
     error: contactsError,
     refresh: refreshContacts,
-    loadMore: loadMoreContacts,
   } = useContactsList();
-  const { count: apiContactsCount, refresh: refreshContactsCount } =
-    useContactsCount();
-  const { incomingCount, refresh: refreshRequests } = useContactRequests();
+  const { count: apiContactsCount } = useContactsCount();
   const { removeContact } = useRemoveContact();
 
   const [segment, setSegment] = useState<Segment>("chats");
   const [tab, setTab] = useState<FilterTab>("All");
-  const [contactTab, setContactTab] = useState<ContactFilterTab>("All");
   const [query, setQuery] = useState("");
-  const [contactQuery, setContactQuery] = useState("");
+  const [callsQuery, setCallsQuery] = useState("");
+  const [groupsQuery, setGroupsQuery] = useState("");
+  const [callFilter, setCallFilter] = useState<CallFilterTab>("All");
+  const [groupFilter, setGroupFilter] = useState<GroupFilterTab>("All");
   const [showArchived, setShowArchived] = useState(false);
   const [sheetItem, setSheetItem] = useState<ContactMenuTarget | null>(null);
   const [nicknameTarget, setNicknameTarget] =
@@ -645,7 +540,6 @@ export default function Chats() {
   }, []);
 
   const q = query.trim().toLowerCase();
-  const trimmedContactQuery = contactQuery.trim();
 
   /* ------------------------------ Data shaping ----------------------------- */
 
@@ -725,16 +619,39 @@ export default function Chats() {
     [mergedChats],
   );
 
-  const onlineContactsCount = useMemo(
-    () => contacts.filter((c) => c.isOnline).length,
-    [contacts],
-  );
   const activeNowContacts = useMemo(
     () => contacts.filter((c) => c.isOnline),
     [contacts],
   );
   const activeNowLoading = !contactsLoaded || (loadingContacts && contacts.length === 0);
   const activeNowError = Boolean(contactsError && contacts.length === 0);
+
+  const visibleCalls = useMemo(() => {
+    const callQuery = callsQuery.trim().toLowerCase();
+    return callHistory.items.filter((item) => {
+      const missed = item.direction === "incoming" && item.status === "missed";
+      if (callFilter === "Missed" && !missed) return false;
+      return item.user.fullName.toLowerCase().includes(callQuery);
+    });
+  }, [callHistory.items, callsQuery, callFilter]);
+
+  const visibleGroups = useMemo(() => {
+    const groupQuery = groupsQuery.trim().toLowerCase();
+    return groups.activeGroups.filter((group) => {
+      if (groupFilter === "Unread" && !(group.unreadCount ?? 0)) return false;
+      const preview = formatSidebarMessagePreview(group.lastMessage, {
+        isLocked: group.isLocked,
+      });
+      return `${group.name} ${preview} ${group.description ?? ""}`
+        .toLowerCase()
+        .includes(groupQuery);
+    });
+  }, [groups.activeGroups, groupsQuery, groupFilter]);
+
+  const totalGroupUnread = groups.activeGroups.reduce(
+    (count, group) => count + (group.unreadCount ?? 0),
+    0,
+  );
 
   const sidebarMetaById = useMemo(() => {
     const map = new Map<string, (typeof messageSidebarChats)[number]>();
@@ -779,39 +696,6 @@ export default function Chats() {
     return { visibleChats: active, archivedChats: archived };
   }, [mergedChats, tab, q, sidebarMetaById, pinnedChatIds]);
 
-  const contactSections = useMemo(() => {
-    const cq = contactQuery.trim().toLowerCase();
-    const filtered = contacts
-      .filter((c) => {
-        if (contactTab === "Online" && !c.isOnline) return false;
-        if (!cq) return true;
-        return (
-          c.fullName.toLowerCase().includes(cq) ||
-          (c.nickname || "").toLowerCase().includes(cq) ||
-          c.username.toLowerCase().includes(cq)
-        );
-      })
-      .sort((a, b) =>
-        getContactDisplayName(a, a.nickname).localeCompare(
-          getContactDisplayName(b, b.nickname),
-        ),
-      );
-
-    const groups = new Map<string, ContactUser[]>();
-    for (const c of filtered) {
-      const name = getContactDisplayName(c, c.nickname);
-      const letter = (name.charAt(0) || "#").toUpperCase();
-      const bucket = groups.get(letter);
-      if (bucket) bucket.push(c);
-      else groups.set(letter, [c]);
-    }
-
-    return Array.from(groups.entries()).map(([title, data]) => ({
-      title,
-      data,
-    }));
-  }, [contacts, contactTab, contactQuery]);
-
   /* -------------------------------- Handlers ------------------------------- */
 
   const handleToggleArchive = useCallback(
@@ -835,10 +719,6 @@ export default function Chats() {
     ]);
   }, [refresh, refreshMessageSidebar]);
 
-  const handleRefreshContacts = useCallback(async () => {
-    await Promise.all([refreshContacts(), refreshContactsCount()]);
-  }, [refreshContacts, refreshContactsCount]);
-
   const toMenuTargetFromChat = useCallback(
     (item: EnrichedChatListItem): ContactMenuTarget => ({
       userId: item.user.id,
@@ -849,18 +729,6 @@ export default function Chats() {
         ? (item.user.avatar?.url ?? null)
         : null,
       isOnline: item.isOnline,
-    }),
-    [],
-  );
-
-  const toMenuTargetFromContact = useCallback(
-    (item: ContactUser): ContactMenuTarget => ({
-      userId: item.id,
-      fullName: item.fullName,
-      username: item.username,
-      nickname: item.nickname,
-      avatarUrl: !item.isPhotoRestricted ? (item.avatar?.url ?? null) : null,
-      isOnline: Boolean(item.isOnline),
     }),
     [],
   );
@@ -926,19 +794,6 @@ export default function Chats() {
     (uid: string, next: boolean) => void handleToggleArchive(uid, next),
     [handleToggleArchive],
   );
-  const onContactMenu = useCallback(
-    (c: ContactUser) => setSheetItem(toMenuTargetFromContact(c)),
-    [toMenuTargetFromContact],
-  );
-  const onContactNickname = useCallback(
-    (c: ContactUser) => openEditNickname(toMenuTargetFromContact(c)),
-    [openEditNickname, toMenuTargetFromContact],
-  );
-  const onContactRemove = useCallback(
-    (c: ContactUser) => handleConfirmRemove(toMenuTargetFromContact(c)),
-    [handleConfirmRemove, toMenuTargetFromContact],
-  );
-
   const renderChatItem = useCallback(
     ({ item, index }: { item: EnrichedChatListItem; index: number }) => {
       const sb = sidebarMetaById.get(item.user.id);
@@ -984,33 +839,6 @@ export default function Chats() {
     ],
   );
 
-  const renderContactItem = useCallback(
-    ({ item, index }: { item: ContactUser; index: number }) => (
-      <ContactDirectoryRow
-        item={item}
-        index={index}
-        reduceMotion={reduceMotion}
-        p={p}
-        s={s}
-        onOpenProfile={openContact}
-        onOpenMenu={onContactMenu}
-        onEditNickname={onContactNickname}
-        onConfirmRemove={onContactRemove}
-        onSwipeStart={handleSwipeStart}
-      />
-    ),
-    [
-      reduceMotion,
-      p,
-      s,
-      openContact,
-      onContactMenu,
-      onContactNickname,
-      onContactRemove,
-      handleSwipeStart,
-    ],
-  );
-
   /* -------------------------------- Derived UI ----------------------------- */
 
   const effectiveContactCount = apiContactsCount || totalContacts;
@@ -1018,144 +846,23 @@ export default function Chats() {
     effectiveContactCount === 1 ? "contact" : "contacts"
   }`;
 
-  const subtitle =
-    segment === "requests"
-      ? incomingCount > 0
-        ? `${incomingCount} pending incoming`
-        : "Manage requests and history"
-      : segment === "contacts"
-        ? contactsLabel
-        : totalUnread > 0
-          ? `${totalUnread} unread · ${contactsLabel}`
-          : contactsLabel;
+  const subtitle = segment === "chats"
+    ? totalUnread > 0
+      ? `${totalUnread} unread · ${contactsLabel}`
+      : contactsLabel
+    : segment === "calls"
+      ? `${callHistory.items.length}${callHistory.hasMore ? "+" : ""} calls`
+      : `${groups.activeGroups.length} groups`;
 
   const lockedOut = isLocked && isConfigured;
 
   const onSegmentChats = useCallback(() => setSegment("chats"), []);
-  const onSegmentContacts = useCallback(() => {
-    setSegment("contacts");
-    void handleRefreshContacts();
-  }, [handleRefreshContacts]);
-  const onSegmentRequests = useCallback(() => {
-    setSegment("requests");
-    void refreshRequests();
-  }, [refreshRequests]);
+  const onSegmentCalls = useCallback(() => setSegment("calls"), []);
+  const onSegmentGroups = useCallback(() => setSegment("groups"), []);
 
   const toggleArchived = useCallback(() => setShowArchived((v) => !v), []);
 
   /* --------------------------------- Render -------------------------------- */
-
-  const renderContactsBody = () => {
-    if (loadingContacts && contacts.length === 0) {
-      return <ChatListSkeletons count={7} />;
-    }
-    if (contactsError && contacts.length === 0) {
-      return (
-        <View style={s.centerWrap}>
-          <EmptyState
-            icon={
-              contactsOffline ? "cloud-offline-outline" : "alert-circle-outline"
-            }
-            title={
-              contactsOffline ? "You’re offline" : "Couldn’t load contacts"
-            }
-            subtitle={contactsError}
-            action={
-              <PrimaryButton
-                label="Retry"
-                icon="refresh"
-                onPress={() => void handleRefreshContacts()}
-                style={s.ctaBtn}
-              />
-            }
-          />
-        </View>
-      );
-    }
-    return (
-      <SectionList
-        sections={contactSections}
-        keyExtractor={(item) => item.id}
-        stickySectionHeadersEnabled={false}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={listContentStyle}
-        initialNumToRender={16}
-        windowSize={7}
-        onEndReachedThreshold={0.35}
-        onEndReached={() => {
-          if (contactsHasMore && !loadingMoreContacts) {
-            void loadMoreContacts();
-          }
-        }}
-        refreshControl={
-          <RefreshControl
-            refreshing={loadingContacts && contacts.length > 0}
-            onRefresh={() => void handleRefreshContacts()}
-            tintColor={p.primary}
-            colors={[p.primary]}
-          />
-        }
-        ListHeaderComponent={
-          contactsOffline || contactsError ? (
-            <StatusBanner
-              p={p}
-              s={s}
-              offline={Boolean(contactsOffline)}
-              message={
-                contactsOffline
-                  ? "Offline — showing cached contacts."
-                  : String(contactsError)
-              }
-              retryLabel="Retry refreshing contacts"
-              onRetry={() => void handleRefreshContacts()}
-            />
-          ) : undefined
-        }
-        renderSectionHeader={({ section }) => (
-          <SectionHeader title={section.title} count={section.data.length} />
-        )}
-        renderItem={renderContactItem}
-        ItemSeparatorComponent={Separator}
-        ListFooterComponent={
-          loadingMoreContacts ? (
-            <View style={s.loadMoreWrap}>
-              <ActivityIndicator size="small" color={p.primary} />
-            </View>
-          ) : undefined
-        }
-        ListEmptyComponent={
-          <EmptyState
-            icon={trimmedContactQuery ? "search" : "people-outline"}
-            title={
-              trimmedContactQuery
-                ? `No contacts match “${trimmedContactQuery}”`
-                : contactTab === "Online"
-                  ? "No contacts online"
-                  : "No contacts yet"
-            }
-            subtitle={
-              trimmedContactQuery
-                ? "Try a different name, nickname, or @username."
-                : "Find people and send contact requests or add contacts."
-            }
-            action={
-              !trimmedContactQuery && contactTab === "All" ? (
-                <PrimaryButton
-                  label="Find people"
-                  icon="person-add"
-                  onPress={() => go("/new-chat")}
-                  style={s.ctaBtn}
-                />
-              ) : undefined
-            }
-          />
-        }
-      />
-    );
-  };
 
   const renderChatsBody = () => {
     return (
@@ -1306,6 +1013,198 @@ export default function Chats() {
     );
   };
 
+  const renderCallsBody = () => (
+    <FlatList
+      data={visibleCalls}
+      keyExtractor={(item) => item.id}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+      contentContainerStyle={listContentStyle}
+      refreshControl={
+        <RefreshControl
+          refreshing={callHistory.refreshing}
+          onRefresh={() => void callHistory.refresh().catch(() => {})}
+          tintColor={p.primary}
+          colors={[p.primary]}
+        />
+      }
+      onEndReached={() => void callHistory.loadMore().catch(() => {})}
+      onEndReachedThreshold={0.4}
+      renderItem={({ item, index }) => {
+        const missed = item.direction === "incoming" && item.status === "missed";
+        const callType = item.type === "video" ? "video" : "voice";
+        const directionLabel = missed ? "Missed" : item.direction === "incoming" ? "Incoming" : "Outgoing";
+        const time = formatRelativeTime(item.endedAt || item.startedAt);
+        return (
+          <View style={[s.utilityRow, index > 0 && s.utilityDivider]}>
+            <Pressable
+              onPress={() => openChat(item.user.id)}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.user.fullName}, ${directionLabel.toLowerCase()} ${callType} call, ${time || "time unavailable"}. Open chat`}
+              style={s.utilityIdentity}
+            >
+              <Avatar
+                name={item.user.fullName}
+                uri={item.user.avatar || null}
+                tint={getAvatarTint(item.user.id || item.id)}
+                size={45}
+              />
+              <View style={s.utilityText}>
+                <SairaText numberOfLines={1} style={[s.utilityName, missed && { color: p.danger }]}>
+                  {item.user.fullName}
+                </SairaText>
+                <View style={s.utilitySubRow}>
+                  <Ionicons
+                    name={item.direction === "incoming" ? "arrow-down" : "arrow-up"}
+                    size={13}
+                    color={missed ? p.danger : p.muted}
+                  />
+                  <SairaText numberOfLines={1} style={[s.utilitySubtitle, missed && { color: p.danger }]}>
+                    {directionLabel} {callType} call
+                  </SairaText>
+                </View>
+              </View>
+            </Pressable>
+            <View style={s.utilityCallActions}>
+              {!!time && <SairaText style={s.utilityTime} numberOfLines={1}>{time}</SairaText>}
+              <Pressable
+                onPress={() => go(item.type === "video" ? `/video-call/${encodeURIComponent(item.user.id)}` : `/call/${encodeURIComponent(item.user.id)}`)}
+                accessibilityRole="button"
+                accessibilityLabel={`${item.type === "video" ? "Video call" : "Call"} ${item.user.fullName} back`}
+                hitSlop={8}
+                style={s.utilityAction}
+              >
+                <Ionicons name={item.type === "video" ? "videocam-outline" : "call-outline"} size={19} color={p.primary} />
+              </Pressable>
+            </View>
+          </View>
+        );
+      }}
+      ItemSeparatorComponent={Separator}
+      ListFooterComponent={callHistory.loadingMore ? <ActivityIndicator color={p.primary} style={{ paddingVertical: 14 }} /> : undefined}
+      ListEmptyComponent={
+        callHistory.loading ? (
+          <View style={s.utilitySkeletons}>
+            {[0, 1, 2, 3, 4].map((n) => (
+              <View key={n} style={s.utilitySkeletonRow}>
+                <View style={s.utilitySkeletonAvatar} />
+                <View style={s.utilitySkeletonInfo}>
+                  <View style={[s.utilitySkeletonLine, { width: "56%" }]} />
+                  <View style={[s.utilitySkeletonLine, { width: "36%", height: 8 }]} />
+                </View>
+                <View style={s.utilitySkeletonAction} />
+              </View>
+            ))}
+          </View>
+        ) : callHistory.error ? (
+          <View style={s.utilityEmpty}>
+            <Ionicons name="alert-circle-outline" size={26} color={p.muted} />
+            <SairaText style={s.utilityEmptyTitle}>Couldn’t load calls</SairaText>
+            <SairaText numberOfLines={1} style={s.utilityEmptySubtitle}>{callHistory.error}</SairaText>
+            <Pressable onPress={() => void callHistory.refresh().catch(() => {})} accessibilityRole="button" accessibilityLabel="Retry loading calls" style={s.utilityEmptyAction}>
+              <SairaText style={s.utilityEmptyActionText}>Try again</SairaText>
+            </Pressable>
+          </View>
+        ) : (
+          <View style={s.utilityEmpty}>
+            <Ionicons name="call-outline" size={26} color={p.muted} />
+            <SairaText style={s.utilityEmptyTitle}>{callsQuery.trim() || callFilter === "Missed" ? "No calls found" : "No calls yet"}</SairaText>
+            <SairaText numberOfLines={1} style={s.utilityEmptySubtitle}>{callsQuery.trim() ? "Try another search." : callFilter === "Missed" ? "No missed calls to show." : "Your calls will appear here."}</SairaText>
+          </View>
+        )
+      }
+    />
+  );
+
+  const renderGroupsBody = () => (
+    <FlatList
+      data={visibleGroups}
+      keyExtractor={(item) => String(item.id)}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+      contentContainerStyle={listContentStyle}
+      refreshControl={
+        <RefreshControl
+          refreshing={groups.refreshing || groups.loading}
+          onRefresh={() => void groups.refresh().catch(() => {})}
+          tintColor={p.primary}
+          colors={[p.primary]}
+        />
+      }
+      renderItem={({ item, index }) => {
+        const unread = (item.unreadCount ?? 0) > 0;
+        const memberCount = item.memberCount ?? item.members.length;
+        const preview = formatSidebarMessagePreview(item.lastMessage, {
+          isLocked: item.isLocked,
+          isMine: Boolean(groupsState.activeUserId && item.lastMessage?.senderId && String(item.lastMessage.senderId) === String(groupsState.activeUserId)),
+        });
+        const time = formatMessageTime(item.lastMessageAt || item.updatedAt || item.createdAt);
+        return (
+          <Pressable
+            onPress={() => go(`/group/${encodeURIComponent(item.id)}`)}
+            accessibilityRole="button"
+            accessibilityLabel={`${item.name}, ${memberCount} members. ${preview}${unread ? `, ${item.unreadCount} unread messages` : ""}`}
+            style={s.utilityRow}
+          >
+            <Avatar name={item.name} uri={item.avatar ?? null} tint={getAvatarTint(item.id)} size={45} />
+            <View style={s.utilityText}>
+              <View style={s.utilityGroupTop}>
+                <SairaText numberOfLines={1} style={[s.utilityName, unread && { fontFamily: fonts.bold }]}>{item.name}</SairaText>
+                {!!time && <SairaText style={s.utilityTime} numberOfLines={1}>{time}</SairaText>}
+              </View>
+              <View style={s.utilitySubRow}>
+                {item.e2ee && <Ionicons name="lock-closed" size={12} color={p.muted} />}
+                <SairaText numberOfLines={1} style={s.utilitySubtitle}>{memberCount} members · {preview}</SairaText>
+              </View>
+            </View>
+            {unread && <Badge count={item.unreadCount ?? 0} />}
+          </Pressable>
+        );
+      }}
+      ItemSeparatorComponent={Separator}
+      ListEmptyComponent={
+        groups.loading && !groups.loaded ? (
+          <View style={s.utilitySkeletons}>
+            {[0, 1, 2, 3, 4].map((n) => (
+              <View key={n} style={s.utilitySkeletonRow}>
+                <View style={s.utilitySkeletonAvatar} />
+                <View style={s.utilitySkeletonInfo}>
+                  <View style={[s.utilitySkeletonLine, { width: "56%" }]} />
+                  <View style={[s.utilitySkeletonLine, { width: "36%", height: 8 }]} />
+                </View>
+                <View style={s.utilitySkeletonAction} />
+              </View>
+            ))}
+          </View>
+        ) : groups.error ? (
+          <View style={s.utilityEmpty}>
+            <Ionicons name="alert-circle-outline" size={26} color={p.muted} />
+            <SairaText style={s.utilityEmptyTitle}>Couldn’t load groups</SairaText>
+            <SairaText numberOfLines={1} style={s.utilityEmptySubtitle}>{groups.error}</SairaText>
+            <Pressable onPress={() => void groups.refresh().catch(() => {})} accessibilityRole="button" accessibilityLabel="Retry loading groups" style={s.utilityEmptyAction}>
+              <SairaText style={s.utilityEmptyActionText}>Try again</SairaText>
+            </Pressable>
+          </View>
+        ) : (
+          <View style={s.utilityEmpty}>
+            <Ionicons name={groupsQuery.trim() ? "search" : "people-outline"} size={26} color={p.muted} />
+            <SairaText style={s.utilityEmptyTitle}>{groupsQuery.trim() || groupFilter === "Unread" ? "No groups found" : "No groups yet"}</SairaText>
+            <SairaText numberOfLines={1} style={s.utilityEmptySubtitle}>{groupsQuery.trim() ? "Try another search." : groupFilter === "Unread" ? "You have no unread group messages." : "Create a group to start chatting."}</SairaText>
+            {!groupsQuery.trim() && groupFilter === "All" && (
+              <Pressable onPress={() => go("/new-group")} accessibilityRole="button" accessibilityLabel="Create group" style={s.utilityEmptyAction}>
+                <SairaText style={s.utilityEmptyActionText}>Create group</SairaText>
+              </Pressable>
+            )}
+          </View>
+        )
+      }
+    />
+  );
+
   const sheetDisplayName = sheetItem
     ? getContactDisplayName(
         { fullName: sheetItem.fullName, username: sheetItem.username },
@@ -1350,7 +1249,7 @@ export default function Chats() {
           </>
         }
       >
-        {/* Segmented control: Chats | Contacts | Requests */}
+        {/* Segmented control: Chats | Calls | Groups */}
         <View style={s.segmentWrap}>
           <View style={s.segmentTrack} accessibilityRole="tablist">
             <SegmentTab
@@ -1368,30 +1267,30 @@ export default function Chats() {
             <SegmentTab
               p={p}
               s={s}
-              label="Contacts"
-              active={segment === "contacts"}
-              badge={lockedOut ? 0 : effectiveContactCount}
-              tone="neutral"
+              label="Calls"
+              active={segment === "calls"}
+              badge={lockedOut ? 0 : callHistory.missedUnseenCount}
+              tone="danger"
               accessibilityLabel={
-                effectiveContactCount > 0
-                  ? `Contacts, ${effectiveContactCount}`
-                  : "Contacts"
+                callHistory.missedUnseenCount > 0
+                  ? `Calls, ${callHistory.missedUnseenCount} missed`
+                  : "Calls"
               }
-              onPress={onSegmentContacts}
+              onPress={onSegmentCalls}
             />
             <SegmentTab
               p={p}
               s={s}
-              label="Requests"
-              active={segment === "requests"}
-              badge={lockedOut ? 0 : incomingCount}
-              tone="danger"
+              label="Groups"
+              active={segment === "groups"}
+              badge={lockedOut ? 0 : totalGroupUnread}
+              tone="primary"
               accessibilityLabel={
-                incomingCount > 0
-                  ? `Requests, ${incomingCount} pending`
-                  : "Requests"
+                totalGroupUnread > 0
+                  ? `Groups, ${totalGroupUnread} unread messages`
+                  : "Groups"
               }
-              onPress={onSegmentRequests}
+              onPress={onSegmentGroups}
             />
           </View>
         </View>
@@ -1418,20 +1317,41 @@ export default function Chats() {
           </>
         )}
 
-        {segment === "contacts" && !lockedOut && (
+        {segment === "calls" && !lockedOut && (
           <>
             <SearchBar
-              value={contactQuery}
-              onChangeText={setContactQuery}
-              placeholder="Filter by name, nickname, or @username"
-              label="Filter contacts"
+              value={callsQuery}
+              onChangeText={setCallsQuery}
+              placeholder="Search calls"
+              label="Search calls"
               style={{ height: 38, borderWidth: StyleSheet.hairlineWidth }}
             />
             <TabPills
-              tabs={CONTACT_FILTER_TABS}
-              active={contactTab}
-              onChange={setContactTab}
-              badges={{ Online: onlineContactsCount }}
+              tabs={CALL_FILTER_TABS}
+              active={callFilter}
+              onChange={setCallFilter}
+              badges={{ Missed: callHistory.missedUnseenCount }}
+              badgeTone="danger"
+              contentContainerStyle={{ paddingTop: 8 }}
+            />
+          </>
+        )}
+
+        {segment === "groups" && !lockedOut && (
+          <>
+            <SearchBar
+              value={groupsQuery}
+              onChangeText={setGroupsQuery}
+              placeholder="Search groups"
+              label="Search groups"
+              style={{ height: 38, borderWidth: StyleSheet.hairlineWidth }}
+            />
+            <TabPills
+              tabs={GROUP_FILTER_TABS}
+              active={groupFilter}
+              onChange={setGroupFilter}
+              badges={{ Unread: totalGroupUnread }}
+              contentContainerStyle={{ paddingTop: 8 }}
             />
           </>
         )}
@@ -1445,15 +1365,21 @@ export default function Chats() {
             subtitle="Unlock Chatty to view your contacts and conversations."
           />
         </View>
-      ) : segment === "requests" ? (
-        <ContactRequestsView onScroll={onScroll} />
-      ) : segment === "contacts" ? (
-        renderContactsBody()
       ) : (
-        renderChatsBody()
+        <>
+          <View style={{ flex: 1, display: segment === "chats" ? "flex" : "none" }}>
+            {renderChatsBody()}
+          </View>
+          <View style={{ flex: 1, display: segment === "calls" ? "flex" : "none" }}>
+            {renderCallsBody()}
+          </View>
+          <View style={{ flex: 1, display: segment === "groups" ? "flex" : "none" }}>
+            {renderGroupsBody()}
+          </View>
+        </>
       )}
 
-      {!lockedOut && segment !== "requests" && (
+      {!lockedOut && segment === "chats" && (
         <Fab
           icon="create-outline"
           label="Start new chat or add contact"
@@ -1645,6 +1571,123 @@ const makeStyles = (p: UiPalette) =>
     segmentBadgeText: {
       fontFamily: fonts.bold,
       fontSize: 10,
+      includeFontPadding: false,
+    },
+    utilityRow: {
+      minHeight: 64,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 10,
+      paddingHorizontal: space.screen,
+      paddingVertical: 7,
+      backgroundColor: p.bg,
+    },
+    utilityDivider: {
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: p.line,
+    },
+    utilityIdentity: {
+      flex: 1,
+      minWidth: 0,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 11,
+    },
+    utilityText: { flex: 1, minWidth: 0, gap: 3 },
+    utilityGroupTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+    },
+    utilityName: {
+      fontFamily: fonts.semiBold,
+      fontSize: 14,
+      lineHeight: 19,
+      color: p.text,
+      includeFontPadding: false,
+    },
+    utilitySubRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+    utilitySubtitle: {
+      flexShrink: 1,
+      fontFamily: fonts.regular,
+      fontSize: 11.5,
+      lineHeight: 15,
+      color: p.muted,
+      includeFontPadding: false,
+    },
+    utilityCallActions: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    utilityTime: {
+      maxWidth: 66,
+      fontFamily: fonts.regular,
+      fontSize: 10.5,
+      lineHeight: 14,
+      color: p.muted,
+      textAlign: "right",
+      includeFontPadding: false,
+    },
+    utilityAction: {
+      width: 36,
+      height: 36,
+      borderRadius: RADIUS.full,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: alpha(p.primary, 0.1),
+    },
+    utilitySkeletons: { paddingHorizontal: space.screen, paddingTop: 4 },
+    utilitySkeletonRow: {
+      minHeight: 64,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 11,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderColor: p.line,
+    },
+    utilitySkeletonAvatar: { width: 44, height: 44, borderRadius: RADIUS.full, backgroundColor: alpha(p.muted, 0.18) },
+    utilitySkeletonInfo: { flex: 1, gap: 8 },
+    utilitySkeletonLine: { height: 11, borderRadius: RADIUS.full, backgroundColor: alpha(p.muted, 0.14) },
+    utilitySkeletonAction: { width: 34, height: 34, borderRadius: RADIUS.full, backgroundColor: alpha(p.muted, 0.12) },
+    utilityEmpty: {
+      flexGrow: 1,
+      minHeight: 180,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: space.screen,
+      gap: 5,
+    },
+    utilityEmptyTitle: {
+      fontFamily: fonts.semiBold,
+      fontSize: 14,
+      lineHeight: 19,
+      color: p.text,
+      includeFontPadding: false,
+    },
+    utilityEmptySubtitle: {
+      maxWidth: "100%",
+      fontFamily: fonts.regular,
+      fontSize: 11.5,
+      lineHeight: 15,
+      color: p.muted,
+      includeFontPadding: false,
+    },
+    utilityEmptyAction: {
+      minHeight: 36,
+      marginTop: 5,
+      paddingHorizontal: 12,
+      borderRadius: radius.control,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: alpha(p.primary, 0.12),
+    },
+    utilityEmptyActionText: {
+      fontFamily: fonts.semiBold,
+      fontSize: 12,
+      color: p.primary,
       includeFontPadding: false,
     },
 

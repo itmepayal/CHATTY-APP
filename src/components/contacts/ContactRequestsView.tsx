@@ -1,27 +1,25 @@
-import { RADIUS } from "../../theme/radius";
-import { SairaText } from "../ui/SairaText";
-import React, { memo, useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import React, { useCallback, useMemo, useState } from "react";
+import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
+
+import { RADIUS } from "../../theme/radius";
 import { alpha } from "../../theme/theme";
-import { secondaryFonts } from "../../theme/typography";
+import { EmptyState, fonts, listContentStyle, usePalette } from "../ui";
+import { SairaText } from "../ui/SairaText";
 import {
-  Avatar,
-  EmptyState,
-  PrimaryButton,
-  TabPills,
-  Text,
-  UiPalette,
-  fonts,
-  listContentStyle,
-  radius,
-  space,
-  usePalette,
-} from "../ui";
+  ActionButton,
+  Banner,
+  Gap,
+  HeaderPill,
+  Segmented,
+  Setting,
+  SettingsGroup,
+  useSettingsStyles,
+} from "../settings/settings";
 import AppAlert from "../common/AppAlert";
-import { RequestCardSkeletons } from "./ContactSkeletons";
+import { AddContactSheet } from "./AddContactSheet";
+import { IconAction, PersonRow, PillAction, SkeletonRows } from "./PersonRow";
 import type {
   ContactRequestHistoryItem,
   ContactRequestStatus,
@@ -40,14 +38,13 @@ import { useAppLock } from "../../hooks/useAppLock";
 import { useToast } from "../../hooks/useToast";
 import {
   formatRelativeTime,
-  getAvatarTint,
   getContactDisplayName,
   groupHistoryByDate,
 } from "../../lib/contacts/contactHelpers";
 
 type RequestSubTab = "incoming" | "outgoing" | "history";
-
 type HistoryFilter = "All" | "Accepted" | "Rejected" | "Cancelled";
+
 const HISTORY_FILTERS: readonly HistoryFilter[] = [
   "All",
   "Accepted",
@@ -60,240 +57,16 @@ type ConfirmAction =
   | { type: "reject"; request: IncomingContactRequest }
   | { type: "cancel"; request: OutgoingContactRequest };
 
-type RequestListRow =
-  | { kind: "historyFilters"; id: string }
-  | { kind: "incoming"; id: string; item: IncomingContactRequest }
-  | { kind: "outgoing"; id: string; item: OutgoingContactRequest }
-  | { kind: "historyDate"; id: string; title: string }
-  | { kind: "history"; id: string; item: ContactRequestHistoryItem };
+const SECTION_TITLES: Record<RequestSubTab, string> = {
+  incoming: "Received requests",
+  outgoing: "Sent requests",
+  history: "Request history",
+};
 
-const IncomingRow = memo(function IncomingRow({
-  item,
-  p,
-  s,
-  accepting,
-  rejecting,
-  onPressProfile,
-  onAccept,
-  onReject,
-}: {
-  item: IncomingContactRequest;
-  p: UiPalette;
-  s: ReturnType<typeof makeStyles>;
-  accepting: boolean;
-  rejecting: boolean;
-  onPressProfile: (userId: string) => void;
-  onAccept: (item: IncomingContactRequest) => void;
-  onReject: (item: IncomingContactRequest) => void;
-}) {
-  const busy = accepting || rejecting;
-  const name = getContactDisplayName(item.sender);
-  const tint = getAvatarTint(item.sender.id);
-  const avatarUri = !item.sender.isPhotoRestricted ? item.sender.avatar?.url : null;
-
-  return (
-    <View style={s.card}>
-      <Pressable
-        onPress={() => onPressProfile(item.sender.id)}
-        accessibilityRole="button"
-        accessibilityLabel={`View ${name} profile`}
-        style={({ pressed }) => [s.cardTop, pressed && { opacity: 0.78 }]}
-      >
-        <Avatar name={name} uri={avatarUri} tint={tint} size={46} />
-        <View style={s.cardInfo}>
-          <View style={s.cardTitleRow}>
-            <SairaText style={s.name} numberOfLines={1}>
-              {name}
-            </SairaText>
-            <SairaText style={s.time}>{formatRelativeTime(item.createdAt)}</SairaText>
-          </View>
-          {!!item.sender.username && (
-            <SairaText style={s.handle} numberOfLines={1}>
-              @{item.sender.username}
-              {item.mutualCount > 0 ? ` · ${item.mutualCount} mutual` : ""}
-            </SairaText>
-          )}
-          {!!item.note && (
-            <View style={s.noteBox}>
-              <SairaText style={s.noteText} numberOfLines={2}>
-                “{item.note}”
-              </SairaText>
-            </View>
-          )}
-        </View>
-      </Pressable>
-
-      <View style={s.cardActions}>
-        <Pressable
-          onPress={() => onReject(item)}
-          disabled={busy}
-          accessibilityRole="button"
-          accessibilityLabel={`Reject request from ${name}`}
-          style={({ pressed }) => [
-            s.actionBtn,
-            s.rejectBtn,
-            busy && s.disabledBtn,
-            pressed && { opacity: 0.8 },
-          ]}
-        >
-          {rejecting ? (
-            <ActivityIndicator size="small" color={p.danger} />
-          ) : (
-            <SairaText style={s.rejectBtnText}>Reject</SairaText>
-          )}
-        </Pressable>
-
-        <Pressable
-          onPress={() => onAccept(item)}
-          disabled={busy}
-          accessibilityRole="button"
-          accessibilityLabel={`Accept request from ${name}`}
-          style={({ pressed }) => [
-            s.actionBtn,
-            s.acceptBtn,
-            busy && s.disabledBtn,
-            pressed && { opacity: 0.85 },
-          ]}
-        >
-          {accepting ? (
-            <ActivityIndicator size="small" color={p.onPrimary} />
-          ) : (
-            <SairaText style={s.acceptBtnText}>Accept</SairaText>
-          )}
-        </Pressable>
-      </View>
-    </View>
-  );
-});
-
-const OutgoingRow = memo(function OutgoingRow({
-  item,
-  p,
-  s,
-  cancelling,
-  onPressProfile,
-  onCancel,
-}: {
-  item: OutgoingContactRequest;
-  p: UiPalette;
-  s: ReturnType<typeof makeStyles>;
-  cancelling: boolean;
-  onPressProfile: (userId: string) => void;
-  onCancel: (item: OutgoingContactRequest) => void;
-}) {
-  const name = getContactDisplayName(item.recipient);
-  const tint = getAvatarTint(item.recipient.id);
-  const avatarUri = !item.recipient.isPhotoRestricted ? item.recipient.avatar?.url : null;
-
-  return (
-    <View style={s.card}>
-      <View style={s.outgoingRow}>
-        <Pressable
-          onPress={() => onPressProfile(item.recipient.id)}
-          accessibilityRole="button"
-          accessibilityLabel={`View ${name} profile`}
-          style={({ pressed }) => [s.outgoingMain, pressed && { opacity: 0.78 }]}
-        >
-          <Avatar name={name} uri={avatarUri} tint={tint} size={44} />
-          <View style={s.cardInfo}>
-            <SairaText style={s.name} numberOfLines={1}>
-              {name}
-            </SairaText>
-            <SairaText style={s.handle} numberOfLines={1}>
-              {item.recipient.username ? `@${item.recipient.username} · ` : ""}
-              Sent {formatRelativeTime(item.createdAt)}
-            </SairaText>
-            {!!item.note && (
-              <SairaText style={s.noteInline} numberOfLines={1}>
-                Note: {item.note}
-              </SairaText>
-            )}
-          </View>
-        </Pressable>
-
-        <Pressable
-          onPress={() => onCancel(item)}
-          disabled={cancelling}
-          accessibilityRole="button"
-          accessibilityLabel={`Cancel request to ${name}`}
-          style={({ pressed }) => [
-            s.cancelChip,
-            cancelling && s.disabledBtn,
-            pressed && { opacity: 0.75 },
-          ]}
-        >
-          {cancelling ? (
-            <ActivityIndicator size="small" color={p.danger} />
-          ) : (
-            <SairaText style={s.cancelChipText}>Cancel</SairaText>
-          )}
-        </Pressable>
-      </View>
-    </View>
-  );
-});
-
-const HistoryRow = memo(function HistoryRow({
-  item,
-  currentUserId,
-  p,
-  s,
-  onPressProfile,
-}: {
-  item: ContactRequestHistoryItem;
-  currentUserId: string | null;
-  p: UiPalette;
-  s: ReturnType<typeof makeStyles>;
-  onPressProfile: (userId: string) => void;
-}) {
-  const isOutgoing = Boolean(currentUserId && item.senderId === currentUserId);
-  const peer = isOutgoing ? item.recipient : item.sender;
-  const peerId = isOutgoing ? item.recipientId : item.senderId;
-  const name = getContactDisplayName(peer);
-  const tint = getAvatarTint(peerId || item.id);
-  const avatarUri = !peer?.isPhotoRestricted ? peer?.avatar?.url : null;
-
-  const statusTone =
-    item.status === "accepted"
-      ? { bg: alpha("#16A34A", 0.14), text: "#16A34A", label: "Accepted" }
-      : item.status === "rejected"
-        ? { bg: alpha(p.danger, 0.14), text: p.danger, label: "Rejected" }
-        : { bg: p.surface, text: p.muted, label: "Cancelled" };
-
-  return (
-    <Pressable
-      onPress={() => peerId && onPressProfile(peerId)}
-      accessibilityRole="button"
-      accessibilityLabel={`${name}, ${statusTone.label}`}
-      style={({ pressed }) => [s.historyRow, pressed && { opacity: 0.78 }]}
-    >
-      <Avatar name={name} uri={avatarUri} tint={tint} size={40} />
-      <View style={s.cardInfo}>
-        <SairaText style={s.name} numberOfLines={1}>
-          {name}
-        </SairaText>
-        <SairaText style={s.handle} numberOfLines={1}>
-          {isOutgoing ? "Sent request" : "Received request"} ·{" "}
-          {formatRelativeTime(item.respondedAt || item.createdAt)}
-        </SairaText>
-      </View>
-      <View style={[s.statusPill, { backgroundColor: statusTone.bg }]}>
-        <SairaText style={[s.statusPillText, { color: statusTone.text }]}>
-          {statusTone.label}
-        </SairaText>
-      </View>
-    </Pressable>
-  );
-});
-
-export function ContactRequestsView({
-  onScroll,
-}: {
-  onScroll?: (e: any) => void;
-}) {
+export function ContactRequestsView({ query = "" }: { query?: string }) {
   const router = useRouter();
   const p = usePalette();
-  const s = useMemo(() => makeStyles(p), [p]);
+  const styles = useSettingsStyles();
   const toast = useToast();
   const { isLocked, isConfigured } = useAppLock();
   const { activeUserId } = useContactsStore();
@@ -301,18 +74,14 @@ export function ContactRequestsView({
   const [subTab, setSubTab] = useState<RequestSubTab>("incoming");
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("All");
   const [confirm, setConfirm] = useState<ConfirmAction>(null);
-
-  const statusParam: Exclude<ContactRequestStatus, "pending"> | undefined =
-    historyFilter === "All"
-      ? undefined
-      : (historyFilter.toLowerCase() as Exclude<ContactRequestStatus, "pending">);
+  const [addOpen, setAddOpen] = useState(false);
 
   const {
     incoming,
     outgoing,
     loading: loadingReqs,
     refreshing: refreshingReqs,
-    offline: reqOffline,
+    offline,
     error: reqError,
     refresh: refreshReqs,
   } = useContactRequests();
@@ -328,343 +97,488 @@ export function ContactRequestsView({
     loadMore: loadMoreHistory,
   } = useContactRequestHistory({
     autoFetch: subTab === "history",
-    status: statusParam,
+    status:
+      historyFilter === "All"
+        ? undefined
+        : (historyFilter.toLowerCase() as Exclude<
+            ContactRequestStatus,
+            "pending"
+          >),
   });
 
   const { acceptRequest, isAccepting } = useAcceptRequest();
   const { rejectRequest, isRejecting } = useRejectRequest();
   const { cancelRequest, isCancelling } = useCancelRequest();
 
-  const handleRefresh = useCallback(async () => {
-    if (subTab === "history") {
+  /* ---------- Filtering ---------- */
+
+  const q = query.trim().toLocaleLowerCase();
+  const matches = useCallback(
+    (value: string) => value.toLocaleLowerCase().includes(q),
+    [q],
+  );
+
+  const filteredIncoming = useMemo(
+    () =>
+      incoming.filter((item) =>
+        matches(
+          `${getContactDisplayName(item.sender)} ${item.sender.username ?? ""} ${item.note ?? ""}`,
+        ),
+      ),
+    [incoming, matches],
+  );
+
+  const filteredOutgoing = useMemo(
+    () =>
+      outgoing.filter((item) =>
+        matches(
+          `${getContactDisplayName(item.recipient)} ${item.recipient.username ?? ""} ${item.note ?? ""}`,
+        ),
+      ),
+    [outgoing, matches],
+  );
+
+  const historyGroups = useMemo(
+    () =>
+      groupHistoryByDate(
+        historyItems.filter((item) => {
+          const peer =
+            activeUserId && item.senderId === activeUserId
+              ? item.recipient
+              : item.sender;
+          return matches(
+            `${getContactDisplayName(peer)} ${peer?.username ?? ""}`,
+          );
+        }),
+      ),
+    [activeUserId, historyItems, matches],
+  );
+
+  /* ---------- Actions ---------- */
+
+  const refresh = useCallback(async () => {
+    if (subTab === "history")
       await Promise.all([refreshReqs(), refreshHistory()]);
-    } else {
-      await refreshReqs();
-    }
+    else await refreshReqs();
   }, [subTab, refreshReqs, refreshHistory]);
 
-  const handleOpenProfile = useCallback(
-    (userId: string) => {
-      router.push(`/contact/${encodeURIComponent(userId)}` as never);
-    },
-    [router],
-  );
+  const openProfile = (id: string) =>
+    router.push(`/contact/${encodeURIComponent(id)}` as never);
+  const openChat = (id: string) =>
+    router.push(`/chat/${encodeURIComponent(id)}` as never);
 
-  const handleAccept = useCallback(
-    async (item: IncomingContactRequest) => {
-      try {
-        await acceptRequest(item.requestId);
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-        toast.success(`You and ${getContactDisplayName(item.sender)} are now contacts.`);
-      } catch (err: any) {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
-        toast.error(err?.message || "Failed to accept contact request.");
-      }
-    },
-    [acceptRequest, toast],
-  );
+  const closeAddSheet = () => {
+    setAddOpen(false);
+    void refreshReqs();
+  };
 
-  const executeConfirm = useCallback(async () => {
+  const accept = async (item: IncomingContactRequest) => {
+    try {
+      await acceptRequest(item.requestId);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+        () => {},
+      );
+      toast.success(
+        `You and ${getContactDisplayName(item.sender)} are now contacts.`,
+      );
+    } catch (err: any) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(
+        () => {},
+      );
+      toast.error(err?.message || "Failed to accept contact request.");
+    }
+  };
+
+  const executeConfirm = async () => {
     if (!confirm) return;
     const action = confirm;
     setConfirm(null);
-    if (action.type === "reject") {
-      try {
-        await rejectRequest(action.request.requestId);
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-        toast.info("Contact request declined.");
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to reject request.");
-      }
-      return;
-    }
-
+    const rejecting = action.type === "reject";
     try {
-      await cancelRequest(action.request.requestId);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      toast.info("Contact request cancelled.");
+      if (rejecting) await rejectRequest(action.request.requestId);
+      else await cancelRequest(action.request.requestId);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+        () => {},
+      );
+      toast.info(
+        rejecting ? "Contact request declined." : "Contact request cancelled.",
+      );
     } catch (err: any) {
-      toast.error(err?.message || "Failed to cancel request.");
+      toast.error(
+        err?.message || `Failed to ${rejecting ? "reject" : "cancel"} request.`,
+      );
     }
-  }, [confirm, rejectRequest, cancelRequest, toast]);
+  };
 
-  const rows = useMemo<RequestListRow[]>(() => {
-    if (subTab === "incoming") {
-      return incoming.map((item) => ({
-        kind: "incoming",
-        id: `in-${item.requestId}`,
-        item,
-      }));
-    }
-
-    if (subTab === "outgoing") {
-      return outgoing.map((item) => ({
-        kind: "outgoing",
-        id: `out-${item.requestId}`,
-        item,
-      }));
-    }
-
-    const out: RequestListRow[] = [{ kind: "historyFilters", id: "history-filters" }];
-    const grouped = groupHistoryByDate(historyItems);
-    for (const group of grouped) {
-      out.push({
-        kind: "historyDate",
-        id: `date-${group.title}`,
-        title: group.title,
-      });
-      for (const item of group.data) {
-        out.push({ kind: "history", id: `hist-${item.id}`, item });
-      }
-    }
-
-    return out;
-  }, [subTab, incoming, outgoing, historyItems]);
+  /* ---------- Render ---------- */
 
   if (isLocked && isConfigured) {
     return (
-      <View style={s.lockedWrap}>
+      <View style={local.locked}>
         <EmptyState
           icon="lock-closed-outline"
           title="Requests Hidden"
           subtitle="Unlock Chatty to view your contact requests."
+          sairaOnly
         />
       </View>
     );
   }
 
-  const initialLoading =
-    subTab === "history"
-      ? loadingHistory && historyItems.length === 0
-      : loadingReqs && incoming.length === 0 && outgoing.length === 0;
+  const isHistory = subTab === "history";
+  const showSkeleton = isHistory
+    ? loadingHistory && historyItems.length === 0
+    : loadingReqs && incoming.length === 0 && outgoing.length === 0;
+  const error = isHistory ? historyError : reqError;
+  const sourceCount = isHistory
+    ? historyItems.length
+    : subTab === "incoming"
+      ? incoming.length
+      : outgoing.length;
+  const visibleCount = isHistory
+    ? historyGroups.reduce((sum, group) => sum + group.data.length, 0)
+    : subTab === "incoming"
+      ? filteredIncoming.length
+      : filteredOutgoing.length;
 
-  const combinedError = subTab === "history" ? historyError : reqError;
+  const summarySub =
+    incoming.length === 0
+      ? "No requests waiting for you"
+      : incoming.length === 1
+        ? "1 person is waiting for your reply"
+        : `${incoming.length} people are waiting for your reply`;
 
-  const subTabsHeader = (
-    <View style={s.subTabWrap}>
-      <View style={s.subTabTrack}>
-        {(
-          [
-            { key: "incoming", label: "Incoming", count: incoming.length },
-            { key: "outgoing", label: "Outgoing", count: outgoing.length },
-            { key: "history", label: "History", count: 0 },
-          ] as const
-        ).map((t) => {
-          const active = subTab === t.key;
-          return (
-            <Pressable
-              key={t.key}
-              onPress={() => setSubTab(t.key)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-              accessibilityLabel={
-                t.count > 0 ? `${t.label}, ${t.count}` : t.label
+  const renderHistoryRow = (item: ContactRequestHistoryItem, last: boolean) => {
+    const sent = Boolean(activeUserId && item.senderId === activeUserId);
+    const peer = sent ? item.recipient : item.sender;
+    const peerId = sent ? item.recipientId : item.senderId;
+    const status =
+      item.status === "accepted"
+        ? { label: "Accepted", color: p.online }
+        : item.status === "rejected"
+          ? { label: "Rejected", color: p.danger }
+          : { label: "Cancelled", color: p.muted };
+
+    return (
+      <PersonRow
+        key={item.id}
+        id={String(peerId)}
+        name={getContactDisplayName(peer)}
+        uri={peer?.isPhotoRestricted ? null : peer?.avatar?.url}
+        sub={`${sent ? "Sent" : "Received"} · ${formatRelativeTime(item.respondedAt || item.createdAt)}`}
+        last={last}
+        onPress={() => peerId && openProfile(peerId)}
+        right={
+          <View
+            style={[
+              local.status,
+              { backgroundColor: alpha(status.color, 0.14) },
+            ]}
+          >
+            <SairaText style={[local.statusText, { color: status.color }]}>
+              {status.label}
+            </SairaText>
+          </View>
+        }
+      />
+    );
+  };
+
+  const renderList = () => {
+    if (showSkeleton) {
+      return (
+        <SettingsGroup>
+          <SkeletonRows />
+        </SettingsGroup>
+      );
+    }
+
+    if (error && sourceCount === 0) {
+      return (
+        <View style={local.retry}>
+          <ActionButton
+            label="Try again"
+            icon="refresh-outline"
+            variant="ghost"
+            onPress={() => void refresh()}
+          />
+        </View>
+      );
+    }
+
+    if (visibleCount === 0) {
+      const empty = q
+        ? {
+            icon: "search-outline" as const,
+            label: "No matching requests",
+            sub: "Try another name or username.",
+          }
+        : subTab === "incoming"
+          ? {
+              icon: "mail-open-outline" as const,
+              label: "You’re all caught up",
+              sub: "New requests will appear here.",
+            }
+          : subTab === "outgoing"
+            ? {
+                icon: "paper-plane-outline" as const,
+                label: "No pending requests",
+                sub: "Requests you send will appear here.",
               }
-              style={[s.subTabBtn, active && s.subTabBtnActive]}
+            : {
+                icon: "time-outline" as const,
+                label: "No history yet",
+                sub: "Past requests will appear here.",
+              };
+
+      return (
+        <SettingsGroup>
+          <Setting icon={empty.icon} label={empty.label} sub={empty.sub} last />
+        </SettingsGroup>
+      );
+    }
+
+    if (isHistory) {
+      return historyGroups.map((group) => (
+        <View key={group.title} style={local.group}>
+          <View style={local.dateHeader}>
+            <SairaText
+              style={[
+                local.date,
+                {
+                  color: p.text2,
+                  backgroundColor: p.surface,
+                  borderColor: p.line,
+                },
+              ]}
             >
-              <SairaText style={[s.subTabText, active && s.subTabTextActive]}>
-                {t.label}
-              </SairaText>
-              {t.count > 0 && (
-                <View
-                  style={[
-                    s.subTabBadge,
-                    {
-                      backgroundColor:
-                        t.key === "incoming" ? p.primary : alpha(p.muted, 0.25),
-                    },
-                  ]}
-                >
-                  <SairaText
-                    style={[
-                      s.subTabBadgeText,
-                      { color: t.key === "incoming" ? p.onPrimary : p.text },
-                    ]}
-                  >
-                    {t.count > 99 ? "99+" : t.count}
-                  </SairaText>
-                </View>
-              )}
-            </Pressable>
+              {group.title}
+            </SairaText>
+            <View style={[local.dateDivider, { backgroundColor: p.line }]} />
+          </View>
+          <SettingsGroup>
+            {group.data.map((item, index) =>
+              renderHistoryRow(item, index === group.data.length - 1),
+            )}
+          </SettingsGroup>
+        </View>
+      ));
+    }
+
+    if (subTab === "incoming") {
+      return (
+        <SettingsGroup>
+          {filteredIncoming.map((item, index) => {
+            const name = getContactDisplayName(item.sender);
+            const accepting = isAccepting(item.requestId);
+            const rejecting = isRejecting(item.requestId);
+            return (
+              <PersonRow
+                key={item.requestId}
+                id={item.sender.id}
+                name={name}
+                uri={
+                  item.sender.isPhotoRestricted ? null : item.sender.avatar?.url
+                }
+                sub={[
+                  item.sender.username ? `@${item.sender.username}` : "",
+                  formatRelativeTime(item.createdAt),
+                  item.mutualCount > 0 ? `${item.mutualCount} mutual` : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                note={item.note}
+                last={index === filteredIncoming.length - 1}
+                onPress={() => openProfile(item.sender.id)}
+                right={
+                  <>
+                    <IconAction
+                      icon="close"
+                      label={`Decline request from ${name}`}
+                      loading={rejecting}
+                      disabled={accepting}
+                      onPress={() =>
+                        setConfirm({ type: "reject", request: item })
+                      }
+                    />
+                    <IconAction
+                      icon="checkmark"
+                      label={`Accept request from ${name}`}
+                      filled
+                      loading={accepting}
+                      disabled={rejecting}
+                      onPress={() => void accept(item)}
+                    />
+                  </>
+                }
+              />
+            );
+          })}
+        </SettingsGroup>
+      );
+    }
+
+    return (
+      <SettingsGroup>
+        {filteredOutgoing.map((item, index) => {
+          const name = getContactDisplayName(item.recipient);
+          return (
+            <PersonRow
+              key={item.requestId}
+              id={item.recipient.id}
+              name={name}
+              uri={
+                item.recipient.isPhotoRestricted
+                  ? null
+                  : item.recipient.avatar?.url
+              }
+              sub={[
+                item.recipient.username ? `@${item.recipient.username}` : "",
+                `Sent ${formatRelativeTime(item.createdAt)}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              note={item.note}
+              last={index === filteredOutgoing.length - 1}
+              onPress={() => openProfile(item.recipient.id)}
+              right={
+                <PillAction
+                  text="Cancel"
+                  label={`Cancel request to ${name}`}
+                  loading={isCancelling(item.requestId)}
+                  onPress={() => setConfirm({ type: "cancel", request: item })}
+                />
+              }
+            />
           );
         })}
-      </View>
-    </View>
-  );
+      </SettingsGroup>
+    );
+  };
 
   return (
     <>
-      {subTabsHeader}
+      <ScrollView
+        contentContainerStyle={[styles.content, listContentStyle]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isHistory ? refreshingHistory : refreshingReqs}
+            onRefresh={() => void refresh()}
+            tintColor={p.primary}
+            colors={[p.primary]}
+          />
+        }
+      >
+        {/* Summary card, same as Favorites */}
+        <SettingsGroup>
+          <Setting
+            icon="person-add"
+            label="Contact requests"
+            sub={summarySub}
+            last
+            right={
+              <HeaderPill icon="mail-unread" label={String(incoming.length)} />
+            }
+          />
+        </SettingsGroup>
 
-      {initialLoading ? (
-        <RequestCardSkeletons count={5} />
-      ) : (
-        <FlatList
-          data={rows}
-          keyExtractor={(row) => row.id}
-          onScroll={onScroll}
-          scrollEventThrottle={16}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={listContentStyle}
-          refreshControl={
-            <RefreshControl
-              refreshing={subTab === "history" ? refreshingHistory : refreshingReqs}
-              onRefresh={() => void handleRefresh()}
-              tintColor={p.primary}
-              colors={[p.primary]}
-            />
-          }
-          onEndReachedThreshold={0.35}
-          onEndReached={() => {
-            if (subTab === "history" && historyHasMore && !loadingMoreHistory) {
-              void loadMoreHistory();
-            }
-          }}
-          ListHeaderComponent={
-            reqOffline || combinedError ? (
-              <View style={s.bannerWrap}>
-                {reqOffline ? (
-                  <View style={[s.banner, { backgroundColor: alpha("#F59E0B", 0.14) }]}>
-                    <Ionicons name="cloud-offline-outline" size={16} color="#D97706" />
-                    <SairaText style={[s.bannerText, { color: p.text }]}>
-                      You’re offline. Showing cached requests.
-                    </SairaText>
-                  </View>
-                ) : combinedError ? (
-                  <View style={[s.banner, { backgroundColor: p.dangerBg }]}>
-                    <Ionicons name="alert-circle-outline" size={16} color={p.danger} />
-                    <SairaText style={[s.bannerText, { color: p.danger }]} numberOfLines={2}>
-                      {combinedError}
-                    </SairaText>
-                    <Pressable
-                      onPress={() => void handleRefresh()}
-                      accessibilityRole="button"
-                      accessibilityLabel="Retry loading requests"
-                      style={s.retryChip}
-                    >
-                      <SairaText style={[s.retryText, { color: p.primary }]}>Retry</SairaText>
-                    </Pressable>
-                  </View>
-                ) : null}
-              </View>
-            ) : undefined
-          }
-          renderItem={({ item }) => {
-            if (item.kind === "historyFilters") {
-              return (
-                <View style={s.filterWrap}>
-                  <TabPills
-                    tabs={HISTORY_FILTERS}
-                    active={historyFilter}
-                    onChange={setHistoryFilter}
-                  />
-                </View>
-              );
-            }
-            if (item.kind === "historyDate") {
-              return <SairaText style={s.dateLabel}>{item.title}</SairaText>;
-            }
-            if (item.kind === "incoming") {
-              return (
-                <IncomingRow
-                  item={item.item}
-                  p={p}
-                  s={s}
-                  accepting={isAccepting(item.item.requestId)}
-                  rejecting={isRejecting(item.item.requestId)}
-                  onPressProfile={handleOpenProfile}
-                  onAccept={(req) => void handleAccept(req)}
-                  onReject={(req) => setConfirm({ type: "reject", request: req })}
-                />
-              );
-            }
-            if (item.kind === "outgoing") {
-              return (
-                <OutgoingRow
-                  item={item.item}
-                  p={p}
-                  s={s}
-                  cancelling={isCancelling(item.item.requestId)}
-                  onPressProfile={handleOpenProfile}
-                  onCancel={(req) => setConfirm({ type: "cancel", request: req })}
-                />
-              );
-            }
-            return (
-              <HistoryRow
-                item={item.item}
-                currentUserId={activeUserId}
-                p={p}
-                s={s}
-                onPressProfile={handleOpenProfile}
-              />
-            );
-          }}
-          ListFooterComponent={
-            <View style={s.footer}>
-              {subTab === "incoming" && incoming.length === 0 && (
-                <EmptyState
-                  icon="mail-open-outline"
-                  title="No incoming requests"
-                  subtitle="When someone sends you a contact request, it will appear here."
-                  action={
-                    <PrimaryButton
-                      label="Find people"
-                      icon="search"
-                      onPress={() => router.push("/new-chat" as never)}
-                      style={s.emptyCta}
-                    />
-                  }
-                />
-              )}
-              {subTab === "outgoing" && outgoing.length === 0 && (
-                <EmptyState
-                  icon="paper-plane-outline"
-                  title="No outgoing requests"
-                  subtitle="Requests you send to other users will appear here until accepted."
-                  action={
-                    <PrimaryButton
-                      label="Find people"
-                      icon="search"
-                      onPress={() => router.push("/new-chat" as never)}
-                      style={s.emptyCta}
-                    />
-                  }
-                />
-              )}
-              {subTab === "history" && historyItems.length === 0 && (
-                <EmptyState
-                  icon="time-outline"
-                  title="No request history"
-                  subtitle="Accepted, rejected, and cancelled contact requests will appear here."
-                />
-              )}
-              {subTab === "history" && historyHasMore && (
-                <Pressable
-                  onPress={() => void loadMoreHistory()}
-                  disabled={loadingMoreHistory}
-                  accessibilityRole="button"
-                  accessibilityLabel="Load more request history"
-                  style={({ pressed }) => [s.loadMoreBtn, pressed && { opacity: 0.75 }]}
-                >
-                  {loadingMoreHistory ? (
-                    <ActivityIndicator size="small" color={p.primary} />
-                  ) : (
-                    <SairaText style={s.loadMoreText}>Load more history</SairaText>
-                  )}
-                </Pressable>
-              )}
-            </View>
-          }
+        <Gap size={12} />
+        <ActionButton
+          label="Add new contact"
+          icon="person-add-outline"
+          onPress={() => setAddOpen(true)}
         />
-      )}
+        <Gap size={20} />
+
+        <Segmented
+          value={subTab}
+          onChange={setSubTab}
+          options={[
+            { value: "incoming", label: "Received" },
+            { value: "outgoing", label: "Sent" },
+            { value: "history", label: "History" },
+          ]}
+        />
+        {isHistory && (
+          <>
+            <Gap size={10} />
+            <Segmented
+              value={historyFilter}
+              onChange={setHistoryFilter}
+              options={HISTORY_FILTERS.map((filter) => ({
+                value: filter,
+                label: filter,
+              }))}
+            />
+          </>
+        )}
+        <Gap size={20} />
+
+        <View style={local.labelRow}>
+          <SairaText style={styles.sectionLabel}>
+            {SECTION_TITLES[subTab]}
+          </SairaText>
+          <SairaText style={styles.sectionLabel}>{visibleCount}</SairaText>
+        </View>
+
+        {offline ? (
+          <>
+            <SettingsGroup>
+              <Setting
+                icon="cloud-offline-outline"
+                label="You’re offline"
+                sub="Showing cached requests."
+                last
+              />
+            </SettingsGroup>
+            <Gap size={10} />
+          </>
+        ) : error ? (
+          <>
+            <Banner tone="danger" text={error} />
+            <Gap size={10} />
+          </>
+        ) : null}
+
+        {renderList()}
+
+        {isHistory && historyHasMore && !showSkeleton && (
+          <>
+            <Gap size={10} />
+            <ActionButton
+              label="Load more history"
+              icon="chevron-down"
+              variant="ghost"
+              loading={loadingMoreHistory}
+              onPress={() => void loadMoreHistory()}
+            />
+          </>
+        )}
+        <Gap size={24} />
+      </ScrollView>
+
+      <AddContactSheet
+        visible={addOpen}
+        outgoing={outgoing}
+        onClose={closeAddSheet}
+        onOpenProfile={(id) => {
+          closeAddSheet();
+          openProfile(id);
+        }}
+        onOpenChat={(id) => {
+          closeAddSheet();
+          openChat(id);
+        }}
+      />
 
       <AppAlert
         visible={Boolean(confirm)}
         type="warning"
         title={
           confirm?.type === "reject"
-            ? "Reject contact request?"
+            ? "Decline contact request?"
             : "Cancel contact request?"
         }
         message={
@@ -678,285 +592,57 @@ export function ContactRequestsView({
         buttons={[
           { text: "Keep", variant: "secondary" },
           {
-            text: confirm?.type === "reject" ? "Reject" : "Cancel Request",
+            text: confirm?.type === "reject" ? "Decline" : "Cancel Request",
             variant: "primary",
             onPress: () => void executeConfirm(),
           },
         ]}
+        sairaOnly
       />
     </>
   );
 }
 
-const makeStyles = (p: UiPalette) =>
-  StyleSheet.create({
-    subTabWrap: {
-      paddingHorizontal: space.screen,
-      paddingTop: 6,
-      paddingBottom: 6,
-    },
-    subTabTrack: {
-      flexDirection: "row",
-      padding: 4,
-      borderRadius: radius.control,
-      backgroundColor: p.surface,
-      borderWidth: 1,
-      borderColor: p.line,
-      gap: 4,
-    },
-    subTabBtn: {
-      flex: 1,
-      minHeight: 40,
-      borderRadius: RADIUS.global,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 5,
-    },
-    subTabBtnActive: {
-      backgroundColor: p.card,
-      shadowColor: "#000",
-      shadowOpacity: 0.05,
-      shadowRadius: 4,
-      shadowOffset: { width: 0, height: 1 },
-      elevation: 1,
-    },
-    subTabText: {
-      fontFamily: fonts.medium,
-      fontSize: 12.5,
-      color: p.muted,
-      includeFontPadding: false,
-    },
-    subTabTextActive: {
-      fontFamily: fonts.semiBold,
-      color: p.text,
-    },
-    subTabBadge: {
-      minWidth: 18,
-      height: 18,
-      paddingHorizontal: 5,
-      borderRadius: RADIUS.global,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    subTabBadgeText: {
-      fontFamily: fonts.bold,
-      fontSize: 10,
-      includeFontPadding: false,
-    },
-    lockedWrap: {
-      flex: 1,
-      justifyContent: "center",
-    },
-    bannerWrap: {
-      paddingHorizontal: space.screen,
-      paddingTop: 10,
-    },
-    banner: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-      borderRadius: radius.control,
-    },
-    bannerText: {
-      flex: 1,
-      fontFamily: fonts.medium,
-      fontSize: 12,
-      lineHeight: 17,
-      includeFontPadding: false,
-    },
-    retryChip: {
-      minHeight: 36,
-      paddingHorizontal: 10,
-      justifyContent: "center",
-    },
-    retryText: {
-      fontFamily: fonts.semiBold,
-      fontSize: 12,
-      includeFontPadding: false,
-    },
-    card: {
-      marginHorizontal: space.screen,
-      marginBottom: 10,
-      padding: 12,
-      borderRadius: radius.card,
-      backgroundColor: p.card,
-      borderWidth: 1,
-      borderColor: p.line,
-      gap: 10,
-    },
-    cardTop: {
-      flexDirection: "row",
-      alignItems: "flex-start",
-      gap: 12,
-    },
-    cardInfo: {
-      flex: 1,
-      minWidth: 0,
-      gap: 2,
-    },
-    cardTitleRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: 8,
-    },
-    name: {
-      flex: 1,
-      fontFamily: fonts.semiBold,
-      fontSize: 14,
-      lineHeight: 20,
-      color: p.text,
-      includeFontPadding: false,
-    },
-    time: {
-      fontFamily: secondaryFonts.regular,
-      fontSize: 11,
-      color: p.muted,
-      includeFontPadding: false,
-    },
-    handle: {
-      fontFamily: secondaryFonts.regular,
-      fontSize: 12,
-      lineHeight: 17,
-      color: p.muted,
-      includeFontPadding: false,
-    },
-    noteBox: {
-      marginTop: 4,
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-      borderRadius: radius.pill,
-      backgroundColor: p.surface,
-    },
-    noteText: {
-      fontFamily: secondaryFonts.regular,
-      fontSize: 12,
-      lineHeight: 17,
-      color: p.text2,
-      includeFontPadding: false,
-    },
-    noteInline: {
-      fontFamily: secondaryFonts.regular,
-      fontSize: 11.5,
-      color: p.text2,
-      includeFontPadding: false,
-    },
-    cardActions: {
-      flexDirection: "row",
-      gap: 10,
-    },
-    actionBtn: {
-      flex: 1,
-      minHeight: 44,
-      borderRadius: radius.control,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    rejectBtn: {
-      backgroundColor: p.dangerBg,
-    },
-    rejectBtnText: {
-      fontFamily: fonts.semiBold,
-      fontSize: 13,
-      color: p.danger,
-      includeFontPadding: false,
-    },
-    acceptBtn: {
-      backgroundColor: p.primary,
-    },
-    acceptBtnText: {
-      fontFamily: fonts.semiBold,
-      fontSize: 13,
-      color: p.onPrimary,
-      includeFontPadding: false,
-    },
-    disabledBtn: {
-      opacity: 0.55,
-    },
-    outgoingRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 10,
-    },
-    outgoingMain: {
-      flex: 1,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-      minWidth: 0,
-    },
-    cancelChip: {
-      minHeight: 44,
-      minWidth: 74,
-      paddingHorizontal: 12,
-      borderRadius: radius.control,
-      backgroundColor: p.dangerBg,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    cancelChipText: {
-      fontFamily: fonts.semiBold,
-      fontSize: 12.5,
-      color: p.danger,
-      includeFontPadding: false,
-    },
-    filterWrap: {
-      paddingBottom: 6,
-    },
-    dateLabel: {
-      paddingHorizontal: space.screen,
-      paddingTop: 10,
-      paddingBottom: 6,
-      fontFamily: fonts.semiBold,
-      fontSize: 11,
-      color: p.muted,
-      includeFontPadding: false,
-    },
-    historyRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-      marginHorizontal: space.screen,
-      marginBottom: 8,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-      borderRadius: radius.control,
-      backgroundColor: p.card,
-      borderWidth: 1,
-      borderColor: p.line,
-    },
-    statusPill: {
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-      borderRadius: RADIUS.full,
-    },
-    statusPillText: {
-      fontFamily: fonts.semiBold,
-      fontSize: 11,
-      includeFontPadding: false,
-    },
-    footer: {
-      paddingBottom: 24,
-    },
-    emptyCta: {
-      marginTop: 18,
-    },
-    loadMoreBtn: {
-      marginHorizontal: space.screen,
-      marginTop: 8,
-      minHeight: 44,
-      borderRadius: radius.control,
-      backgroundColor: p.surface,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    loadMoreText: {
-      fontFamily: fonts.semiBold,
-      fontSize: 13,
-      color: p.primary,
-      includeFontPadding: false,
-    },
-  });
+const local = StyleSheet.create({
+  locked: { flex: 1, justifyContent: "center" },
+  labelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 2,
+    marginBottom: 8,
+  },
+  retry: { alignSelf: "flex-start" },
+  group: { marginBottom: 24 },
+  dateHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 12,
+    paddingHorizontal: 2,
+  },
+  date: {
+    overflow: "hidden",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: RADIUS.full,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    fontFamily: fonts.semiBold,
+    fontSize: 13,
+    includeFontPadding: false,
+  },
+  dateDivider: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 10,
+  },
+  status: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.full,
+  },
+  statusText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 11,
+    includeFontPadding: false,
+  },
+});

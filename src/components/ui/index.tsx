@@ -1,4 +1,4 @@
-import { SairaTextInput } from "./SairaText";
+import { SairaText, SairaTextInput } from "./SairaText";
 import React, {
   useCallback,
   useEffect,
@@ -890,6 +890,7 @@ export function Avatar({
   tint,
   size = 48,
   online,
+  sairaOnly = false,
 }: {
   name?: string;
   uri?: string | null;
@@ -897,6 +898,7 @@ export function Avatar({
   tint: Tint;
   size?: number;
   online?: boolean;
+  sairaOnly?: boolean;
 }) {
   const s = useStyles();
   const [imgFailed, setImgFailed] = useState(false);
@@ -933,7 +935,20 @@ export function Avatar({
         ) : icon ? (
           <Ionicons name={icon} size={size * 0.42} color={tint[1]} />
         ) : (
-          <Text
+          sairaOnly ? (
+            <SairaText
+              style={[
+                s.avatarText,
+                {
+                  fontSize: size * 0.32,
+                  lineHeight: size * 0.44,
+                  color: tint[1],
+                },
+              ]}
+            >
+              {initials(name ?? "")}
+            </SairaText>
+          ) : <Text
             style={[
               s.avatarText,
               {
@@ -1136,11 +1151,13 @@ export function EmptyState({
   title,
   subtitle,
   action,
+  sairaOnly = false,
 }: {
   icon: IconName;
   title: string;
   subtitle: string;
   action?: React.ReactNode;
+  sairaOnly?: boolean;
 }) {
   const s = useStyles();
   const p = usePalette();
@@ -1149,8 +1166,17 @@ export function EmptyState({
       <View style={s.emptyIcon}>
         <Ionicons name={icon} size={26} color={p.primary} />
       </View>
-      <Text style={s.emptyTitle}>{title}</Text>
-      <Text style={s.emptySub}>{subtitle}</Text>
+      {sairaOnly ? (
+        <>
+          <SairaText style={[s.emptyTitle, { fontFamily: fonts.semiBold }]}>{title}</SairaText>
+          <SairaText style={[s.emptySub, { fontFamily: fonts.regular }]}>{subtitle}</SairaText>
+        </>
+      ) : (
+        <>
+          <Text style={s.emptyTitle}>{title}</Text>
+          <Text style={s.emptySub}>{subtitle}</Text>
+        </>
+      )}
       {action}
     </View>
   );

@@ -2,18 +2,21 @@ import { RADIUS } from "../../theme/radius";
 import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, {
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { ActivityIndicator, Animated, KeyboardAvoidingView, Platform, Pressable, RefreshControlProps, ScrollView, StyleSheet, Switch, TextInputProps, View, type AccessibilityState, type StyleProp, type ViewStyle } from "react-native";
+import { ActivityIndicator, Animated, KeyboardAvoidingView, Platform, Pressable, RefreshControlProps, ScrollView, StyleSheet, Switch, TextInputProps, View, type AccessibilityState, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { alpha } from "../../theme/theme";
 import { secondaryFonts } from "../../theme/typography";
 import { fonts, usePalette, UiPalette } from "./../ui";
+
+const CompactSettingsContext = React.createContext(false);
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 export type Tint = readonly [string, string];
@@ -123,6 +126,7 @@ export function Page({
   refreshControl,
   children,
   footer,
+  compact = false,
 }: {
   title: string;
   subtitle?: string;
@@ -132,6 +136,7 @@ export function Page({
   refreshControl?: React.ReactElement<RefreshControlProps>;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  compact?: boolean;
 }) {
   const s = useSettingsStyles();
   return (
@@ -149,7 +154,7 @@ export function Page({
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           <ScrollView
-            contentContainerStyle={s.content}
+            contentContainerStyle={[s.content, compact && s.contentCompact]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             refreshControl={refreshControl}
@@ -225,11 +230,13 @@ export function SectionTitle({
   icon,
   hint,
   danger,
+  sairaOnly = false,
 }: {
   title: string;
   icon: IconName;
   hint?: string;
   danger?: boolean;
+  sairaOnly?: boolean;
 }) {
   const p = usePalette();
   const s = useSettingsStyles();
@@ -241,7 +248,11 @@ export function SectionTitle({
           {title}
         </SairaText>
       </View>
-      {!!hint && <SairaText style={s.sectionHint}>{hint}</SairaText>}
+      {!!hint && (
+        <SairaText style={[s.sectionHint, sairaOnly && { fontFamily: fonts.regular }]}>
+          {hint}
+        </SairaText>
+      )}
     </View>
   );
 }
@@ -259,9 +270,9 @@ export function Body({ children }: { children: React.ReactNode }) {
   return <SairaText style={s.body}>{children}</SairaText>;
 }
 
-export function Gap() {
+export function Gap({ size = 28 }: { size?: number }) {
   const s = useSettingsStyles();
-  return <View style={s.gap} />;
+  return <View style={[s.gap, { height: size }]} />;
 }
 
 export function Divider() {
@@ -273,15 +284,21 @@ export const SettingsDivider = Divider;
 
 export function SettingsGroup({
   danger,
+  compact = false,
   style,
   children,
 }: {
   danger?: boolean;
+  compact?: boolean;
   style?: StyleProp<ViewStyle>;
   children: React.ReactNode;
 }) {
   const s = useSettingsStyles();
-  return <View style={[s.group, danger && s.groupDanger, style]}>{children}</View>;
+  return (
+    <CompactSettingsContext.Provider value={compact}>
+      <View style={[s.group, danger && s.groupDanger, style]}>{children}</View>
+    </CompactSettingsContext.Provider>
+  );
 }
 
 export const SettingsCard = SettingsGroup;
@@ -517,6 +534,7 @@ export const SettingsIconContainer = IconTile;
 
 export function Setting({
   icon,
+  leading,
   tint,
   label,
   sub,
@@ -527,8 +545,13 @@ export function Setting({
   onPress,
   accessibilityLabel,
   children,
+  labelNumberOfLines,
+  subNumberOfLines,
+  subStyle,
+  sairaOnly = false,
 }: {
   icon?: IconName;
+  leading?: React.ReactNode;
   tint?: Tint;
   label: string;
   sub?: string;
@@ -539,17 +562,22 @@ export function Setting({
   onPress?: () => void;
   accessibilityLabel?: string;
   children?: React.ReactNode;
+  labelNumberOfLines?: number;
+  subNumberOfLines?: number;
+  subStyle?: StyleProp<TextStyle>;
+  sairaOnly?: boolean;
 }) {
   const s = useSettingsStyles();
+  const compact = useContext(CompactSettingsContext);
   const inner = (
     <>
       <View style={[s.settingHead, disabled && { opacity: 0.58 }]}>
-        {icon ? <IconTile icon={icon} danger={danger} tint={tint} /> : null}
+        {leading ?? (icon ? <IconTile icon={icon} danger={danger} tint={tint} /> : null)}
         <View style={s.settingText}>
-          <SairaText style={[s.settingLabel, danger && { color: DANGER }]}>
+          <SairaText numberOfLines={labelNumberOfLines} style={[s.settingLabel, danger && { color: DANGER }]}>
             {label}
           </SairaText>
-          {!!sub && <SairaText style={s.settingSub}>{sub}</SairaText>}
+          {!!sub && <SairaText numberOfLines={subNumberOfLines} style={[s.settingSub, sairaOnly && { fontFamily: fonts.regular }, subStyle]}>{sub}</SairaText>}
         </View>
         {right}
       </View>
@@ -558,7 +586,7 @@ export function Setting({
   );
 
   if (!onPress) {
-    return <View style={[s.setting, !last && s.settingDivider]}>{inner}</View>;
+    return <View style={[s.setting, compact && s.settingCompact, !last && s.settingDivider]}>{inner}</View>;
   }
   return (
     <Pressable
@@ -568,6 +596,7 @@ export function Setting({
       accessibilityLabel={accessibilityLabel ?? label}
       style={({ pressed }) => [
         s.setting,
+        compact && s.settingCompact,
         !last && s.settingDivider,
         pressed && !disabled && { opacity: 0.6 },
       ]}
@@ -1087,6 +1116,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
   StyleSheet.create({
     safe: { flex: 1, backgroundColor: p.bg },
     content: { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 48 },
+    contentCompact: { paddingTop: 12, paddingBottom: 28 },
     gap: { height: 28 },
     divider: { height: StyleSheet.hairlineWidth, backgroundColor: p.line },
     footer: {
@@ -1213,6 +1243,7 @@ export const makeSettingsStyles = (p: UiPalette) =>
       backgroundColor: alpha(DANGER, 0.03),
     },
     setting: { paddingVertical: 14, gap: 12 },
+    settingCompact: { paddingVertical: 10, gap: 8 },
     settingDivider: {
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: p.line,

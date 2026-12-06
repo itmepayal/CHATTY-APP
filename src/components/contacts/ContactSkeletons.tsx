@@ -1,11 +1,18 @@
 import { RADIUS } from "../../theme/radius";
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useMemo } from "react";
 import { Animated, View } from "react-native";
 import { alpha } from "../../theme/theme";
-import { UiPalette, radius, usePalette } from "../ui";
+import { UiPalette, usePalette } from "../ui";
+import { SettingsGroup } from "../settings/settings";
 
-function ContactSkeletonRow({ p }: { p: UiPalette }) {
-  const pulse = useRef(new Animated.Value(0.45)).current;
+function ContactSkeletonRow({
+  p,
+  compact = false,
+}: {
+  p: UiPalette;
+  compact?: boolean;
+}) {
+  const pulse = useMemo(() => new Animated.Value(0.45), []);
 
   useEffect(() => {
     const loop = Animated.loop(
@@ -43,7 +50,7 @@ function ContactSkeletonRow({ p }: { p: UiPalette }) {
         opacity: pulse,
         flexDirection: "row",
         alignItems: "center",
-        paddingHorizontal: 16,
+        paddingHorizontal: compact ? 0 : 16,
         paddingVertical: 12,
         gap: 12,
       }}
@@ -57,7 +64,13 @@ function ContactSkeletonRow({ p }: { p: UiPalette }) {
         }}
       />
       <View style={{ flex: 1, gap: 8 }}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+        <View
+          style={{
+            flexDirection: "row",
+            justifyContent: "space-between",
+            alignItems: "center",
+          }}
+        >
           {bar("48%", 13)}
           {bar(36, 10)}
         </View>
@@ -81,20 +94,11 @@ export function ChatListSkeletons({ count = 6 }: { count?: number }) {
 export function RequestCardSkeletons({ count = 4 }: { count?: number }) {
   const p = usePalette();
   return (
-    <View style={{ paddingHorizontal: 16, paddingTop: 8, gap: 10 }}>
+    <View style={{ gap: 10 }}>
       {Array.from({ length: count }).map((_, idx) => (
-        <View
-          key={idx}
-          style={{
-            borderRadius: radius.card,
-            borderWidth: 1,
-            borderColor: p.line,
-            backgroundColor: p.card,
-            overflow: "hidden",
-          }}
-        >
-          <ContactSkeletonRow p={p} />
-        </View>
+        <SettingsGroup key={idx} compact>
+          <ContactSkeletonRow p={p} compact />
+        </SettingsGroup>
       ))}
     </View>
   );

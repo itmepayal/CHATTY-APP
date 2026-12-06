@@ -148,10 +148,6 @@ function TabItem({
       tension: 200,
     }).start();
 
-  const iconScale = lift.interpolate({
-    inputRange: [0, 1],
-    outputRange: [1, 1.12],
-  });
   const iconLift = lift.interpolate({
     inputRange: [0, 1],
     outputRange: [0, -1],
@@ -173,12 +169,12 @@ function TabItem({
       >
         <Animated.View
           style={{
-            transform: [{ scale: iconScale }, { translateY: iconLift }],
+            transform: [{ translateY: iconLift }],
           }}
         >
           <Ionicons
             name={(focused ? cfg?.on : cfg?.off) ?? "ellipse"}
-            size={22}
+            size={21}
             color={focused ? colors.primary : colors.mutedText}
           />
           {badge != null && (

@@ -4,6 +4,7 @@ import { apiErrorMessage } from "../api/auth.api";
 import {
   type BlockedUserItem,
   type PrivacyContactItem,
+  type PrivacyFavoriteItem,
   type PrivacyGroupSummary,
   type PrivacySettings,
   type PrivacyUpdatePatch,
@@ -17,6 +18,10 @@ export type PrivacyStoreState = {
   privacy: PrivacySettings;
   blockedUsers: BlockedUserItem[];
   favoriteUserIds: string[];
+  favoriteContacts: PrivacyFavoriteItem[];
+  loadingFavorites: boolean;
+  favoritesLoaded: boolean;
+  favoritesError?: string;
   savingFavoriteIds: string[];
   contacts: PrivacyContactItem[];
   groups: PrivacyGroupSummary[];
@@ -45,6 +50,10 @@ const INITIAL_STATE: PrivacyStoreState = {
   privacy: DEFAULT_PRIVACY,
   blockedUsers: [],
   favoriteUserIds: [],
+  favoriteContacts: [],
+  loadingFavorites: false,
+  favoritesLoaded: false,
+  favoritesError: undefined,
   savingFavoriteIds: [],
   contacts: [],
   groups: [],
@@ -74,6 +83,7 @@ let blockedSeq = 0;
 let relationSeq = 0;
 let contactsSeq = 0;
 let groupsSeq = 0;
+let favoritesSeq = 0;
 let socketUnsubscribe: (() => void) | null = null;
 
 const emit = () => {
@@ -206,6 +216,7 @@ const attachRealtimeListeners = () => {
       }
       if (Array.isArray(favorites)) {
         setState({ favoriteUserIds: [...new Set(favorites.map(String))] });
+        if (state.favoritesLoaded) void privacyStore.fetchFavorites(true);
       }
     },
   });
@@ -335,6 +346,29 @@ export const privacyStore = {
     } catch (e: unknown) {
       // Keep the last known relationship state; actions surface their own errors.
       console.warn("[privacyStore] failed to refresh user relations:", e);
+    }
+  },
+
+  async fetchFavorites(force = false): Promise<PrivacyFavoriteItem[]> {
+    if (!force && state.favoritesLoaded) return state.favoriteContacts;
+    const seq = ++favoritesSeq;
+    setState({ loadingFavorites: true, favoritesError: undefined });
+    try {
+      const list = await privacyApi.getFavorites();
+      if (seq !== favoritesSeq) return list;
+      setState({
+        favoriteContacts: list,
+        favoriteUserIds: list.map((contact) => contact.id),
+        loadingFavorites: false,
+        favoritesLoaded: true,
+        favoritesError: undefined,
+      });
+      return list;
+    } catch (e: unknown) {
+      if (seq !== favoritesSeq) return state.favoriteContacts;
+      const message = formatPrivacyError(e, "Failed to load favorites.");
+      setState({ loadingFavorites: false, favoritesLoaded: true, favoritesError: message });
+      return state.favoriteContacts;
     }
   },
 
@@ -644,8 +678,12 @@ export const privacyStore = {
       setState((prev) => ({
         ...prev,
         favoriteUserIds: relations.favorites,
+        favoriteContacts: favorite
+          ? prev.favoriteContacts
+          : prev.favoriteContacts.filter((contact) => contact.id !== cleanId),
         savingFavoriteIds: prev.savingFavoriteIds.filter((id) => id !== cleanId),
       }));
+      void privacyStore.fetchFavorites(true);
       toast.success(favorite ? "Added to favorites" : "Removed from favorites");
       return true;
     } catch (e: unknown) {
@@ -664,6 +702,7 @@ export const privacyStore = {
     relationSeq += 1;
     contactsSeq += 1;
     groupsSeq += 1;
+    favoritesSeq += 1;
     detachRealtimeListeners();
     state = { ...INITIAL_STATE };
     emit();

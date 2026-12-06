@@ -1,10 +1,11 @@
 import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useMemo } from "react";
 import { Animated, Modal, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { alpha, makeUseStyles, secondaryFonts, useTheme } from "../../theme/theme";
+import { fonts } from "../../theme/typography";
 
 export type AlertType = "success" | "error" | "warning" | "info";
 export type AlertButton = {
@@ -21,6 +22,7 @@ type Props = {
   buttons?: AlertButton[];
   dismissible?: boolean;
   onClose: () => void;
+  sairaOnly?: boolean;
 };
 
 const ICONS: Record<AlertType, React.ComponentProps<typeof Ionicons>["name"]> =
@@ -117,10 +119,11 @@ export default function AppAlert({
   buttons,
   dismissible = true,
   onClose,
+  sairaOnly = false,
 }: Props) {
   const { colors } = useTheme();
   const s = useStyles();
-  const anim = useRef(new Animated.Value(0)).current;
+  const anim = useMemo(() => new Animated.Value(0), []);
 
   useEffect(() => {
     if (visible) {
@@ -181,7 +184,11 @@ export default function AppAlert({
           </View>
 
           <SairaText style={s.title}>{title}</SairaText>
-          {!!message && <SairaText style={s.message}>{message}</SairaText>}
+          {!!message && (
+            <SairaText style={[s.message, sairaOnly && { fontFamily: fonts.regular }]}>
+              {message}
+            </SairaText>
+          )}
 
           <View style={s.btnRow}>
             {list.map((b, i) => {

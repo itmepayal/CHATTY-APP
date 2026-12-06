@@ -27,8 +27,7 @@ import { notificationStore } from "../lib/notifications/notificationStore";
 import { notificationSettingsStore } from "../lib/notifications/notificationSettingsStore";
 import { privacyStore } from "../lib/privacy/privacyStore";
 import { contactsStore } from "../lib/contacts/contactsStore";
-import { useContactChats } from "../hooks/useContacts";
-import { useCallHistory } from "../hooks/useCallHistory";
+import { useContactChats, useContactRequests } from "../hooks/useContacts";
 import { initAppLockForUser, resetAppLock } from "../hooks/useAppLock";
 import { AppLockScreen } from "../components/security/AppLockScreen";
 import { ChatUnlockModal } from "../components/chat/ChatUnlockModal";
@@ -98,8 +97,9 @@ const TAB_ICONS: Record<
   { on: IconName; off: IconName; title: string }
 > = {
   chats: { on: "chatbubble", off: "chatbubble-outline", title: "Chats" },
-  calls: { on: "call", off: "call-outline", title: "Calls" },
-  groups: { on: "people", off: "people-outline", title: "Groups" },
+  favorites: { on: "star", off: "star-outline", title: "Favorites" },
+  "new-chat": { on: "people", off: "people-outline", title: "Contacts" },
+  requests: { on: "person-add", off: "person-add-outline", title: "Requests" },
   settings: { on: "settings", off: "settings-outline", title: "Settings" },
 };
 
@@ -519,7 +519,7 @@ function FloatingTabBar({
 
 function AppTabs() {
   const { totalUnread } = useContactChats({ autoFetch: false });
-  const { missedUnseenCount } = useCallHistory();
+  const { incomingCount } = useContactRequests();
   return (
     <Tabs
       tabBar={(props) => <FloatingTabBar {...props} />}
@@ -534,14 +534,18 @@ function AppTabs() {
           tabBarBadge: totalUnread > 0 ? totalUnread : undefined,
         }}
       />
+      <Tabs.Screen name="favorites" options={{ title: "Favorites" }} />
       <Tabs.Screen
-        name="calls"
+        name="new-chat"
+        options={{ title: "Contacts" }}
+      />
+      <Tabs.Screen
+        name="requests"
         options={{
-          title: "Calls",
-          tabBarBadge: missedUnseenCount > 0 ? missedUnseenCount : undefined,
+          title: "Requests",
+          tabBarBadge: incomingCount > 0 ? incomingCount : undefined,
         }}
       />
-      <Tabs.Screen name="groups" options={{ title: "Groups" }} />
       <Tabs.Screen name="settings" options={{ title: "Settings" }} />
 
       {/* Settings sub-screens */}
@@ -663,11 +667,12 @@ function AppTabs() {
       />
       <Tabs.Screen
         name="contact-requests"
-        options={{ title: "ContactRequests" }}
+        options={{ title: "ContactRequests", href: null }}
       />
+      <Tabs.Screen name="calls" options={{ title: "Calls", href: null }} />
+      <Tabs.Screen name="groups" options={{ title: "Groups", href: null }} />
       <Tabs.Screen name="call/[id]" options={{ title: "CallDetail" }} />
       <Tabs.Screen name="video-call/[id]" options={{ title: "VideoCall" }} />
-      <Tabs.Screen name="new-chat" options={{ title: "NewChat" }} />
       <Tabs.Screen name="new-group" options={{ title: "NewGroup" }} />
       <Tabs.Screen name="notifications" options={{ title: "Notifications" }} />
     </Tabs>

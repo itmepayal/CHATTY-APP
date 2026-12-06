@@ -1,12 +1,19 @@
 import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../../components/ui/SairaText";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  BackHandler,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Text, fonts, usePalette, secondaryFonts} from "../../components/ui";
+import { Text, fonts, usePalette, secondaryFonts } from "../../components/ui";
 import {
   ActionButton,
   Banner,
@@ -14,7 +21,6 @@ import {
   Field,
   Gap,
   HeaderPill,
-  IntroCard,
   NavRow,
   ScreenHeader,
   SectionTitle,
@@ -128,7 +134,9 @@ export default function Security() {
       const devId = await getDeviceId();
       const [devices, userPub] = await Promise.all([
         getRegisteredDevicesApi().catch(() => []),
-        uid ? getUserPublicKeyApi(uid).catch(() => null) : Promise.resolve(null),
+        uid
+          ? getUserPublicKeyApi(uid).catch(() => null)
+          : Promise.resolve(null),
       ]);
       const serverDev = devices.find((d) => d.deviceId === devId);
       const serverPubJwk = serverDev?.publicKey || userPub?.publicKey || null;
@@ -137,9 +145,16 @@ export default function Security() {
       setE2eeDiag({
         deviceId: devId,
         localFingerprint: formatShortFingerprint(localPubJwk) || "Unavailable",
-        serverFingerprint: formatShortFingerprint(serverPubJwk) || "Not registered",
-        keysMatch: Boolean(localPubJwk && serverPubJwk && publicKeysMatch(localPubJwk, serverPubJwk)),
-        revoked: Boolean(mobileE2EEManager.isDeviceRevoked || serverDev?.isRevoked),
+        serverFingerprint:
+          formatShortFingerprint(serverPubJwk) || "Not registered",
+        keysMatch: Boolean(
+          localPubJwk &&
+          serverPubJwk &&
+          publicKeysMatch(localPubJwk, serverPubJwk),
+        ),
+        revoked: Boolean(
+          mobileE2EEManager.isDeviceRevoked || serverDev?.isRevoked,
+        ),
         lastError: mobileE2EEManager.lastError,
         lastErrorCode: mobileE2EEManager.lastErrorCode,
       });
@@ -225,7 +240,9 @@ export default function Security() {
     setE2eeError(undefined);
     setE2eeFeedback(undefined);
     try {
-      const uid = messagesStore.getState().activeUserId || mobileE2EEManager.currentUserId;
+      const uid =
+        messagesStore.getState().activeUserId ||
+        mobileE2EEManager.currentUserId;
       if (uid) {
         await mobileE2EEManager.init(uid);
       }
@@ -261,25 +278,30 @@ export default function Security() {
 
     const unsubSocket = notificationSocket.subscribe({
       onE2EEDeviceLinkConnecting: (payload) => {
-        if (payload?.linkSessionId && payload.linkSessionId !== linkSessionId) return;
+        if (payload?.linkSessionId && payload.linkSessionId !== linkSessionId)
+          return;
         if (mountedRef.current) {
           setE2eeFeedback("Trusted device connected. Exchanging keys...");
         }
       },
       onE2EEDeviceLinkApproved: (payload) => {
-        if (payload?.linkSessionId && payload.linkSessionId !== linkSessionId) return;
+        if (payload?.linkSessionId && payload.linkSessionId !== linkSessionId)
+          return;
         if (!payload?.encryptedPayload) return;
         void mobileE2EEManager
           .consumeDeviceLinkPayload(payload.encryptedPayload)
           .then(() => completeLinkUi())
           .catch((e: unknown) => {
             if (mountedRef.current) {
-              setE2eeError(apiErrorMessage(e, "Failed to import linked encryption keys."));
+              setE2eeError(
+                apiErrorMessage(e, "Failed to import linked encryption keys."),
+              );
             }
           });
       },
       onE2EEDeviceLinkCancelled: (payload) => {
-        if (payload?.linkSessionId && payload.linkSessionId !== linkSessionId) return;
+        if (payload?.linkSessionId && payload.linkSessionId !== linkSessionId)
+          return;
         if (mountedRef.current) {
           setLinkPinDisplay(null);
           setLinkSessionId(null);
@@ -329,7 +351,9 @@ export default function Security() {
       if (!mountedRef.current) return;
       setLinkSessionId(session.linkSessionId);
       setLinkPinDisplay(session.linkingPin);
-      setE2eeFeedback(`Enter PIN ${session.linkingPin} on your existing trusted device.`);
+      setE2eeFeedback(
+        `Enter PIN ${session.linkingPin} on your existing trusted device.`,
+      );
     } catch (e: unknown) {
       if (mountedRef.current) {
         setE2eeError(apiErrorMessage(e, "Could not start device linking"));
@@ -344,7 +368,9 @@ export default function Security() {
     setLinkPinDisplay(null);
     setLinkSessionId(null);
     setE2eeFeedback(undefined);
-    await mobileE2EEManager.cancelDeviceLink(activeId || undefined).catch(() => {});
+    await mobileE2EEManager
+      .cancelDeviceLink(activeId || undefined)
+      .catch(() => {});
   };
 
   const handleRetryInit = async () => {
@@ -363,7 +389,10 @@ export default function Security() {
         setE2eeFeedback(
           "No local key found on this device. Link from another device or enter your recovery key.",
         );
-      } else if (next === E2EE_STATUS.ERROR || next === E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE) {
+      } else if (
+        next === E2EE_STATUS.ERROR ||
+        next === E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE
+      ) {
         setE2eeError(
           mobileE2EEManager.lastError ||
             "Could not initialize encryption. Check Details for more info.",
@@ -382,7 +411,9 @@ export default function Security() {
     setE2eeBusy(true);
     setE2eeError(undefined);
     try {
-      const res = await mobileE2EEManager.pollDeviceLinkStatus(linkSessionId || undefined);
+      const res = await mobileE2EEManager.pollDeviceLinkStatus(
+        linkSessionId || undefined,
+      );
       if (res.ready) {
         setLinkPinDisplay(null);
         setLinkSessionId(null);
@@ -447,7 +478,9 @@ export default function Security() {
       setE2eeFeedback("Encryption keys restored from backup.");
       await loadE2eeDiagnostics();
     } catch (e: unknown) {
-      setE2eeError(apiErrorMessage(e, "Invalid recovery key or backup unavailable"));
+      setE2eeError(
+        apiErrorMessage(e, "Invalid recovery key or backup unavailable"),
+      );
     } finally {
       if (mountedRef.current) setE2eeBusy(false);
     }
@@ -465,7 +498,8 @@ export default function Security() {
         : e2eeDisplay.tone === "danger"
           ? DANGER
           : p.muted;
-  const technicalError = e2eeError || mobileE2EEManager.lastError || e2eeDiag?.lastError || null;
+  const technicalError =
+    e2eeError || mobileE2EEManager.lastError || e2eeDiag?.lastError || null;
 
   return (
     <SafeAreaView style={s.safe} edges={["top"]}>
@@ -493,7 +527,7 @@ export default function Security() {
       />
 
       <ScrollView
-        contentContainerStyle={s.content}
+        contentContainerStyle={[s.content, localStyles.compactContent]}
         showsVerticalScrollIndicator={false}
       >
         {loadingStatus && twoFA === null ? (
@@ -508,22 +542,91 @@ export default function Security() {
               Checking two-factor protection status...
             </SairaText>
           </View>
-        ) : twoFA !== null ? (
-          <IntroCard
-            icon={twoFA ? "shield-checkmark" : "shield-half-outline"}
-            tone={twoFA ? "success" : "warn"}
-            title={twoFA ? "Your account is protected" : "Action needed"}
-            text={
-              twoFA
-                ? "Two-factor authentication is active on this account."
-                : "Turn on two-factor authentication using an authenticator app to secure your account."
+        ) : null}
+
+        <SectionTitle
+          title="Security overview"
+          icon="shield-checkmark-outline"
+        />
+        <SettingsGroup compact>
+          <Setting
+            icon="shield-checkmark-outline"
+            label="Two-factor authentication"
+            sub="Adds a verification step at sign-in"
+            right={
+              <HeaderPill
+                icon={
+                  twoFA === true
+                    ? "checkmark-circle"
+                    : twoFA === false
+                      ? "alert-circle"
+                      : "time-outline"
+                }
+                label={
+                  twoFA === null
+                    ? loadingStatus
+                      ? "Checking"
+                      : "Unavailable"
+                    : twoFA
+                      ? "Protected"
+                      : "Recommended"
+                }
+                color={
+                  twoFA === true ? SUCCESS : twoFA === false ? WARN : p.muted
+                }
+              />
             }
           />
-        ) : null}
+          <Setting
+            icon="lock-closed-outline"
+            label="Encrypted messaging"
+            sub="End-to-end encryption on this device"
+            right={
+              <HeaderPill
+                icon={
+                  e2eeStatus === E2EE_STATUS.READY
+                    ? "checkmark-circle"
+                    : e2eeToneColor === DANGER
+                      ? "alert-circle"
+                      : "time-outline"
+                }
+                label={e2eeDisplay.label}
+                color={e2eeToneColor}
+              />
+            }
+          />
+          <Setting
+            icon="phone-portrait-outline"
+            label="Active sessions"
+            sub="Devices currently signed in"
+            right={
+              <HeaderPill
+                icon={
+                  sessionCount === null
+                    ? "time-outline"
+                    : "phone-portrait-outline"
+                }
+                label={
+                  sessionCount === null ? "Checking" : String(sessionCount)
+                }
+                color={sessionCount === null ? p.muted : p.primary}
+              />
+            }
+            last={twoFA !== false}
+          />
+          {twoFA === false && (
+            <Setting
+              icon="sparkles-outline"
+              label="Security recommendation"
+              sub="Set up two-factor authentication to better protect your account."
+              last
+            />
+          )}
+        </SettingsGroup>
 
         {!!statusErr && (
           <>
-            <Gap />
+            <Gap size={20} />
             <Banner tone="danger" text={statusErr} />
             <View style={localStyles.retryWrap}>
               <ActionButton
@@ -538,14 +641,14 @@ export default function Security() {
 
         {!!alertErr && (
           <>
-            <Gap />
+            <Gap size={20} />
             <Banner tone="danger" text={alertErr} />
           </>
         )}
 
-        <Gap />
+        <Gap size={20} />
         <SectionTitle title="Sign-in" icon="key-outline" />
-        <SettingsGroup>
+        <SettingsGroup compact>
           <NavRow
             icon="key-outline"
             label="Change password"
@@ -562,7 +665,7 @@ export default function Security() {
           />
         </SettingsGroup>
 
-        <Gap />
+        <Gap size={20} />
         <SectionTitle
           title="Two-factor authentication"
           icon="shield-checkmark-outline"
@@ -576,7 +679,7 @@ export default function Security() {
                   : undefined
           }
         />
-        <SettingsGroup>
+        <SettingsGroup compact>
           {loadingStatus && twoFA === null ? (
             <Setting
               icon="shield-checkmark-outline"
@@ -598,7 +701,9 @@ export default function Security() {
                       { backgroundColor: alpha(SUCCESS, 0.14) },
                     ]}
                   >
-                    <SairaText style={[localStyles.activeText, { color: SUCCESS }]}>
+                    <SairaText
+                      style={[localStyles.activeText, { color: SUCCESS }]}
+                    >
                       Active
                     </SairaText>
                   </View>
@@ -648,7 +753,7 @@ export default function Security() {
           )}
         </SettingsGroup>
 
-        <Gap />
+        <Gap size={20} />
         <SectionTitle
           title="Encrypted messaging (E2EE)"
           icon="lock-closed-outline"
@@ -660,22 +765,22 @@ export default function Security() {
               tone="danger"
               text="App build is missing secure crypto, rebuild required"
             />
-            <Gap />
+            <Gap size={20} />
           </>
         )}
         {!!e2eeError && !isMissingSecureCrypto && (
           <>
             <Banner tone="danger" text={e2eeError} />
-            <Gap />
+            <Gap size={20} />
           </>
         )}
         {!!e2eeFeedback && (
           <>
             <Banner tone="success" text={e2eeFeedback} />
-            <Gap />
+            <Gap size={20} />
           </>
         )}
-        <SettingsGroup>
+        <SettingsGroup compact>
           <Setting
             icon="shield-checkmark-outline"
             label="Key status"
@@ -697,7 +802,9 @@ export default function Security() {
                   { backgroundColor: alpha(e2eeToneColor, 0.14) },
                 ]}
               >
-                <SairaText style={[localStyles.activeText, { color: e2eeToneColor }]}>
+                <SairaText
+                  style={[localStyles.activeText, { color: e2eeToneColor }]}
+                >
                   {e2eeDisplay.label}
                 </SairaText>
               </View>
@@ -753,7 +860,15 @@ export default function Security() {
                 />
               )}
               {e2eeStatus === E2EE_STATUS.READY ? (
-                <View style={[localStyles.e2eeFormWrap, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.line }]}>
+                <View
+                  style={[
+                    localStyles.e2eeFormWrap,
+                    {
+                      borderTopWidth: StyleSheet.hairlineWidth,
+                      borderTopColor: p.line,
+                    },
+                  ]}
+                >
                   <Field
                     label="Approve another device"
                     placeholder="Enter 6-digit linking PIN"
@@ -777,7 +892,15 @@ export default function Security() {
                   sub="Unavailable until this device's encryption keys are restored or linked and active."
                 />
               )}
-              <View style={[localStyles.e2eeFormWrap, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.line }]}>
+              <View
+                style={[
+                  localStyles.e2eeFormWrap,
+                  {
+                    borderTopWidth: StyleSheet.hairlineWidth,
+                    borderTopColor: p.line,
+                  },
+                ]}
+              >
                 <Field
                   label="Restore from recovery key"
                   placeholder="Paste recovery key"
@@ -803,10 +926,15 @@ export default function Security() {
             accessibilityLabel="Toggle encryption technical details"
             style={[
               localStyles.detailsToggleRow,
-              { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.line },
+              {
+                borderTopWidth: StyleSheet.hairlineWidth,
+                borderTopColor: p.line,
+              },
             ]}
           >
-            <SairaText style={[localStyles.detailsToggleText, { color: p.muted }]}>
+            <SairaText
+              style={[localStyles.detailsToggleText, { color: p.muted }]}
+            >
               Details
             </SairaText>
             <Ionicons
@@ -816,23 +944,39 @@ export default function Security() {
             />
           </Pressable>
           {detailsExpanded && (
-            <View style={[localStyles.detailsBody, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.line }]}>
+            <View
+              style={[
+                localStyles.detailsBody,
+                {
+                  borderTopWidth: StyleSheet.hairlineWidth,
+                  borderTopColor: p.line,
+                },
+              ]}
+            >
               <SairaText style={[localStyles.detailsLine, { color: p.muted }]}>
                 Status: {e2eeDisplay.label} ({e2eeStatus})
               </SairaText>
               {!!e2eeDiag && (
                 <>
-                  <SairaText style={[localStyles.detailsLine, { color: p.muted }]}>
+                  <SairaText
+                    style={[localStyles.detailsLine, { color: p.muted }]}
+                  >
                     Device ID: {e2eeDiag.deviceId.slice(0, 8)}…
                   </SairaText>
-                  <SairaText style={[localStyles.detailsLine, { color: p.muted }]}>
-                    Local key: {e2eeDiag.localFingerprint} · Server key: {e2eeDiag.serverFingerprint} ({e2eeDiag.keysMatch ? "Match" : "Mismatch"})
+                  <SairaText
+                    style={[localStyles.detailsLine, { color: p.muted }]}
+                  >
+                    Local key: {e2eeDiag.localFingerprint} · Server key:{" "}
+                    {e2eeDiag.serverFingerprint} (
+                    {e2eeDiag.keysMatch ? "Match" : "Mismatch"})
                   </SairaText>
                 </>
               )}
               {!!technicalError && (
                 <SairaText style={[localStyles.detailsLine, { color: DANGER }]}>
-                  {e2eeDiag?.lastErrorCode ? `[${e2eeDiag.lastErrorCode}] ` : ""}
+                  {e2eeDiag?.lastErrorCode
+                    ? `[${e2eeDiag.lastErrorCode}] `
+                    : ""}
                   {technicalError}
                 </SairaText>
               )}
@@ -842,9 +986,9 @@ export default function Security() {
 
         {isDevBuild && (
           <>
-            <Gap />
+            <Gap size={20} />
             <SectionTitle title="E2EE Diagnostics (Dev)" icon="bug-outline" />
-            <SettingsGroup>
+            <SettingsGroup compact>
               <Setting
                 icon="hardware-chip-outline"
                 label="Device ID"
@@ -890,9 +1034,9 @@ export default function Security() {
           </>
         )}
 
-        <Gap />
+        <Gap size={20} />
         <SectionTitle title="Devices" icon="phone-portrait-outline" />
-        <SettingsGroup>
+        <SettingsGroup compact>
           <NavRow
             icon="phone-portrait-outline"
             label="Active sessions"
@@ -903,12 +1047,9 @@ export default function Security() {
           />
         </SettingsGroup>
 
-        <Gap />
-        <SectionTitle
-          title="Danger zone"
-          icon="trash-outline"
-        />
-        <SettingsGroup>
+        <Gap size={20} />
+        <SectionTitle title="Danger zone" icon="trash-outline" />
+        <SettingsGroup compact>
           <NavRow
             icon="trash-outline"
             label="Delete account"
@@ -924,6 +1065,7 @@ export default function Security() {
 }
 
 const localStyles = StyleSheet.create({
+  compactContent: { paddingTop: 12, paddingBottom: 28 },
   skeletonCard: {
     flexDirection: "row",
     alignItems: "center",

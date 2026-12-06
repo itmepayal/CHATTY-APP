@@ -30,6 +30,12 @@ type Props = {
   onBell: () => void;
   bellDot?: boolean;
   bellCount?: number;
+  searchPlaceholder?: string;
+  searchAccessibilityLabel?: string;
+  sairaOnly?: boolean;
+  showSearch?: boolean;
+  showBell?: boolean;
+  onBack?: () => void;
 };
 
 export function SettingsHeader({
@@ -40,6 +46,12 @@ export function SettingsHeader({
   onBell,
   bellDot,
   bellCount,
+  searchPlaceholder = "Search settings",
+  searchAccessibilityLabel = "Search settings",
+  sairaOnly = false,
+  showSearch = true,
+  showBell = true,
+  onBack,
 }: Props) {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
@@ -96,6 +108,24 @@ export function SettingsHeader({
       ]}
     >
       <View style={s.topRow}>
+        {onBack && (
+          <Pressable
+            onPress={onBack}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            hitSlop={6}
+            style={({ pressed }) => [
+              s.iconBtn,
+              {
+                backgroundColor: pressed ? palette.pressed : palette.surface,
+                borderColor: colors.hairline,
+                marginRight: 12,
+              },
+            ]}
+          >
+            <Ionicons name="chevron-back" size={20} color={palette.text} />
+          </Pressable>
+        )}
         <View style={s.titleBlock}>
           <SairaText
             style={[s.title, { color: palette.text }]}
@@ -105,7 +135,7 @@ export function SettingsHeader({
             {title}
           </SairaText>
           <SairaText
-            style={[s.subtitle, { color: palette.muted }]}
+            style={[s.subtitle, sairaOnly && { fontFamily: "Saira_400Regular" }, { color: palette.muted }]}
             numberOfLines={1}
           >
             {subtitle}
@@ -113,10 +143,11 @@ export function SettingsHeader({
         </View>
 
         <View style={s.actions}>
+          {showSearch && (
           <Pressable
             onPress={toggleSearch}
             accessibilityRole="button"
-            accessibilityLabel={searchOpen ? "Close settings search" : "Search settings"}
+            accessibilityLabel={searchOpen ? `Close ${searchAccessibilityLabel.toLowerCase()}` : searchAccessibilityLabel}
             hitSlop={6}
             style={({ pressed }) => [
               s.iconBtn,
@@ -132,6 +163,8 @@ export function SettingsHeader({
               color={palette.text}
             />
           </Pressable>
+          )}
+          {showBell && (
           <Pressable
             onPress={onBell}
             accessibilityRole="button"
@@ -174,6 +207,7 @@ export function SettingsHeader({
               />
             ) : null}
           </Pressable>
+          )}
         </View>
       </View>
 
@@ -192,15 +226,15 @@ export function SettingsHeader({
             ref={inputRef}
             value={query}
             onChangeText={onChangeQuery}
-            placeholder="Search settings"
+            placeholder={searchPlaceholder}
             placeholderTextColor={palette.muted}
             selectionColor={palette.primary}
             cursorColor={palette.primary}
             returnKeyType="search"
             autoCorrect={false}
             autoCapitalize="none"
-            accessibilityLabel="Search settings"
-            style={[s.input, { color: palette.text }]}
+            accessibilityLabel={searchAccessibilityLabel}
+            style={[s.input, sairaOnly && { fontFamily: "Saira_400Regular" }, { color: palette.text }]}
           />
           {query.length > 0 && (
             <Pressable

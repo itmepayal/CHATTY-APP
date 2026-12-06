@@ -38,6 +38,7 @@ import {
 } from "../../lib/contacts/contactHelpers";
 import { alpha } from "../../theme/theme";
 import { fonts, secondaryFonts } from "../../theme/themes";
+import { privacyStore, usePrivacyStore } from "../../lib/privacy/privacyStore";
 
 /** App-style circular quick action (icon on top, label below). */
 function QuickAction({
@@ -109,9 +110,16 @@ export default function ChatInfoScreen() {
   const { chats } = useChatSidebar({ autoFetch: true });
   const { scheduled } = useScheduledMessages(userId);
   const contactsState = useContactsStore();
+  const privacyState = usePrivacyStore();
 
   const [reportOpen, setReportOpen] = useState(false);
   const [pinnedSheetOpen, setPinnedSheetOpen] = useState(false);
+  const isFavorite = privacyState.favoriteUserIds.includes(userId);
+  const toggleFavorite = async () => {
+    const ok = await privacyStore.setUserFavorite(userId, !isFavorite);
+    if (ok) toast.success(isFavorite ? "Removed from Favorites" : "Added to Favorites");
+    else toast.error("Couldn't update Favorites");
+  };
 
   const peer = useMemo(() => {
     const sb = chats.find((c) => String(c.id) === userId);
@@ -309,6 +317,12 @@ export default function ChatInfoScreen() {
         {/* Quick actions: fixed-width items spread edge-to-edge (no extra side space) */}
         <SettingsGroup style={s.fullWidthCard}>
           <View style={s.quickRow}>
+            <QuickAction
+              icon={isFavorite ? "star" : "star-outline"}
+              label={isFavorite ? "Favorited" : "Favorite"}
+              accessibilityLabel={isFavorite ? "Remove from favorites" : "Add to favorites"}
+              onPress={() => void toggleFavorite()}
+            />
             <QuickAction
               icon="chatbubble-ellipses"
               label="Chat"

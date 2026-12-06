@@ -1,42 +1,46 @@
-import React, { useCallback } from "react";
-import { BackHandler } from "react-native";
+import React, { useCallback, useState } from "react";
+import { BackHandler, View } from "react-native";
+import { StatusBar } from "expo-status-bar";
 import { useFocusEffect, useRouter } from "expo-router";
-import { HeaderButton, Screen, ScreenTop, useScrolled } from "../components/ui";
+import { usePalette } from "../components/ui";
+import { SettingsHeader } from "../components/settings/SettingHeader";
 import { ContactRequestsView } from "../components/contacts/ContactRequestsView";
-import { useContactRequests } from "../hooks/useContacts";
 
 export default function ContactRequestsScreen() {
   const router = useRouter();
-  const { scrolled, onScroll } = useScrolled();
-  const { incomingCount, outgoingCount } = useContactRequests();
+  const p = usePalette();
+  const [query, setQuery] = useState("");
 
   const handleBack = useCallback(() => {
-    if (router.canGoBack?.()) {
-      router.back();
-    } else {
-      router.replace("/chats" as never);
-    }
+    if (router.canGoBack()) router.back();
+    else router.replace("/chats" as never);
     return true;
   }, [router]);
 
   useFocusEffect(
     useCallback(() => {
-      const sub = BackHandler?.addEventListener?.("hardwareBackPress", handleBack);
-      return () => sub?.remove?.();
+      const subscription = BackHandler.addEventListener(
+        "hardwareBackPress",
+        handleBack,
+      );
+      return () => subscription.remove();
     }, [handleBack]),
   );
 
   return (
-    <Screen>
-      <ScreenTop
+    <View style={{ flex: 1, backgroundColor: p.bg }}>
+      <StatusBar style={p.isDarkBg ? "light" : "dark"} />
+      <SettingsHeader
         title="Contact Requests"
-        subtitle={`${incomingCount} incoming · ${outgoingCount} sent`}
-        scrolled={scrolled}
-        actions={
-          <HeaderButton icon="chevron-back" label="Go back" onPress={handleBack} />
-        }
+        subtitle="Manage who can connect with you."
+        query={query}
+        onChangeQuery={setQuery}
+        onBell={() => router.push("/notifications" as never)}
+        searchPlaceholder="Search requests"
+        searchAccessibilityLabel="Search requests"
+        sairaOnly
       />
-      <ContactRequestsView onScroll={onScroll} />
-    </Screen>
+      <ContactRequestsView query={query} />
+    </View>
   );
 }

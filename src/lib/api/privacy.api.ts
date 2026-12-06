@@ -95,6 +95,18 @@ export type PrivacyContactItem = {
   nickname?: string | null;
 };
 
+export type PrivacyFavoriteItem = {
+  id: string;
+  fullName: string;
+  username: string;
+  avatar: string;
+  bio: string;
+  lastSeen: string | null;
+  showOnlineStatus: boolean;
+  isOnlineRestricted: boolean;
+  isLastSeenRestricted: boolean;
+};
+
 export type PrivacyGroupSummary = {
   id: string;
   name: string;
@@ -302,6 +314,34 @@ export const privacyApi = {
       blockedUsers: toIdList(user?.blockedUsers),
       favorites: toIdList(user?.favorites),
     };
+  },
+
+  /** GET /users/favorites returns only profile fields visible to the current user. */
+  async getFavorites(): Promise<PrivacyFavoriteItem[]> {
+    const res = await api.get("/users/favorites");
+    const list = res.data?.data?.favorites ?? res.data?.favorites ?? [];
+    if (!Array.isArray(list)) return [];
+    const seen = new Set<string>();
+    return list.flatMap((item): PrivacyFavoriteItem[] => {
+      const id = String(item?.id ?? item?._id ?? "").trim();
+      if (!id || seen.has(id)) return [];
+      seen.add(id);
+      return [{
+        id,
+        fullName: typeof item?.fullName === "string" && item.fullName.trim()
+          ? item.fullName.trim()
+          : typeof item?.username === "string" && item.username.trim()
+            ? item.username.trim()
+            : "Chatty user",
+        username: typeof item?.username === "string" ? item.username.trim() : "",
+        avatar: pickAvatar(item),
+        bio: typeof item?.bio === "string" ? item.bio : "",
+        lastSeen: typeof item?.lastSeen === "string" ? item.lastSeen : null,
+        showOnlineStatus: item?.showOnlineStatus === true,
+        isOnlineRestricted: item?.isOnlineRestricted === true,
+        isLastSeenRestricted: item?.isLastSeenRestricted === true,
+      }];
+    });
   },
 
   /** POST /users/:id/block */

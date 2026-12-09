@@ -28,7 +28,7 @@ import { authApi } from "../../lib/api/auth.api";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const AFTER_REGISTER_ROUTE = "/auth/login";
+const AFTER_REGISTER_ROUTE = "/chats";
 
 const REGISTER_BTN_WRAP = { marginTop: 6 } as const;
 
@@ -278,22 +278,10 @@ export default function Register() {
         avatar: avatar ?? undefined,
       });
 
-      // Register ho gaya: saare inputs, photo aur errors saaf.
+      // Registration already persisted tokens and flipped authState to true via finishAuth(res).
+      // Hand off cleanly to AuthGate -> automatic E2EE initialization -> Main Chats Screen.
       resetForm();
-
-      showAlert(
-        "success",
-        "Account created!",
-        "Aapka account ban gaya hai. Ab login karke chat start karo.",
-        [
-          {
-            text: "Go to Login",
-            variant: "primary",
-            onPress: () => router.replace(AFTER_REGISTER_ROUTE as any),
-          },
-        ],
-        false, // bahar tap / back se band nahi hoga
-      );
+      router.replace(AFTER_REGISTER_ROUTE as any);
     } catch (error: any) {
       shakeForm();
       showAlert("error", "Registration failed", getErrorMessage(error));

@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { View } from "react-native";
+import { Modal, Pressable, View } from "react-native";
+import * as Clipboard from "expo-clipboard";
+import { Ionicons } from "@expo/vector-icons";
+import QRCode from "react-native-qrcode-svg";
 import {
   Gap,
   SectionTitle,
@@ -15,8 +18,17 @@ import { useToast } from "../../hooks/useToast";
 import { notificationSettingsStore, useNotificationSettingsStore } from "../../lib/notifications/notificationSettingsStore";
 import { privacyStore, usePrivacyStore } from "../../lib/privacy/privacyStore";
 import { chatLockManager } from "../../lib/messages/chatLockManager";
+import { mobileE2EEManager } from "../../lib/e2ee/e2eeManager";
+import { getUserPublicKeyApi } from "../../lib/e2ee/e2ee.api";
+import { computeSafetyNumber, type EcPublicJwk } from "../../lib/e2ee/e2eeCrypto";
+import {
+  acceptPeerKeyChange,
+  markPeerVerified,
+  verifyPeerIdentityKey,
+} from "../../lib/e2ee/e2eeDevice";
 import { useChatTokens } from "./chatTokens";
 import { fonts } from "../../theme/themes";
+import { RADIUS } from "../../theme/radius";
 
 type Props = {
   conversationId: string;
@@ -38,6 +50,65 @@ export function ChatPrivacySecuritySection({
   const [lockBusy, setLockBusy] = useState(false);
   const [muteBusy, setMuteBusy] = useState(false);
   const [pinMode, setPinMode] = useState<PinModalMode | null>(null);
+  const [safetyModalOpen, setSafetyModalOpen] = useState(false);
+  const [peerPubKey, setPeerPubKey] = useState<EcPublicJwk | null>(null);
+  const [safetyData, setSafetyData] = useState<{
+    safetyNumber: string;
+    blocks: string[];
+    qrPayload: string;
+  } | null>(null);
+  const [peerTrust, setPeerTrust] = useState<{
+    status: string;
+    changed: boolean;
+    verified: boolean;
+  }>({ status: "unconfigured", changed: false, verified: false });
+
+  useEffect(() => {
+    let alive = true;
+    const me = mobileE2EEManager.me;
+    if (type !== "user" || !id || !me?.userId || !me?.publicJwk) {
+      setSafetyData(null);
+      return;
+    }
+    void (async () => {
+      try {
+        const res = await getUserPublicKeyApi(id);
+        const pub = res?.publicKey as EcPublicJwk | null;
+        if (!alive || !pub?.x || !pub?.y) return;
+        setPeerPubKey(pub);
+        const trust = await verifyPeerIdentityKey(me.userId, id, pub);
+        const safety = computeSafetyNumber(me.userId, me.publicJwk, id, pub);
+        if (!alive) return;
+        setPeerTrust({
+          status: trust.status,
+          changed: trust.changed,
+          verified: trust.verified,
+        });
+        setSafetyData(safety);
+      } catch {
+        // peer may not have configured E2EE
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [id, type]);
+
+  const handleMarkPeerVerified = async () => {
+    const uid = mobileE2EEManager.me?.userId;
+    if (!uid || !id || !peerPubKey) return;
+    await markPeerVerified(uid, id, peerPubKey);
+    setPeerTrust({ status: "verified", changed: false, verified: true });
+    toast.success("Identity verified and pinned on this device.");
+  };
+
+  const handleAcceptPeerKeyChange = async () => {
+    const uid = mobileE2EEManager.me?.userId;
+    if (!uid || !id || !peerPubKey) return;
+    await acceptPeerKeyChange(uid, id, peerPubKey);
+    setPeerTrust({ status: "pinned", changed: false, verified: false });
+    toast.info("Updated contact key accepted. Compare Safety Numbers to verify.");
+  };
 
   useEffect(() => {
     if (!privacyState.isLoaded) void privacyStore.fetchPrivacy({ refresh: false });
@@ -154,11 +225,208 @@ export function ChatPrivacySecuritySection({
             sub="Silence alerts for this chat"
             value={isMuted}
             disabled={muteBusy || !id || notificationState.loading}
-            last
+            last={type !== "user" || !safetyData}
             onValueChange={(value) => void handleMuteChange(value)}
           />
+          {type === "user" && safetyData ? (
+            <Pressable
+              onPress={() => setSafetyModalOpen(true)}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                paddingVertical: 13,
+                paddingHorizontal: 14,
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 11, flex: 1 }}>
+                <Ionicons
+                  name={peerTrust.changed ? "warning-outline" : "shield-checkmark-outline"}
+                  size={20}
+                  color={
+                    peerTrust.changed
+                      ? tokens.danger
+                      : peerTrust.verified
+                        ? tokens.primary
+                        : tokens.text
+                  }
+                />
+                <View style={{ flex: 1 }}>
+                  <SairaText
+                    style={{
+                      color: tokens.text,
+                      fontSize: 15,
+                      fontFamily: fonts.medium,
+                    }}
+                  >
+                    Encryption &amp; Safety Number
+                  </SairaText>
+                  <SairaText
+                    style={{
+                      color: peerTrust.changed ? tokens.danger : tokens.muted,
+                      fontSize: 12,
+                      fontFamily: fonts.regular,
+                    }}
+                  >
+                    {peerTrust.changed
+                      ? "Security key changed — tap to verify"
+                      : peerTrust.verified
+                        ? "Verified identity"
+                        : "Tap to compare Safety Number"}
+                  </SairaText>
+                </View>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={tokens.muted} />
+            </Pressable>
+          ) : null}
         </SettingsGroup>
       </View>
+
+      {safetyData ? (
+        <Modal
+          visible={safetyModalOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setSafetyModalOpen(false)}
+        >
+          <View
+            style={{
+              flex: 1,
+              backgroundColor: "rgba(0,0,0,0.6)",
+              justifyContent: "center",
+              padding: 20,
+            }}
+          >
+            <View
+              style={{
+                backgroundColor: tokens.surface,
+                borderRadius: RADIUS.lg,
+                borderWidth: 1,
+                borderColor: tokens.border,
+                padding: 18,
+              }}
+            >
+              <View
+                style={{
+                  flexDirection: "row",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: 10,
+                }}
+              >
+                <SairaText
+                  style={{ color: tokens.text, fontSize: 16, fontFamily: fonts.semiBold }}
+                >
+                  Safety Number
+                </SairaText>
+                <Pressable onPress={() => setSafetyModalOpen(false)}>
+                  <Ionicons name="close" size={22} color={tokens.muted} />
+                </Pressable>
+              </View>
+
+              {peerTrust.changed ? (
+                <View
+                  style={{
+                    backgroundColor: `${tokens.danger}22`,
+                    borderRadius: RADIUS.md,
+                    padding: 10,
+                    marginBottom: 12,
+                  }}
+                >
+                  <SairaText style={{ color: tokens.danger, fontSize: 12, fontFamily: fonts.medium }}>
+                    Security key changed. Confirm this Safety Number with your contact before marking verified.
+                  </SairaText>
+                  <Pressable
+                    onPress={() => void handleAcceptPeerKeyChange()}
+                    style={{ marginTop: 6 }}
+                  >
+                    <SairaText style={{ color: tokens.danger, fontSize: 12, fontFamily: fonts.semiBold, textDecorationLine: "underline" }}>
+                      Accept New Key
+                    </SairaText>
+                  </Pressable>
+                </View>
+              ) : null}
+
+              <View
+                style={{
+                  alignItems: "center",
+                  padding: 14,
+                  backgroundColor: "#ffffff",
+                  borderRadius: RADIUS.md,
+                  marginBottom: 12,
+                }}
+              >
+                <QRCode value={safetyData.qrPayload} size={156} />
+              </View>
+
+              <View
+                style={{
+                  flexDirection: "row",
+                  flexWrap: "wrap",
+                  justifyContent: "space-between",
+                  backgroundColor: tokens.bg,
+                  borderRadius: RADIUS.md,
+                  padding: 10,
+                  marginBottom: 14,
+                }}
+              >
+                {safetyData.blocks.map((blk, idx) => (
+                  <SairaText
+                    key={idx}
+                    style={{
+                      width: "25%",
+                      textAlign: "center",
+                      color: tokens.text,
+                      fontSize: 12,
+                      fontFamily: fonts.semiBold,
+                      paddingVertical: 3,
+                    }}
+                  >
+                    {blk}
+                  </SairaText>
+                ))}
+              </View>
+
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <Pressable
+                  onPress={() => {
+                    void Clipboard.setStringAsync(safetyData.safetyNumber);
+                    toast.success("Safety Number copied");
+                  }}
+                  style={{
+                    flex: 1,
+                    borderWidth: 1,
+                    borderColor: tokens.border,
+                    borderRadius: RADIUS.md,
+                    paddingVertical: 10,
+                    alignItems: "center",
+                  }}
+                >
+                  <SairaText style={{ color: tokens.text, fontSize: 13, fontFamily: fonts.semiBold }}>
+                    Copy Code
+                  </SairaText>
+                </Pressable>
+                {!peerTrust.verified && !peerTrust.changed ? (
+                  <Pressable
+                    onPress={() => void handleMarkPeerVerified()}
+                    style={{
+                      flex: 1,
+                      backgroundColor: tokens.primary,
+                      borderRadius: RADIUS.md,
+                      paddingVertical: 10,
+                      alignItems: "center",
+                    }}
+                  >
+                    <SairaText style={{ color: "#ffffff", fontSize: 13, fontFamily: fonts.semiBold }}>
+                      Mark Verified
+                    </SairaText>
+                  </Pressable>
+                ) : null}
+              </View>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
       <AppLockSetupModal
         mode={pinMode}
         onClose={() => setPinMode(null)}

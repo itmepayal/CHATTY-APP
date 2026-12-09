@@ -15,7 +15,7 @@ import {
   fonts,
   usePalette,
 } from "../../components/ui";
-import { ScreenHeader, Setting, SettingsGroup } from "../../components/settings/settings";
+import { ActionButton, ScreenHeader, Setting, SettingsGroup } from "../../components/settings/settings";
 import { SairaText } from "../../components/ui/SairaText";
 import { useToast } from "../../hooks/useToast";
 import {
@@ -100,12 +100,15 @@ export default function BadgeDetailScreen() {
         ) ?? null);
   }, [award, badgeId, store.catalog]);
 
-  const achievement = store.achievements.find(
-    (item) =>
-      item.slug === (detail?.slug || badgeId) ||
-      item._id === (detail?._id || badgeId),
-  );
+  const achievement = isOwner
+    ? store.achievements.find(
+        (item) =>
+          item.slug === (detail?.slug || badgeId) ||
+          item._id === (detail?._id || badgeId),
+      )
+    : undefined;
   const badge = detail ?? knownBadge;
+  const isEarned = Boolean(award || achievement?.isUnlocked);
   const isFeatured = Boolean(
     award?.isFeatured ||
       (isOwner &&
@@ -219,8 +222,8 @@ export default function BadgeDetailScreen() {
     <Screen>
       <ScreenHeader
         icon="ribbon-outline"
-        title="Badge details"
-        subtitle={badge?.category?.replaceAll("_", " ") || "Achievement"}
+        title={badge?.name || "Badge details"}
+        subtitle={badge?.category?.replaceAll("_", " ") || (achievement ? "Achievement" : "Badge details")}
         onBack={goBack}
       />
       <ScrollView
@@ -243,7 +246,7 @@ export default function BadgeDetailScreen() {
                 },
               ]}
             >
-              <BadgeArtwork badge={badge} size={64} muted={!award} />
+              <BadgeArtwork badge={badge} size={56} muted={!isEarned} />
               <SairaText style={[s.name, { color: p.text }]}>
                 {badge.name}
               </SairaText>
@@ -256,8 +259,8 @@ export default function BadgeDetailScreen() {
                 ) : null}
                 {badge.rarity ? <DetailPill text={badge.rarity} /> : null}
                 <DetailPill
-                  text={award ? "Earned" : "Locked"}
-                  tone={award ? p.online : p.muted}
+                  text={isEarned ? "Earned" : "Locked"}
+                  tone={isEarned ? p.online : p.muted}
                 />
                 {isFeatured ? (
                   <DetailPill text="Featured" tone={p.primary} />
@@ -295,42 +298,13 @@ export default function BadgeDetailScreen() {
             </SettingsGroup>
 
             {isOwner && award ? (
-              <Pressable
+              <ActionButton
+                label={isFeatured ? "Remove from featured" : "Feature on my profile"}
+                icon={isFeatured ? "star" : "star-outline"}
+                variant={isFeatured ? "ghost" : "primary"}
+                loading={store.updatingFeatured}
                 onPress={() => void toggleFeatured()}
-                disabled={store.updatingFeatured}
-                style={[
-                  s.action,
-                  {
-                    backgroundColor: isFeatured ? p.surface : p.primary,
-                    borderWidth: isFeatured ? 1 : 0,
-                    borderColor: p.line,
-                  },
-                ]}
-                accessibilityRole="button"
-              >
-                {store.updatingFeatured ? (
-                  <ActivityIndicator
-                    size="small"
-                    color={isFeatured ? p.primary : p.onPrimary}
-                  />
-                ) : (
-                  <Ionicons
-                    name={isFeatured ? "star" : "star-outline"}
-                    size={18}
-                    color={isFeatured ? p.primary : p.onPrimary}
-                  />
-                )}
-                <SairaText
-                  style={{
-                    color: isFeatured ? p.text : p.onPrimary,
-                    fontFamily: fonts.semiBold,
-                  }}
-                >
-                  {isFeatured
-                    ? "Remove from featured"
-                    : "Feature on my profile"}
-                </SairaText>
-              </Pressable>
+              />
             ) : null}
 
             {showNonBlockingError ? (

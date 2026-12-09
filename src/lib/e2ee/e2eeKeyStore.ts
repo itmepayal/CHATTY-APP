@@ -14,6 +14,8 @@ const PREFIX_PLAINTEXT_CACHE = "chatty_e2ee_pt_";
 const PREFIX_PT_MSG = "chatty_e2ee_pt_m_";
 const PREFIX_PT_INDEX = "chatty_e2ee_pt_idx_";
 const PREFIX_KEYS_HEALTHY = "chatty_e2ee_healthy_";
+const PREFIX_TRUSTED_PEER = "chatty_e2ee_peer_";
+const PREFIX_PENDING_LINK = "chatty_e2ee_v2_link_";
 const SECURE_STORAGE_ERROR =
   "E2EE_SECURE_STORAGE_UNAVAILABLE: Chatty cannot access protected key storage on this device. Encryption is paused; your existing keys have not been replaced.";
 
@@ -590,4 +592,135 @@ export const clearPlaintextCache = async (userId?: string): Promise<void> => {
   }
   await asyncStore?.removeItem?.(idxKey);
   await asyncStore?.removeItem?.(`${PREFIX_PLAINTEXT_CACHE}${sanitizeIdForKey(uid)}`);
+};
+
+export interface TrustedPeerRecord {
+  ownerUserId: string;
+  peerUserId: string;
+  publicJwk: { kty?: string; crv?: string; x: string; y: string };
+  verified: boolean;
+  verifiedAt?: string | null;
+  pinnedAt?: string;
+  updatedAt?: string;
+}
+
+export const getTrustedPeerIdentity = async (
+  ownerUserId: string,
+  peerUserId: string,
+): Promise<TrustedPeerRecord | null> => {
+  if (!ownerUserId || !peerUserId) return null;
+  const key = `${PREFIX_TRUSTED_PEER}${sanitizeIdForKey(ownerUserId)}_${sanitizeIdForKey(peerUserId)}`;
+  try {
+    const raw = await secureReadItem(key);
+    if (!raw) return null;
+    return JSON.parse(raw) as TrustedPeerRecord;
+  } catch {
+    return null;
+  }
+};
+
+export const saveTrustedPeerIdentity = async (
+  ownerUserId: string,
+  peerUserId: string,
+  record: {
+    publicJwk: { kty?: string; crv?: string; x: string; y: string };
+    verified?: boolean;
+    verifiedAt?: string | null;
+  },
+): Promise<TrustedPeerRecord | null> => {
+  if (!ownerUserId || !peerUserId || !record?.publicJwk?.x || !record?.publicJwk?.y) {
+    return null;
+  }
+  const key = `${PREFIX_TRUSTED_PEER}${sanitizeIdForKey(ownerUserId)}_${sanitizeIdForKey(peerUserId)}`;
+  const existing = await getTrustedPeerIdentity(ownerUserId, peerUserId);
+  const now = new Date().toISOString();
+  const payload: TrustedPeerRecord = {
+    ownerUserId: String(ownerUserId),
+    peerUserId: String(peerUserId),
+    publicJwk: {
+      kty: record.publicJwk.kty || "EC",
+      crv: record.publicJwk.crv || "P-256",
+      x: String(record.publicJwk.x),
+      y: String(record.publicJwk.y),
+    },
+    verified: Boolean(record.verified),
+    verifiedAt: record.verifiedAt ?? existing?.verifiedAt ?? null,
+    pinnedAt: existing?.pinnedAt ?? now,
+    updatedAt: now,
+  };
+  await secureWriteItem(key, JSON.stringify(payload));
+  return payload;
+};
+
+export interface PendingDeviceLinkSessionRecord {
+  requestId: string;
+  userId: string;
+  deviceId: string;
+  privateJwk: {
+    kty: string;
+    crv: string;
+    d: string;
+    x: string;
+    y: string;
+  };
+  publicJwk: {
+    kty: string;
+    crv: string;
+    x: string;
+    y: string;
+  };
+  expiresAt: string;
+  hasTrustedDevices?: boolean;
+  trustedDeviceCount?: number;
+  createdAt: string;
+}
+
+export const savePendingLinkSessionRecord = async (
+  userId: string,
+  record: PendingDeviceLinkSessionRecord,
+): Promise<PendingDeviceLinkSessionRecord> => {
+  if (!userId || !record?.requestId || !record?.privateJwk?.d || !record?.publicJwk?.x) {
+    throw new Error("Invalid pending device-link session record.");
+  }
+  const uid = String(userId);
+  const key = `${PREFIX_PENDING_LINK}${sanitizeIdForKey(uid)}`;
+  await secureWriteItem(key, JSON.stringify(record));
+  return record;
+};
+
+export const getPendingLinkSessionRecord = async (
+  userId: string,
+): Promise<PendingDeviceLinkSessionRecord | null> => {
+  if (!userId) return null;
+  const uid = String(userId);
+  const key = `${PREFIX_PENDING_LINK}${sanitizeIdForKey(uid)}`;
+  const raw = await secureReadItem(key);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as PendingDeviceLinkSessionRecord;
+    if (!parsed?.requestId || !parsed?.privateJwk?.d || !parsed?.publicJwk?.x) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+};
+
+export const deletePendingLinkSessionRecord = async (
+  userId: string,
+): Promise<void> => {
+  if (!userId) return;
+  const uid = String(userId);
+  const key = `${PREFIX_PENDING_LINK}${sanitizeIdForKey(uid)}`;
+  try {
+    await secureDeleteItem(key);
+  } catch {
+    // fallback best-effort delete without leaking key state
+    try {
+      await SecureStore.deleteItemAsync(key);
+    } catch {
+      // ignore if unavailable
+    }
+  }
 };

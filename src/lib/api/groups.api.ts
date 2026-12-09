@@ -164,6 +164,10 @@ export type SendGroupMessagePayload = {
   parentMessageId?: string | null;
   encrypted?: boolean;
   e2ee?: boolean;
+  encryptedMedia?: boolean;
+  encryptionVersion?: number;
+  algorithm?: string;
+  senderDeviceId?: string;
   iv?: string | null;
   keyVersion?: number | null;
   isForwarded?: boolean;
@@ -182,6 +186,9 @@ export type EditGroupMessagePayload = {
   e2ee?: boolean;
   iv?: string;
   keyVersion?: number;
+  encryptionVersion?: number;
+  algorithm?: string;
+  senderDeviceId?: string;
   mentions?: string[];
   mentionAll?: boolean;
 };
@@ -196,6 +203,10 @@ export type EditGroupMessageResponse = {
   e2ee?: boolean;
   iv?: string | null;
   keyVersion?: number | null;
+  encryptionVersion?: number;
+  algorithm?: string;
+  senderDeviceId?: string;
+  senderId?: unknown;
 };
 
 export type DeleteGroupMessageForMeResponse = {
@@ -244,6 +255,9 @@ export type SendGroupThreadReplyPayload = {
   encrypted?: boolean;
   iv?: string;
   keyVersion?: number | null;
+  encryptionVersion?: number;
+  algorithm?: string;
+  senderDeviceId?: string;
   image?: MessageImage | { url: string } | null;
   file?: { url: string; name?: string; size?: number; mimeType?: string } | null;
   audio?: { url: string; duration?: number; mimeType?: string } | null;
@@ -298,6 +312,9 @@ export type ScheduleGroupMessagePayload = {
   e2ee?: boolean;
   iv?: string | null;
   groupKeyVersion?: number | null;
+  encryptionVersion?: number;
+  algorithm?: string;
+  senderDeviceId?: string;
   clientRequestId?: string;
   recurrence?: ScheduledRecurrence;
 };
@@ -510,6 +527,18 @@ function buildGroupSendFormData(payload: SendGroupMessagePayload): FormData {
     if (payload.e2ee !== undefined) {
       formData.append("e2ee", payload.e2ee ? "true" : "false");
     }
+  }
+  if (payload.encryptedMedia) {
+    formData.append("encryptedMedia", "true");
+  }
+  if (payload.encryptionVersion !== undefined) {
+    formData.append("encryptionVersion", String(payload.encryptionVersion));
+  }
+  if (payload.algorithm) {
+    formData.append("algorithm", String(payload.algorithm));
+  }
+  if (payload.senderDeviceId) {
+    formData.append("senderDeviceId", String(payload.senderDeviceId));
   }
   if (payload.iv) formData.append("iv", String(payload.iv));
   if (payload.keyVersion !== undefined && payload.keyVersion !== null) {

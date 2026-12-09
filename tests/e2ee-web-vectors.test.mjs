@@ -269,6 +269,7 @@ describe("Web Client Fixed-Vector Compatibility (Recovery, Backup, Fingerprint, 
       if (request === "expo-secure-store") {
         return {
           WHEN_UNLOCKED: "WHEN_UNLOCKED",
+          isAvailableAsync: async () => true,
           getItemAsync: async (k) => secureStoreMap.get(k) ?? null,
           setItemAsync: async (k, v) => {
             secureStoreMap.set(k, v);
@@ -542,6 +543,7 @@ describe("Web Client Fixed-Vector Compatibility (Recovery, Backup, Fingerprint, 
     await e2eeManagerMod.mobileE2EEManager.approveDeviceLink({ linkingPin: "778 899" });
     const approvedSess = linkSessions.get(webSessId);
     assert.equal(approvedSess.status, "approved");
+    assert.equal(approvedSess.encryptedPayload.linkVersion, 2);
 
     const mobApproverPub = await subtle.importKey(
       "jwk",
@@ -550,15 +552,30 @@ describe("Web Client Fixed-Vector Compatibility (Recovery, Backup, Fingerprint, 
       false,
       [],
     );
-    const webDecryptKey = await subtle.deriveKey(
+    const linkBits = await subtle.deriveBits(
       { name: "ECDH", public: mobApproverPub },
       webNewPair.privateKey,
+      256,
+    );
+    const linkHkdf = await subtle.importKey("raw", linkBits, "HKDF", false, ["deriveKey"]);
+    const webDecryptKey = await subtle.deriveKey(
+      {
+        name: "HKDF",
+        hash: "SHA-256",
+        salt: new Uint8Array(32),
+        info: enc.encode("chatty-device-link-v2"),
+      },
+      linkHkdf,
       { name: "AES-GCM", length: 256 },
       false,
       ["decrypt"],
     );
     const webPlainBuf = await subtle.decrypt(
-      { name: "AES-GCM", iv: Buffer.from(approvedSess.encryptedPayload.iv, "base64") },
+      {
+        name: "AES-GCM",
+        iv: Buffer.from(approvedSess.encryptedPayload.iv, "base64"),
+        additionalData: enc.encode(`chatty:link:v2|user=${uid}`),
+      },
       webDecryptKey,
       Buffer.from(approvedSess.encryptedPayload.ciphertext, "base64"),
     );

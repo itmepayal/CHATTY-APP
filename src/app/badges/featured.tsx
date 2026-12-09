@@ -12,13 +12,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { BadgeArtwork } from "../../components/badges/BadgeArtwork";
 import {
-  HeaderButton,
   Screen,
-  ScreenTop,
   fonts,
   usePalette,
-  useScrolled,
 } from "../../components/ui";
+import { ScreenHeader, SectionTitle, Setting, SettingsGroup } from "../../components/settings/settings";
 import { SairaText } from "../../components/ui/SairaText";
 import { useToast } from "../../hooks/useToast";
 import { badgesStore, useBadgesStore } from "../../lib/badges/badgesStore";
@@ -28,7 +26,6 @@ export default function FeaturedBadgePickerScreen() {
   const router = useRouter();
   const toast = useToast();
   const state = useBadgesStore();
-  const { scrolled, onScroll } = useScrolled();
   const [saving, setSaving] = useState(false);
   const mountedRef = useRef(true);
 
@@ -85,18 +82,9 @@ export default function FeaturedBadgePickerScreen() {
 
   return (
     <Screen>
-      <ScreenTop
-        title="Choose featured badge"
-        subtitle="Show an earned badge on your profile"
-        scrolled={scrolled}
-        actions={
-          <HeaderButton icon="arrow-back" label="Go back" onPress={goBack} />
-        }
-      />
+      <ScreenHeader icon="star-outline" title="Featured Badge" subtitle="Choose an earned badge for your profile" onBack={goBack} />
       <ScrollView
         contentContainerStyle={s.content}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
         refreshControl={
           <RefreshControl
             refreshing={state.loadingMine}
@@ -132,27 +120,18 @@ export default function FeaturedBadgePickerScreen() {
         ) : badges.length ? (
           <>
             {state.featuredBadge ? (
-              <Pressable
-                disabled={saving}
-                onPress={() => void select(null)}
-                style={[
-                  s.clear,
-                  { backgroundColor: p.card, borderColor: p.line },
-                ]}
-              >
-                <Ionicons
-                  name="close-circle-outline"
-                  size={19}
-                  color={p.muted}
+              <SettingsGroup compact>
+                <Setting
+                  icon="close-circle-outline"
+                  label="Remove current featured badge"
+                  disabled={saving}
+                  onPress={() => void select(null)}
+                  last
+                  right={saving ? <ActivityIndicator size="small" color={p.primary} /> : null}
                 />
-                <SairaText style={{ color: p.text2, flex: 1 }}>
-                  Remove current featured badge
-                </SairaText>
-                {saving ? (
-                  <ActivityIndicator size="small" color={p.primary} />
-                ) : null}
-              </Pressable>
+              </SettingsGroup>
             ) : null}
+            <SectionTitle title="Your earned badges" icon="ribbon-outline" />
             {badges.map((badge, index) => {
               const id = badge.slug || badge._id;
               if (!id) return null;
@@ -160,42 +139,25 @@ export default function FeaturedBadgePickerScreen() {
                 state.featuredBadge?._id === badge._id ||
                 state.featuredBadge?.slug === badge.slug;
               return (
-                <Pressable
-                  key={String(badge._id || badge.slug || index)}
-                  disabled={saving}
-                  onPress={() => void select(String(id))}
-                  style={[
-                    s.row,
-                    {
-                      backgroundColor: p.card,
-                      borderColor: current ? p.primary : p.line,
-                    },
-                  ]}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: current }}
-                >
-                  <BadgeArtwork badge={badge} size={48} />
-                  <View style={{ flex: 1 }}>
-                    <SairaText
-                      style={{ color: p.text, fontFamily: fonts.semiBold }}
-                    >
-                      {typeof badge.name === "string" ? badge.name : "Badge"}
-                    </SairaText>
-                    <SairaText
-                      style={{ color: p.muted, fontSize: 12 }}
-                      numberOfLines={2}
-                    >
-                      {typeof badge.description === "string"
-                        ? badge.description
-                        : ""}
-                    </SairaText>
-                  </View>
-                  <Ionicons
-                    name={current ? "radio-button-on" : "radio-button-off"}
-                    size={20}
-                    color={current ? p.primary : p.muted}
+                <SettingsGroup compact key={String(badge._id || badge.slug || index)} style={current ? { borderColor: p.primary } : undefined}>
+                  <Setting
+                    leading={<BadgeArtwork badge={badge} size={44} />}
+                    label={typeof badge.name === "string" ? badge.name : "Badge"}
+                    sub={typeof badge.description === "string" ? badge.description : undefined}
+                    subNumberOfLines={2}
+                    disabled={saving}
+                    onPress={() => void select(String(id))}
+                    accessibilityLabel={`Feature ${badge.name || "badge"}`}
+                    last
+                    right={(
+                      <Ionicons
+                        name={current ? "checkmark-circle" : "radio-button-off"}
+                        size={18}
+                        color={current ? p.primary : p.muted}
+                      />
+                    )}
                   />
-                </Pressable>
+                </SettingsGroup>
               );
             })}
           </>
@@ -227,23 +189,5 @@ const s = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: RADIUS.global,
     padding: 20,
-  },
-  clear: {
-    minHeight: 48,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 9,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADIUS.global,
-    paddingHorizontal: 12,
-  },
-  row: {
-    minHeight: 74,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 11,
-    borderWidth: 1,
-    borderRadius: RADIUS.global,
-    padding: 12,
   },
 });

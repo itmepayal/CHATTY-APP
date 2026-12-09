@@ -6,7 +6,6 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -19,7 +18,7 @@ import {
   fonts,
   usePalette,
 } from "../components/ui";
-import { ScreenHeader, SectionTitle, SettingsGroup, useSettingsStyles } from "../components/settings/settings";
+import { ScreenHeader, SectionTitle, SettingsGroup, Setting, useSettingsStyles } from "../components/settings/settings";
 import { SairaText } from "../components/ui/SairaText";
 import { useToast } from "../hooks/useToast";
 import {
@@ -128,112 +127,48 @@ function AchievementRow({
   const coins = achievement.rewards?.coins ?? 0;
   const earnedDate = formatEarnedDate(achievement.unlockedAt);
 
+  const stateColor = state === "unlocked"
+    ? palette.online
+    : state === "in_progress"
+      ? palette.primary
+      : palette.muted;
+
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`View ${achievement.name} achievement`}
-      style={[
-        s.achievementCard,
-        { backgroundColor: palette.card, borderColor: palette.line },
-      ]}
-    >
-      <View style={s.achievementTop}>
-        <BadgeArtwork
-          badge={achievement}
-          size={46}
-          muted={state === "locked"}
-        />
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <View style={s.achievementTitleRow}>
-            <SairaText
-              style={[s.achievementName, { color: palette.text }]}
-              numberOfLines={1}
-            >
-              {achievement.name}
+    <SettingsGroup compact>
+      <Setting
+        leading={<BadgeArtwork badge={achievement} size={42} muted={state === "locked"} />}
+        label={achievement.name}
+        sub={achievement.description}
+        subNumberOfLines={2}
+        onPress={onPress}
+        accessibilityLabel={`View ${achievement.name} achievement, ${state === "unlocked" ? "completed" : state === "in_progress" ? "in progress" : "locked"}`}
+        last
+        right={(
+          <SairaText style={[s.achievementPercent, { color: stateColor }]}>
+            {state === "unlocked" ? "Done" : state === "in_progress" ? `${Math.round(percent)}%` : "Locked"}
+          </SairaText>
+        )}
+      >
+        <View style={s.achievementDetails}>
+          <View style={[s.progressTrack, { backgroundColor: palette.line }]}>
+            <View style={[s.progressFill, { width: `${percent}%`, backgroundColor: stateColor }]} />
+          </View>
+          <View style={s.progressMetaRow}>
+            <SairaText style={[s.smallMeta, { color: palette.muted, flex: 1 }]} numberOfLines={2}>
+              {achievement.criteria?.description || (achievement.isUnlocked ? "Achievement unlocked" : "Complete this milestone to earn the badge.")}
             </SairaText>
-          <SairaText
-            style={[
-              s.achievementPercent,
-              {
-                color:
-                  state === "unlocked"
-                    ? palette.online
-                    : state === "in_progress"
-                      ? palette.primary
-                      : palette.muted,
-              },
-            ]}
-          >
-              {state === "unlocked"
-                ? "Done"
-                : state === "in_progress"
-                  ? `${Math.round(percent)}%`
-                  : "Locked"}
+            <SairaText style={[s.smallMetaStrong, { color: palette.text2 }]}>
+              {current} / {target}
             </SairaText>
           </View>
-          <SairaText
-            style={[s.achievementDesc, { color: palette.muted }]}
-            numberOfLines={2}
-          >
-            {achievement.description}
-          </SairaText>
           <View style={s.chipWrap}>
-            {achievement.rarity ? (
-              <MetaChip
-                label={achievement.rarity}
-                tone={state === "unlocked" ? palette.online : state === "in_progress" ? palette.primary : palette.muted}
-              />
-            ) : null}
-            <MetaChip
-              label={state === "unlocked" ? "Unlocked" : state === "in_progress" ? "In progress" : "Locked"}
-              tone={state === "unlocked" ? palette.online : state === "in_progress" ? palette.primary : palette.muted}
-            />
-            {coins > 0 ? (
-              <MetaChip label={`+${coins} coins`} tone={palette.primary} />
-            ) : null}
-            {earnedDate ? (
-              <SairaText style={[s.smallMeta, { color: palette.muted }]}>
-                Earned {earnedDate}
-              </SairaText>
-            ) : null}
+            {achievement.rarity ? <MetaChip label={achievement.rarity} tone={stateColor} /> : null}
+            {coins > 0 ? <MetaChip label={`+${coins} coins`} tone={palette.primary} /> : null}
+            {earnedDate ? <SairaText style={[s.smallMeta, { color: palette.muted }]}>Earned {earnedDate}</SairaText> : null}
           </View>
         </View>
-      </View>
-
-      <View style={[s.progressTrack, { backgroundColor: palette.line }]}>
-        <View
-          style={[
-            s.progressFill,
-            {
-              width: `${percent}%`,
-              backgroundColor: achievement.isUnlocked
-                ? palette.online
-                : state === "in_progress"
-                  ? palette.primary
-                  : palette.muted,
-            },
-          ]}
-        />
-      </View>
-
-      <View style={s.progressMetaRow}>
-        <SairaText
-          style={[s.smallMeta, { color: palette.muted, flex: 1 }]}
-          numberOfLines={1}
-        >
-          {achievement.criteria?.description ||
-            (achievement.isUnlocked
-              ? "Achievement unlocked"
-              : state === "in_progress"
-                ? "Complete milestone to unlock badge"
-                : "Start this milestone to make progress")}
-        </SairaText>
-        <SairaText style={[s.smallMetaStrong, { color: palette.text2 }]}>
-          {current} / {target}
-        </SairaText>
-      </View>
-    </Pressable>
+      </Setting>
+    </SettingsGroup>
   );
 }
 
@@ -255,8 +190,10 @@ function EmptyState({
         { backgroundColor: palette.card, borderColor: palette.line },
       ]}
     >
-      <Ionicons name={icon} size={30} color={palette.muted} />
-      <SairaText style={{ color: palette.muted, textAlign: "center" }}>
+      <View style={[s.emptyIcon, { backgroundColor: alpha(palette.primary, 0.12) }]}>
+        <Ionicons name={icon} size={20} color={palette.primary} />
+      </View>
+      <SairaText style={[s.emptyTitle, { color: palette.text }]}>
         {text}
       </SairaText>
       {onRetry ? (
@@ -277,54 +214,16 @@ function EmptyState({
 function LoadingSkeleton({ palette }: { palette: BadgePalette }) {
   const boneBg = alpha(palette.muted, 0.14);
   return (
-    <View style={{ gap: 14 }}>
-      <View
-        style={[
-          s.skeletonHero,
-          { backgroundColor: palette.card, borderColor: palette.line },
-        ]}
-      >
-        <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+    <View style={{ gap: 8 }}>
+      {[0, 1, 2, 3].map((i) => (
+        <View key={i} style={[s.skeletonRow, { backgroundColor: palette.card, borderColor: palette.line }]}>
           <View style={[s.skeletonCircle, { backgroundColor: boneBg }]} />
           <View style={{ flex: 1, gap: 8 }}>
-            <View
-              style={[
-                s.skeletonBar,
-                { width: "42%", height: 10, backgroundColor: boneBg },
-              ]}
-            />
-            <View
-              style={[
-                s.skeletonBar,
-                { width: "70%", height: 16, backgroundColor: boneBg },
-              ]}
-            />
-            <View
-              style={[
-                s.skeletonBar,
-                { width: "88%", height: 11, backgroundColor: boneBg },
-              ]}
-            />
+            <View style={[s.skeletonBar, { width: "48%", height: 12, backgroundColor: boneBg }]} />
+            <View style={[s.skeletonBar, { width: "78%", height: 9, backgroundColor: boneBg }]} />
           </View>
         </View>
-        <View
-          style={[
-            s.skeletonBar,
-            { width: "100%", height: 7, backgroundColor: boneBg },
-          ]}
-        />
-      </View>
-      <View style={s.skeletonRow}>
-        {[0, 1].map((i) => (
-          <View
-            key={i}
-            style={[
-              s.skeletonCard,
-              { backgroundColor: palette.card, borderColor: palette.line },
-            ]}
-          />
-        ))}
-      </View>
+      ))}
     </View>
   );
 }
@@ -334,7 +233,6 @@ export default function BadgesScreen() {
   const settingsStyles = useSettingsStyles();
   const router = useRouter();
   const toast = useToast();
-  const { width } = useWindowDimensions();
   const state = useBadges();
   const mountedRef = useRef(true);
 
@@ -344,7 +242,6 @@ export default function BadgesScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [refreshing, setRefreshing] = useState(false);
 
-  const cardWidth = Math.floor((width - 44) / 2);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -406,10 +303,12 @@ export default function BadgesScreen() {
   const lockedList = useMemo(
     () =>
       catalog.filter(
-        (badge) =>
-          !matchesBadge(state.myBadges, badge) && !hasProgress(badge),
+        (badge) => {
+          const achievement = achievementForBadge(badge);
+          return !matchesBadge(state.myBadges, badge) && !achievement?.isUnlocked && !hasProgress(badge);
+        },
       ),
-    [catalog, state.myBadges, hasProgress],
+    [catalog, state.myBadges, hasProgress, achievementForBadge],
   );
 
   const categories = useMemo(
@@ -484,13 +383,9 @@ export default function BadgesScreen() {
 
   const total = state.stats.totalBadges || catalog.length;
   const earnedCount = earnedList.length;
-  const completion = Math.max(
-    0,
-    Math.min(
-      100,
-      total ? Math.round((earnedCount * 100) / total) : 0,
-    ),
-  );
+  const completion = state.loadedAt.achievements > 0
+    ? Math.max(0, Math.min(100, state.stats.completionPercentage))
+    : null;
 
   const activeError =
     tab === "earned"
@@ -575,18 +470,18 @@ export default function BadgesScreen() {
     }
 
     return (
-      <View style={s.grid}>
+      <View style={s.list}>
         {items.map(({ badge, award }, index) => {
           const resolvedAward =
             award ?? findAwardForBadge(earnedList, badge);
-          const owned = Boolean(resolvedAward);
+          const ach = achievementForBadge(badge);
+          const owned = Boolean(resolvedAward || ach?.isUnlocked);
           const earnedDate = formatEarnedDate(resolvedAward?.unlockedAt);
           const featured =
             Boolean(resolvedAward?.isFeatured) ||
             (Boolean(state.featuredBadge) &&
               (state.featuredBadge?._id === badge._id ||
                 state.featuredBadge?.slug === badge.slug));
-          const ach = achievementForBadge(badge);
           const progressText =
             !owned && ach && ach.targetProgress > 1
               ? `${ach.currentProgress}/${ach.targetProgress}`
@@ -597,13 +492,13 @@ export default function BadgesScreen() {
               key={String(resolvedAward?._id || badge._id || badge.slug || index)}
               badge={badge}
               owned={owned}
-              width={cardWidth}
+              width="100%"
               earnedDate={earnedDate}
               progressText={progressText}
               progressPercentage={ach?.percentage || 0}
               featured={featured}
               onPress={() => openBadgeDetail(badge.slug || badge._id || "unknown")}
-              onToggleFeatured={owned ? toggleFeatured : undefined}
+              onToggleFeatured={resolvedAward ? toggleFeatured : undefined}
               updatingFeatured={state.updatingFeatured}
             />
           );
@@ -615,9 +510,9 @@ export default function BadgesScreen() {
   return (
     <Screen>
       <ScreenHeader
-        icon="trophy"
-        title="Badges & achievements"
-        subtitle="Celebrate your Chatty milestones"
+        icon={tab === "achievements" ? "sparkles-outline" : "ribbon-outline"}
+        title={tab === "achievements" ? "Achievements" : "Badges"}
+        subtitle={tab === "achievements" ? "Track your progress and milestones" : "Your earned badges and collection"}
         onBack={goBack}
       />
       <ScrollView
@@ -677,7 +572,42 @@ export default function BadgesScreen() {
               </View>
             ) : null}
 
-            {/* 1. MY FEATURED BADGE HERO */}
+            <View style={[s.tabRow, { backgroundColor: p.surface }]}>
+              {(
+                [
+                  ["all", "All"],
+                  ["earned", "Earned"],
+                  ["locked", "Locked"],
+                  ["achievements", "Achievements"],
+                ] as [Tab, string][]
+              ).map(([value, label]) => (
+                <Pressable
+                  key={value}
+                  onPress={() => setTab(value)}
+                  style={[s.tabButton, tab === value && { backgroundColor: p.card }]}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: tab === value }}
+                >
+                  <SairaText
+                    style={{ color: tab === value ? p.primary : p.muted, fontFamily: fonts.semiBold, fontSize: 11.5 }}
+                    numberOfLines={1}
+                  >
+                    {label}
+                  </SairaText>
+                </Pressable>
+              ))}
+              <Pressable
+                onPress={() => void refresh()}
+                style={s.refreshButton}
+                accessibilityRole="button"
+                accessibilityLabel="Refresh badges"
+              >
+                {refreshing ? <ActivityIndicator size="small" color={p.primary} /> : <Ionicons name="refresh-outline" size={18} color={p.muted} />}
+              </Pressable>
+            </View>
+
+            {tab !== "achievements" ? <>
+            {/* FEATURED BADGE */}
             <SettingsGroup
               style={[s.hero, { backgroundColor: p.card, borderColor: p.line }]}
             >
@@ -750,20 +680,20 @@ export default function BadgesScreen() {
                 </Pressable>
               </View>
 
-              <View style={[s.progressTrack, { backgroundColor: p.line }]}>
-                <View
-                  style={[
-                    s.progressFill,
-                    {
-                      width: `${Math.max(0, Math.min(100, completion))}%`,
-                      backgroundColor: p.primary,
-                    },
-                  ]}
-                />
-              </View>
-              <SairaText style={{ color: p.muted, fontSize: 12 }}>
-                {completion}% complete across {total} available badges
-              </SairaText>
+              {completion !== null ? (
+                <>
+                  <View style={[s.progressTrack, { backgroundColor: p.line }]}>
+                    <View style={[s.progressFill, { width: `${completion}%`, backgroundColor: p.primary }]} />
+                  </View>
+                  <SairaText style={{ color: p.muted, fontSize: 12 }}>
+                    {completion}% complete across {total} available badges
+                  </SairaText>
+                </>
+              ) : (
+                <SairaText style={{ color: p.muted, fontSize: 12 }}>
+                  Badge progress is unavailable.
+                </SairaText>
+              )}
             </SettingsGroup>
 
             {/* EARNED SUMMARY */}
@@ -887,51 +817,7 @@ export default function BadgesScreen() {
               )}
             </SettingsGroup>
 
-            {/* TABS & REFRESH */}
-            <View style={[s.tabRow, { backgroundColor: p.surface }]}>
-              {(
-                [
-                  ["all", "All"],
-                  ["earned", "Earned"],
-                  ["locked", "Locked"],
-                  ["achievements", "In Progress"],
-                ] as [Tab, string][]
-              ).map(([value, label]) => (
-                <Pressable
-                  key={value}
-                  onPress={() => setTab(value)}
-                  style={[
-                    s.tabButton,
-                    tab === value && { backgroundColor: p.card },
-                  ]}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: tab === value }}
-                >
-                  <SairaText
-                    style={{
-                      color: tab === value ? p.primary : p.muted,
-                      fontFamily: fonts.semiBold,
-                      fontSize: 12,
-                    }}
-                    numberOfLines={1}
-                  >
-                    {label}
-                  </SairaText>
-                </Pressable>
-              ))}
-              <Pressable
-                onPress={() => void refresh()}
-                style={s.refreshButton}
-                accessibilityRole="button"
-                accessibilityLabel="Refresh badges"
-              >
-                {refreshing ? (
-                  <ActivityIndicator size="small" color={p.primary} />
-                ) : (
-                  <Ionicons name="refresh-outline" size={18} color={p.muted} />
-                )}
-              </Pressable>
-            </View>
+            </> : null}
 
             {/* SEARCH & FILTERS */}
             <SearchBar
@@ -1010,7 +896,7 @@ export default function BadgesScreen() {
               ))}
             </ScrollView>
 
-            {/* TAB CONTENT: ALL / EARNED / LOCKED / ACHIEVEMENTS */}
+            {/* BADGE AND ACHIEVEMENT CONTENT */}
             {tab === "all" &&
               (state.loadingCatalog && catalog.length === 0 ? (
                 <ActivityIndicator
@@ -1072,15 +958,7 @@ export default function BadgesScreen() {
               ) : state.achievements.length ? (
                 <View style={{ gap: 16 }}>
                   <View style={{ gap: 9 }}>
-                    <View style={s.sectionHeaderRow}>
-                      <SairaText style={[s.sectionTitle, { color: p.text }]}>
-                        Achievement Progress
-                      </SairaText>
-                      <MetaChip
-                        label={String(inProgressAchievements.length)}
-                        tone={p.primary}
-                      />
-                    </View>
+                    <SectionTitle title="Achievement Progress" icon="trending-up-outline" hint={String(inProgressAchievements.length)} />
                     {inProgressAchievements.length ? (
                       inProgressAchievements.map((achievement) => (
                         <AchievementRow
@@ -1100,15 +978,7 @@ export default function BadgesScreen() {
                   </View>
 
                   <View style={{ gap: 9 }}>
-                    <View style={s.sectionHeaderRow}>
-                      <SairaText style={[s.sectionTitle, { color: p.text }]}>
-                        Completed Achievements
-                      </SairaText>
-                      <MetaChip
-                        label={String(completedAchievements.length)}
-                        tone={p.online}
-                      />
-                    </View>
+                    <SectionTitle title="Completed Achievements" icon="checkmark-circle-outline" hint={String(completedAchievements.length)} />
                     {completedAchievements.length ? (
                       completedAchievements.map((achievement) => (
                         <AchievementRow
@@ -1183,12 +1053,6 @@ const s = StyleSheet.create({
     padding: 14,
     gap: 12,
   },
-  sectionHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
   earnedStripList: { gap: 10, paddingVertical: 2 },
   stripEmpty: {
     borderRadius: RADIUS.global,
@@ -1242,66 +1106,9 @@ const s = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 5,
   },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  badgeCard: {
-    minHeight: 164,
-    borderRadius: RADIUS.global,
-    borderWidth: 1,
-    padding: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-  },
-  badgeCardContent: {
-    flex: 1,
-    width: "100%",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-  },
-  pressedCard: { opacity: 0.78, transform: [{ scale: 0.98 }] },
-  cardProgressTrack: {
-    width: "82%",
-    height: 4,
-    borderRadius: RADIUS.full,
-    overflow: "hidden",
-    marginTop: 1,
-  },
-  badgeName: {
-    fontFamily: fonts.semiBold,
-    fontSize: 13,
-    lineHeight: 17,
-    textAlign: "center",
-  },
-  badgeMetaRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  featureButton: {
-    position: "absolute",
-    zIndex: 1,
-    right: 9,
-    top: 9,
-    padding: 3,
-  },
-  lockIcon: { position: "absolute", zIndex: 1, right: 10, top: 10 },
-  achievementCard: {
-    borderRadius: RADIUS.global,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 13,
-    gap: 10,
-  },
-  achievementTop: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
-  achievementTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  achievementName: { fontFamily: fonts.semiBold, fontSize: 14, flex: 1 },
+  list: { gap: 8 },
+  achievementDetails: { gap: 7, paddingLeft: 52, paddingRight: 2, paddingBottom: 2 },
   achievementPercent: { fontFamily: fonts.semiBold, fontSize: 12 },
-  achievementDesc: { fontSize: 12, lineHeight: 16 },
   chipWrap: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -1345,6 +1152,14 @@ const s = StyleSheet.create({
     justifyContent: "center",
     gap: 10,
   },
+  emptyIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: RADIUS.global,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyTitle: { fontFamily: fonts.medium, fontSize: 13, textAlign: "center" },
   retryPill: {
     borderRadius: RADIUS.global,
     paddingHorizontal: 14,
@@ -1354,24 +1169,20 @@ const s = StyleSheet.create({
     fontFamily: fonts.semiBold,
     fontSize: 12,
   },
-  skeletonHero: {
-    borderRadius: RADIUS.global,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 16,
-    gap: 14,
-  },
   skeletonCircle: {
-    width: 62,
-    height: 62,
+    width: 38,
+    height: 38,
     borderRadius: RADIUS.global,
   },
   skeletonBar: {
     borderRadius: RADIUS.full,
   },
-  skeletonRow: { flexDirection: "row", gap: 10 },
-  skeletonCard: {
-    flex: 1,
-    height: 154,
+  skeletonRow: {
+    minHeight: 68,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 14,
     borderRadius: RADIUS.global,
     borderWidth: StyleSheet.hairlineWidth,
   },

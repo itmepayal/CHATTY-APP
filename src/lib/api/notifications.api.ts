@@ -9,7 +9,8 @@ export type NotificationCategory =
   | "system"
   | "achievement"
   | "sticker"
-  | "story";
+  | "story"
+  | "community";
 
 export type NotificationFilterCategory = "all" | NotificationCategory;
 
@@ -755,6 +756,88 @@ export const notificationsApi = {
       data: { endpoint: cleanEndpoint },
     });
     return { success: res.data?.success !== false };
+  },
+
+  async getPushConfig(): Promise<{
+    vapidPublicKey: string | null;
+    webPushSupported: boolean;
+    fcmConfigured: boolean;
+  }> {
+    const res = await api.get("/notifications/push/vapid-public-key");
+    const d = res.data?.data ?? {};
+    return {
+      vapidPublicKey: d.vapidPublicKey ?? d.publicKey ?? null,
+      webPushSupported: Boolean(d.webPushSupported),
+      fcmConfigured: Boolean(d.fcmConfigured),
+    };
+  },
+
+  async registerPushEndpoint(payload: {
+    provider: "expo" | "fcm" | "web_push";
+    platform: "android" | "ios" | "web" | "mobile_browser";
+    deviceId?: string;
+    deviceName?: string;
+    userAgent?: string;
+    appVersion?: string;
+    token?: string;
+    subscription?: PushSubscriptionPayload;
+  }): Promise<{ success: boolean }> {
+    const res = await api.post("/settings/notifications/push-endpoint", payload);
+    return { success: res.data?.success !== false };
+  },
+
+  async removePushEndpoint(payload: {
+    deviceId?: string;
+    endpoint?: string;
+    token?: string;
+    reason?: string;
+  }): Promise<{ removed: number }> {
+    const res = await api.delete("/settings/notifications/push-endpoint", {
+      data: payload,
+    });
+    return { removed: Number(res.data?.data?.removed ?? 0) };
+  },
+
+  async markNotificationOpened(notificationId: string): Promise<void> {
+    const cleanId = String(notificationId || "").trim();
+    if (!cleanId) throw new Error("Notification ID is required.");
+    await api.post(`/notifications/${encodeURIComponent(cleanId)}/opened`);
+  },
+
+  async bulkMarkRead(ids: string[]): Promise<NotificationMutationResponse> {
+    const cleanIds = ids
+      .map((x) => String(x || "").trim())
+      .filter(Boolean);
+    if (cleanIds.length === 0) {
+      throw new Error("At least one notification ID is required.");
+    }
+    const res = await api.patch("/notifications/mark-read-batch", { ids: cleanIds });
+    const d = res.data?.data ?? res.data ?? {};
+    return {
+      success: d.success !== false,
+      unreadCount:
+        typeof d.unreadCount === "number" ? Math.max(0, d.unreadCount) : 0,
+      categoryCounts: normalizeCategoryCounts(d.categoryCounts),
+    };
+  },
+
+  async bulkDeleteNotifications(ids: string[]): Promise<NotificationMutationResponse> {
+    const cleanIds = ids
+      .map((x) => String(x || "").trim())
+      .filter(Boolean);
+    if (cleanIds.length === 0) {
+      throw new Error("At least one notification ID is required.");
+    }
+    const res = await api.delete("/notifications/bulk-delete", {
+      data: { ids: cleanIds },
+    });
+    const d = res.data?.data ?? res.data ?? {};
+    return {
+      success: d.success !== false,
+      unreadCount:
+        typeof d.unreadCount === "number" ? Math.max(0, d.unreadCount) : 0,
+      categoryCounts: normalizeCategoryCounts(d.categoryCounts),
+    };
   },
 
   /** Best-effort resolution of muted conversation & group names/avatars using existing endpoints */

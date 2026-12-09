@@ -11,7 +11,7 @@ import { RefreshControl, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { alpha } from "../../theme/theme";
-import { Text, UiPalette, fonts, usePalette, secondaryFonts} from "../../components/ui";
+import { UiPalette, fonts, usePalette, secondaryFonts } from "../../components/ui";
 import AppAlert from "../../components/common/AppAlert";
 import {
   ActionButton,
@@ -215,7 +215,7 @@ export default function Sessions() {
     <Page
       icon="shield-checkmark-outline"
       title="Active Sessions"
-      subtitle="Manage your devices and account security"
+      subtitle="Manage devices signed in to your account"
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -341,9 +341,9 @@ export default function Sessions() {
                       color={SUCCESS}
                     />
                   </View>
-                  <SairaText style={st.stateTitle}>All clear</SairaText>
+                  <SairaText style={st.stateTitle}>No Other Active Sessions</SairaText>
                   <SairaText style={st.stateBody}>
-                    You&apos;re signed in only on this device
+                    Your account is not signed in on any other devices.
                   </SairaText>
                 </View>
               ) : (
@@ -368,17 +368,17 @@ export default function Sessions() {
         visible={!!target}
         type="warning"
         title={
-          target?.current ? "Sign out current device?" : "Sign out this device?"
+          target?.current ? "Sign out current device?" : "Terminate This Session?"
         }
         message={
           target?.current
             ? "You're currently using this device. Signing it out will end this session and return you to login."
-            : `${target?.title ?? "This device"} will be signed out immediately and will need to log in again.`
+            : "This device will be signed out of your account."
         }
         dismissible={!busy}
         buttons={[
           {
-            text: busy ? "Signing out..." : "Sign out",
+            text: busy ? "Terminating..." : target?.current ? "Sign out" : "Terminate Session",
             variant: "primary",
             onPress: revokeOne,
           },

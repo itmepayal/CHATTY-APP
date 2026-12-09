@@ -6,23 +6,30 @@ import { groupsApi } from "../api/groups.api";
 import type { MessageReplyPreview } from "../api/messages.api";
 import { getBatchPublicKeysApi, getUserPublicKeyApi } from "./e2ee.api";
 import {
+  E2EE_ALGORITHM_V2,
+  PROTOCOL_VERSION,
   aesGcmDecrypt,
   aesGcmEncrypt,
   b64ToBytes,
+  buildGroupMessageAad,
   bytesToB64,
   bytesToUtf8,
   deriveSharedAesKey,
   jwkToPrivateBytes,
   jwkToPublicPointBytes,
+  parseMediaEnvelope,
   prioritizeKeyVersions,
   randomBytes,
   randomIv,
   utf8ToBytes,
   type EcPrivateJwk,
   type EcPublicJwk,
+  type EncryptedMediaMetadata,
 } from "./e2eeCrypto";
+import { getDeviceId } from "./e2eeDevice";
 import { getCachedPlaintext } from "./e2eeKeyStore";
 import { E2EE_STATUS, mobileE2EEManager } from "./e2eeManager";
+import { hydrateMobileEncryptedMedia } from "./e2eeMedia";
 import {
   LEGACY_UNDECRYPTABLE_TEXT,
   PENDING_KEYS_TEXT,
@@ -448,9 +455,17 @@ export async function prepareGroupKeys(
 export async function encryptGroupText(
   groupId: string,
   plaintext: string,
-): Promise<{ text: string; iv: string; keyVersion: number }> {
+): Promise<{
+  text: string;
+  iv: string;
+  keyVersion: number;
+  senderDeviceId: string;
+  encryptionVersion: number;
+  algorithm: string;
+}> {
   await mobileE2EEManager.whenReady();
-  if (mobileE2EEManager.status !== E2EE_STATUS.READY) {
+  const me = mobileE2EEManager.me;
+  if (!me?.userId || mobileE2EEManager.status !== E2EE_STATUS.READY) {
     throw new Error("e2ee-not-ready");
   }
 
@@ -475,11 +490,15 @@ export async function encryptGroupText(
   }
 
   const iv = randomIv();
-  const ct = aesGcmEncrypt(raw, iv, utf8ToBytes(plaintext));
+  const aad = buildGroupMessageAad(gid, me.userId, version);
+  const ct = aesGcmEncrypt(raw, iv, utf8ToBytes(plaintext), aad);
   return {
     text: bytesToB64(ct),
     iv: bytesToB64(iv),
     keyVersion: version,
+    senderDeviceId: await getDeviceId(),
+    encryptionVersion: PROTOCOL_VERSION,
+    algorithm: E2EE_ALGORITHM_V2,
   };
 }
 
@@ -488,9 +507,45 @@ export async function decryptGroupText(
   version: number,
   cipherB64: string,
   ivB64: string,
+  messageMeta?: {
+    id?: string;
+    _id?: string;
+    senderId?: unknown;
+    sender?: unknown;
+    encryptionVersion?: number;
+    protocolVersion?: string;
+    mlsGroupId?: string;
+    mlsEpoch?: number;
+    algorithm?: string;
+  } | null,
 ): Promise<string> {
-  await mobileE2EEManager.whenReady();
   const gid = String(groupId);
+  if (
+    messageMeta?.protocolVersion === "mls-v3" ||
+    messageMeta?.encryptionVersion === 3 ||
+    messageMeta?.algorithm === "MLS-RFC9420"
+  ) {
+    const { mobileMlsCoordinator } = await import("./mlsCoordinator");
+    const res = await mobileMlsCoordinator.handleMlsSocketEvent("e2ee:mls:message", {
+      id: messageMeta?.id || messageMeta?._id || undefined,
+      mlsGroupId: messageMeta?.mlsGroupId || gid,
+      epoch: messageMeta?.mlsEpoch ?? 0,
+      payload: cipherB64,
+    });
+    const pt = (res?.result as { plaintextUtf8?: string } | undefined)?.plaintextUtf8;
+    if (res?.handled && typeof pt === "string") {
+      return pt;
+    }
+    throw new Error(res?.reason || "MLS_DECRYPTION_UNAVAILABLE");
+  }
+  if (
+    messageMeta?.encryptionVersion != null &&
+    Number(messageMeta.encryptionVersion) > PROTOCOL_VERSION
+  ) {
+    throw new Error("UNSUPPORTED_PROTOCOL_VERSION");
+  }
+
+  await mobileE2EEManager.whenReady();
   const ver = Number(version || groupLatest.get(gid) || 0);
   if (!ver) {
     throw new Error("no-group-key");
@@ -503,6 +558,20 @@ export async function decryptGroupText(
   if (!raw) {
     throw new Error("no-group-key");
   }
+
+  const isV2 =
+    messageMeta?.encryptionVersion === PROTOCOL_VERSION ||
+    messageMeta?.algorithm === E2EE_ALGORITHM_V2;
+  if (isV2) {
+    const senderId = getId(messageMeta?.senderId || messageMeta?.sender);
+    if (!senderId) {
+      throw new Error("GROUP_V2_MISSING_SENDER");
+    }
+    const aad = buildGroupMessageAad(gid, senderId, ver);
+    const plainBytes = aesGcmDecrypt(raw, b64ToBytes(ivB64), b64ToBytes(cipherB64), aad);
+    return bytesToUtf8(plainBytes);
+  }
+
   const plainBytes = aesGcmDecrypt(raw, b64ToBytes(ivB64), b64ToBytes(cipherB64));
   return bytesToUtf8(plainBytes);
 }
@@ -511,6 +580,15 @@ type DecryptableGroupTarget = {
   id?: string;
   _id?: string;
   groupId?: string;
+  senderId?: unknown;
+  sender?: unknown;
+  senderDeviceId?: string;
+  encryptionVersion?: number;
+  protocolVersion?: string;
+  mlsGroupId?: string;
+  mlsEpoch?: number;
+  algorithm?: string;
+  encryptedMedia?: boolean;
   text?: string;
   encrypted?: boolean;
   e2ee?: boolean;
@@ -523,6 +601,7 @@ type DecryptableGroupTarget = {
   legacyUndecryptable?: boolean;
   cryptoState?: MessageCryptoState;
   _cipher?: string;
+  encryptedMediaMeta?: EncryptedMediaMetadata | null;
   replyTo?: MessageReplyPreview | null;
 };
 
@@ -594,10 +673,12 @@ async function decryptGroupField<T extends DecryptableGroupTarget>(
 
   try {
     const ver = item.keyVersion ?? getGroupLatestVersion(groupId);
-    const plain = await decryptGroupText(groupId, Number(ver), cipher, item.iv);
+    const plain = await decryptGroupText(groupId, Number(ver), cipher, item.iv, item);
+    const mediaMeta = parseMediaEnvelope(plain);
     return {
       ...item,
-      text: plain,
+      text: mediaMeta ? mediaMeta.caption || "" : plain,
+      encryptedMediaMeta: mediaMeta || item.encryptedMediaMeta || null,
       _cipher: cipher,
       decrypted: true,
       decryptFailed: false,
@@ -625,11 +706,14 @@ export async function decryptGroupMessage<T extends DecryptableGroupTarget>(
   const gid = getId(msg.groupId || fallbackGroupId);
   if (!gid) return msg as T & DecryptableGroupTarget;
 
-  const decryptedMsg = await decryptGroupField(
+  let decryptedMsg = await decryptGroupField(
     msg as T & DecryptableGroupTarget,
     gid,
     myUserId,
   );
+  if (decryptedMsg.encryptedMedia && decryptedMsg.encryptedMediaMeta) {
+    decryptedMsg = await hydrateMobileEncryptedMedia(decryptedMsg);
+  }
   if (decryptedMsg.replyTo) {
     const replyTarget = decryptedMsg.replyTo as MessageReplyPreview &
       DecryptableGroupTarget;
@@ -692,15 +776,32 @@ export async function decryptGroupEdit(params: {
   iv?: string | null;
   keyVersion?: number | null;
   encrypted?: boolean;
-}): Promise<{ text: string; decrypted: boolean; decryptFailed: boolean }> {
+  senderId?: unknown;
+  encryptionVersion?: number;
+  protocolVersion?: string;
+  mlsGroupId?: string;
+  mlsEpoch?: number;
+  algorithm?: string;
+}): Promise<{
+  text: string;
+  encryptedMediaMeta?: EncryptedMediaMetadata | null;
+  decrypted: boolean;
+  decryptFailed: boolean;
+}> {
   const gid = getId(params.groupId);
   if (!params.encrypted || !params.iv || !gid) {
     return { text: params.text ?? "", decrypted: true, decryptFailed: false };
   }
   try {
     const ver = params.keyVersion ?? getGroupLatestVersion(gid);
-    const plain = await decryptGroupText(gid, Number(ver), params.text, params.iv);
-    return { text: plain, decrypted: true, decryptFailed: false };
+    const plain = await decryptGroupText(gid, Number(ver), params.text, params.iv, params);
+    const mediaMeta = parseMediaEnvelope(plain);
+    return {
+      text: mediaMeta ? mediaMeta.caption || "" : plain,
+      encryptedMediaMeta: mediaMeta || null,
+      decrypted: true,
+      decryptFailed: false,
+    };
   } catch {
     return { text: "", decrypted: false, decryptFailed: true };
   }

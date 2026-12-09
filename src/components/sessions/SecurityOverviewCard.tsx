@@ -3,7 +3,7 @@ import { SairaText } from "../ui/SairaText";
 import React from "react";
 import { StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Text, UiPalette, fonts, usePalette } from "../ui";
+import { UiPalette, fonts, usePalette } from "../ui";
 import { alpha } from "../../theme/theme";
 import { secondaryFonts } from "../../theme/typography";
 import { MappedSession } from "../../lib/sessions/sessionHelpers";
@@ -77,13 +77,13 @@ export function SecurityOverviewCard({
                 ? "alert-circle"
                 : "shield-checkmark"
             }
-            size={22}
+            size={18}
             color={accent}
           />
         </View>
 
         <View style={st.headerText}>
-          <SairaText style={st.title}>Session security</SairaText>
+          <SairaText style={st.title}>Session Overview</SairaText>
           <SairaText style={st.subtitle}>{badgeText}</SairaText>
         </View>
       </View>
@@ -122,7 +122,7 @@ export function SecurityOverviewCard({
 const makeStyles = (p: UiPalette) =>
   StyleSheet.create({
     card: {
-      padding: 16,
+      padding: 14,
       gap: 14,
       borderRadius: RADIUS.global,
       borderWidth: 1,
@@ -135,8 +135,8 @@ const makeStyles = (p: UiPalette) =>
       gap: 12,
     },
     iconWrap: {
-      width: 44,
-      height: 44,
+      width: 36,
+      height: 36,
       borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
@@ -148,8 +148,8 @@ const makeStyles = (p: UiPalette) =>
     },
     title: {
       fontFamily: fonts.semiBold,
-      fontSize: 15.5,
-      lineHeight: 20,
+      fontSize: 14,
+      lineHeight: 19,
       color: p.text,
       includeFontPadding: false,
     },

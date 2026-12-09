@@ -8,6 +8,15 @@ export type NotificationPermissionState =
   | "system_managed"
   | "unsupported";
 
+export function getExpoNotificationsModule(): typeof import("expo-notifications") | null {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require("expo-notifications");
+  } catch {
+    return null;
+  }
+}
+
 export async function getNativeNotificationPermission(): Promise<NotificationPermissionState> {
   try {
     if (Platform.OS === "web") {
@@ -17,6 +26,17 @@ export async function getNativeNotificationPermission(): Promise<NotificationPer
       const perm = window.Notification.permission;
       if (perm === "granted") return "granted";
       if (perm === "denied") return "blocked";
+      return "prompt";
+    }
+
+    const Notifications = getExpoNotificationsModule();
+    if (typeof Notifications?.getPermissionsAsync === "function") {
+      const settings = await Notifications.getPermissionsAsync();
+      if (settings.granted || settings.status === "granted") return "granted";
+      if (settings.canAskAgain === false && settings.status === "denied") {
+        return "blocked";
+      }
+      if (settings.status === "denied") return "denied";
       return "prompt";
     }
 
@@ -33,8 +53,6 @@ export async function getNativeNotificationPermission(): Promise<NotificationPer
       return granted ? "granted" : "prompt";
     }
 
-    // iOS: expo-notifications is not installed in this project, so iOS notification
-    // permission is managed directly in iOS Settings -> Chatty -> Notifications.
     return "system_managed";
   } catch {
     return "unsupported";
@@ -53,6 +71,22 @@ export async function requestNativeNotificationPermission(): Promise<Notificatio
       return "prompt";
     }
 
+    const Notifications = getExpoNotificationsModule();
+    if (typeof Notifications?.requestPermissionsAsync === "function") {
+      const res = await Notifications.requestPermissionsAsync();
+      if (res.granted || res.status === "granted") {
+        if (Platform.OS === "android" && typeof Notifications.setNotificationChannelAsync === "function") {
+          await Notifications.setNotificationChannelAsync("default", {
+            name: "Chatty Notifications",
+            importance: Notifications.AndroidImportance?.HIGH ?? 4,
+          }).catch(() => {});
+        }
+        return "granted";
+      }
+      if (res.canAskAgain === false) return "blocked";
+      return "denied";
+    }
+
     if (Platform.OS === "android") {
       const apiLevel = Number(Platform.Version) || 0;
       if (apiLevel > 0 && apiLevel < 33) {
@@ -65,7 +99,7 @@ export async function requestNativeNotificationPermission(): Promise<Notificatio
       const res = await PermissionsAndroid.request(postNotif, {
         title: "Allow Chatty notifications",
         message:
-          "Enable notifications so you receive alerts for new messages, group updates, and incoming calls.",
+          "Enable notifications so you receive alerts for new messages, group updates, and login approvals.",
         buttonPositive: "Allow",
         buttonNegative: "Not now",
       });

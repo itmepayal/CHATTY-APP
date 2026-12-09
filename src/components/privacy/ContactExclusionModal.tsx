@@ -1,11 +1,11 @@
 import { RADIUS } from "../../theme/radius";
 import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { alpha } from "../../theme/theme";
-import { Text, fonts, usePalette, secondaryFonts} from "../ui";
+import { fonts, usePalette, secondaryFonts} from "../ui";
 import { ActionButton, Banner, DANGER } from "../settings/settings";
 import {
   privacyStore,
@@ -126,7 +126,7 @@ export function ContactExclusionModal({
               },
             ]}
           >
-            <Ionicons name="people-outline" size={19} color={accentColor} />
+            <Ionicons name="people-outline" size={20} color={accentColor} />
           </View>
           <View style={st.headerText}>
             <SairaText style={[st.title, { color: p.text }]} numberOfLines={1}>
@@ -144,11 +144,11 @@ export function ContactExclusionModal({
             accessibilityLabel="Close contact exclusion picker"
             style={({ pressed }) => [
               st.closeBtn,
-              { backgroundColor: p.surface },
+              { backgroundColor: p.surface, borderColor: p.line },
               pressed && { opacity: 0.65 },
             ]}
           >
-            <Ionicons name="close" size={18} color={p.text2} />
+            <Ionicons name="chevron-back" size={20} color={p.text2} />
           </Pressable>
         </View>
 
@@ -382,7 +382,7 @@ export function ContactExclusionModal({
                           <Ionicons
                             name={isExclude ? "ban-outline" : "checkmark"}
                             size={14}
-                            color="#FFFFFF"
+                            color={isExclude ? p.onDanger : p.onPrimary}
                           />
                         ) : null}
                       </View>
@@ -429,7 +429,8 @@ const st = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingTop: 8,
+    paddingBottom: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
     gap: 12,
   },
@@ -443,7 +444,8 @@ const st = StyleSheet.create({
   headerText: { flex: 1, minWidth: 0, gap: 2 },
   title: {
     fontFamily: fonts.bold,
-    fontSize: 16.5,
+    fontSize: 18,
+    lineHeight: 23,
     includeFontPadding: false,
   },
   sub: {
@@ -452,8 +454,9 @@ const st = StyleSheet.create({
     lineHeight: 17,
   },
   closeBtn: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
+    borderWidth: 1,
     borderRadius: RADIUS.global,
     alignItems: "center",
     justifyContent: "center",

@@ -15,14 +15,17 @@ import { NotificationSkeletons } from "../components/notifications/NotificationS
 import type { NotificationItem } from "../lib/api/notifications.api";
 import {
   NOTIFICATION_CATEGORY_FILTERS,
+  buildGroupedNotificationRows,
   formatUnreadBadge,
   getCategoryLabel,
   resolveNotificationDestination,
+  type GroupedNotificationRow,
 } from "../lib/notifications/notificationHelpers";
 import {
   notificationStore,
   useNotificationStore,
 } from "../lib/notifications/notificationStore";
+import { E2EE_STATUS, mobileE2EEManager } from "../lib/e2ee/e2eeManager";
 import { useToast } from "../hooks/useToast";
 import { StoryViewerModal } from "../components/stories/StoryViewerModal";
 import { StoryViewersSheet } from "../components/stories/StoryViewersSheet";
@@ -45,6 +48,7 @@ export default function Notifications() {
     loading,
     refreshing,
     loadingMore,
+    hasMore,
     mutatingBulk,
     pendingIds,
     error,
@@ -54,6 +58,8 @@ export default function Notifications() {
   const [itemMenu, setItemMenu] = useState<NotificationItem | null>(null);
   const [optionsMenuOpen, setOptionsMenuOpen] = useState(false);
   const [confirmCleanup, setConfirmCleanup] = useState<ConfirmCleanup>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectionMode, setSelectionMode] = useState(false);
 
   const handleBack = useCallback(() => {
     if (router.canGoBack?.()) {
@@ -87,9 +93,15 @@ export default function Notifications() {
 
   const handleOpenNotification = useCallback(
     async (item: NotificationItem) => {
-      if (!item.isRead) {
-        void notificationStore.markAsRead(item.id);
+      if (selectionMode) {
+        setSelectedIds((prev) =>
+          prev.includes(item.id)
+            ? prev.filter((x) => x !== item.id)
+            : [...prev, item.id],
+        );
+        return;
       }
+      void notificationStore.markOpened(item.id);
       if (item.category === "story" && item.type !== "story_reply") {
         const storyId =
           typeof item.data?.storyId === "string" ? item.data.storyId : undefined;
@@ -118,10 +130,19 @@ export default function Notifications() {
       }
       const dest = resolveNotificationDestination(item);
       if (dest) {
+        const requiresReadyE2ee =
+          dest.pathname === "/chat/[id]" ||
+          dest.pathname === "/chats" ||
+          dest.pathname === "/group/[id]" ||
+          dest.pathname === "/groups";
+        if (requiresReadyE2ee && mobileE2EEManager.status !== E2EE_STATUS.READY) {
+          toast.info("Complete encryption setup before opening chats.");
+          return;
+        }
         router.push(dest as never);
       }
     },
-    [router],
+    [router, selectionMode, toast],
   );
 
   const handleMarkAllRead = async () => {
@@ -167,19 +188,80 @@ export default function Notifications() {
 
   const isFiltered = selectedCategory !== "all" || unreadOnly;
 
-  const renderItem = useCallback(
-    ({ item }: { item: NotificationItem }) => (
-      <NotificationCard
-        item={item}
-        pending={Boolean(pendingIds[item.id])}
-        onPress={handleOpenNotification}
-        onOpenActions={setItemMenu}
-      />
-    ),
-    [handleOpenNotification, pendingIds],
+  const groupedRows = useMemo(
+    () => buildGroupedNotificationRows(items),
+    [items],
   );
 
-  const keyExtractor = useCallback((item: NotificationItem) => item.id, []);
+  const toggleSelectionMode = useCallback(() => {
+    setSelectionMode((prev) => {
+      if (prev) setSelectedIds([]);
+      return !prev;
+    });
+  }, []);
+
+  const handleBulkMarkRead = useCallback(async () => {
+    if (selectedIds.length === 0) return;
+    const ok = await notificationStore.bulkMarkRead(selectedIds);
+    if (ok) {
+      showToast(`Marked ${selectedIds.length} notification(s) as read.`);
+      setSelectedIds([]);
+      setSelectionMode(false);
+    }
+  }, [selectedIds, showToast]);
+
+  const handleBulkDelete = useCallback(async () => {
+    if (selectedIds.length === 0) return;
+    const ok = await notificationStore.bulkDelete(selectedIds);
+    if (ok) {
+      showToast(`Deleted ${selectedIds.length} notification(s).`);
+      setSelectedIds([]);
+      setSelectionMode(false);
+    }
+  }, [selectedIds, showToast]);
+
+  const renderItem = useCallback(
+    ({ item }: { item: GroupedNotificationRow }) => {
+      if (item.kind === "header") {
+        return (
+          <View style={st.dateHeaderWrap}>
+            <SairaText style={st.dateHeaderText}>{item.label}</SairaText>
+          </View>
+        );
+      }
+      const notif = item.item;
+      const checked = selectedIds.includes(notif.id);
+      return (
+        <View style={selectionMode ? st.selectRow : undefined}>
+          {selectionMode ? (
+            <Pressable
+              onPress={() => void handleOpenNotification(notif)}
+              style={st.selectCheck}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked }}
+            >
+              <Ionicons
+                name={checked ? "checkbox" : "square-outline"}
+                size={20}
+                color={checked ? p.primary : p.muted}
+              />
+            </Pressable>
+          ) : null}
+          <View style={selectionMode ? { flex: 1 } : undefined}>
+            <NotificationCard
+              item={notif}
+              pending={Boolean(pendingIds[notif.id])}
+              onPress={handleOpenNotification}
+              onOpenActions={setItemMenu}
+            />
+          </View>
+        </View>
+      );
+    },
+    [handleOpenNotification, p.muted, p.primary, pendingIds, selectedIds, selectionMode, st.dateHeaderText, st.dateHeaderWrap, st.selectCheck, st.selectRow],
+  );
+
+  const keyExtractor = useCallback((row: GroupedNotificationRow) => row.key, []);
 
   return (
     <SafeAreaView style={st.safe} edges={["top", "bottom"]}>
@@ -294,6 +376,33 @@ export default function Notifications() {
         </View>
       ) : null}
 
+      {selectionMode ? (
+        <View style={st.selectToolbar}>
+          <SairaText style={st.selectCountText}>
+            {selectedIds.length} selected
+          </SairaText>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Pressable
+              onPress={() => void handleBulkMarkRead()}
+              disabled={selectedIds.length === 0 || mutatingBulk}
+              style={st.selectActionBtn}
+            >
+              <SairaText style={st.selectActionText}>Mark read</SairaText>
+            </Pressable>
+            <Pressable
+              onPress={() => void handleBulkDelete()}
+              disabled={selectedIds.length === 0 || mutatingBulk}
+              style={[st.selectActionBtn, { borderColor: DANGER }]}
+            >
+              <SairaText style={[st.selectActionText, { color: DANGER }]}>Delete</SairaText>
+            </Pressable>
+            <Pressable onPress={toggleSelectionMode} style={st.selectActionBtn}>
+              <SairaText style={st.selectActionText}>Cancel</SairaText>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+
       {/* Content */}
       {loading && items.length === 0 ? (
         <View style={st.listPad}>
@@ -353,7 +462,7 @@ export default function Notifications() {
         </View>
       ) : (
         <FlatList
-          data={items}
+          data={groupedRows}
           keyExtractor={keyExtractor}
           renderItem={renderItem}
           contentContainerStyle={st.listPad}
@@ -382,6 +491,13 @@ export default function Notifications() {
                 <ActivityIndicator size="small" color={p.primary} />
                 <SairaText style={st.footerLoaderText}>Loading more...</SairaText>
               </View>
+            ) : hasMore ? (
+              <Pressable
+                onPress={() => void notificationStore.loadMore()}
+                style={st.loadMoreBtn}
+              >
+                <SairaText style={st.loadMoreBtnText}>Load older notifications</SairaText>
+              </Pressable>
             ) : undefined
           }
         />
@@ -480,6 +596,20 @@ export default function Notifications() {
         >
           <View style={st.sheetCard}>
             <SairaText style={st.sheetTitle}>Notification options</SairaText>
+
+            <Pressable
+              style={st.sheetAction}
+              accessibilityRole="button"
+              onPress={() => {
+                setOptionsMenuOpen(false);
+                toggleSelectionMode();
+              }}
+            >
+              <Ionicons name="checkbox-outline" size={20} color={p.primary} />
+              <SairaText style={st.sheetActionText}>
+                {selectionMode ? "Exit multi-select" : "Select multiple"}
+              </SairaText>
+            </Pressable>
 
             <Pressable
               style={st.sheetAction}
@@ -706,6 +836,63 @@ const makeStyles = (p: UiPalette) =>
     listPad: {
       padding: 16,
       paddingBottom: 28,
+    },
+    dateHeaderWrap: {
+      paddingVertical: 4,
+      paddingHorizontal: 2,
+    },
+    dateHeaderText: {
+      fontFamily: fonts.bold,
+      fontSize: 11,
+      textTransform: "uppercase",
+      letterSpacing: 0.8,
+      color: p.muted,
+    },
+    selectRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    selectCheck: {
+      padding: 4,
+    },
+    selectToolbar: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      backgroundColor: p.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: p.line,
+    },
+    selectCountText: {
+      fontFamily: fonts.semiBold,
+      fontSize: 13,
+      color: p.text,
+    },
+    selectActionBtn: {
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: p.line,
+    },
+    selectActionText: {
+      fontFamily: fonts.medium,
+      fontSize: 12,
+      color: p.primary,
+    },
+    loadMoreBtn: {
+      alignItems: "center",
+      justifyContent: "center",
+      paddingVertical: 12,
+      marginTop: 8,
+    },
+    loadMoreBtnText: {
+      fontFamily: fonts.semiBold,
+      fontSize: 13,
+      color: p.primary,
     },
     footerLoader: {
       flexDirection: "row",

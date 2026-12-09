@@ -282,6 +282,7 @@ describe("Hermes Crypto Polyfill, Runtime Self-Test, Error Mapping & Envelope Fa
       if (request === "expo-secure-store") {
         return {
           WHEN_UNLOCKED: "WHEN_UNLOCKED",
+          isAvailableAsync: async () => true,
           getItemAsync: async (k) => secureStoreMap.get(k) ?? null,
           setItemAsync: async (k, v) => {
             secureStoreMap.set(k, v);
@@ -716,17 +717,23 @@ describe("Hermes Crypto Polyfill, Runtime Self-Test, Error Mapping & Envelope Fa
       false,
       ["decrypt"],
     );
+    const envAad = enc.encode(
+      `chatty:env:v2|user=user-peer-web|device=web-chrome-1|keyVersion=${peerEnv.keyVersion || 1}`,
+    );
     const unwrappedMsgKeyRaw = new Uint8Array(
       await subtle.decrypt(
-        { name: "AES-GCM", iv: Buffer.from(peerEnv.iv, "base64") },
+        { name: "AES-GCM", iv: Buffer.from(peerEnv.iv, "base64"), additionalData: envAad },
         peerWrapAes,
         Buffer.from(mobWrappedB64, "base64"),
       ),
     );
     const unwrappedMsgKey = await subtle.importKey("raw", unwrappedMsgKeyRaw, "AES-GCM", false, ["decrypt"]);
+    const dmAad = enc.encode(
+      `chatty:dm:v2|sender=user-web-compat|receiver=user-peer-web|senderDevice=${encFromMobile.senderDeviceId}|keyVersion=${encFromMobile.keyVersion}`,
+    );
     const webRecovered = dec.decode(
       await subtle.decrypt(
-        { name: "AES-GCM", iv: Buffer.from(encFromMobile.iv, "base64") },
+        { name: "AES-GCM", iv: Buffer.from(encFromMobile.iv, "base64"), additionalData: dmAad },
         unwrappedMsgKey,
         Buffer.from(encFromMobile.text, "base64"),
       ),

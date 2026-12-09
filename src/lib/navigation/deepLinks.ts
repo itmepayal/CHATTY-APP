@@ -44,3 +44,55 @@ export const extractResetTokenFromDeepLink = (url: string): string | null => {
 
   return null;
 };
+
+const PROTECTED_DEEP_LINK_PREFIXES = [
+  "chats",
+  "chat/",
+  "chat-info/",
+  "chat-thread/",
+  "groups",
+  "group/",
+  "group-info/",
+  "group-thread/",
+  "favorites",
+  "new-chat",
+  "new-group",
+  "requests",
+  "calls",
+  "call/",
+  "video-call/",
+  "notifications",
+  "saved",
+  "scheduled",
+  "contact/",
+  "contact-requests",
+  "settings",
+] as const;
+
+/**
+ * Extracts an internal protected route (e.g. "/chat/123", "/chats") from an incoming deep link.
+ * Returns null for public/reset-password/unknown URLs.
+ */
+export const extractProtectedRouteFromDeepLink = (url: string): string | null => {
+  if (!url || typeof url !== "string") return null;
+  if (extractResetTokenFromDeepLink(url)) return null;
+
+  try {
+    const parsed = new URL(url);
+    const rawHost = parsed.host ? parsed.host.replace(/^\/+|\/+$/g, "") : "";
+    const rawPath = parsed.pathname.replace(/^\/+/, "");
+    const combined =
+      parsed.protocol === "chatty:"
+        ? [rawHost, rawPath].filter(Boolean).join("/")
+        : rawPath;
+
+    if (!combined) return null;
+    const isProtected = PROTECTED_DEEP_LINK_PREFIXES.some(
+      (prefix) => combined === prefix.replace(/\/$/, "") || combined.startsWith(prefix),
+    );
+    if (!isProtected) return null;
+    return `/${combined}${parsed.search || ""}`;
+  } catch {
+    return null;
+  }
+};

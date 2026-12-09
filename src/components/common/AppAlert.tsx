@@ -11,7 +11,7 @@ export type AlertType = "success" | "error" | "warning" | "info";
 export type AlertButton = {
   text: string;
   onPress?: () => void;
-  variant?: "primary" | "secondary";
+  variant?: "primary" | "secondary" | "danger";
 };
 
 type Props = {
@@ -192,7 +192,8 @@ export default function AppAlert({
 
           <View style={s.btnRow}>
             {list.map((b, i) => {
-              const primary = (b.variant ?? "primary") === "primary";
+              const variant = b.variant ?? "primary";
+              const primary = variant === "primary";
               return (
                 <Pressable
                   key={`${b.text}-${i}`}
@@ -204,7 +205,11 @@ export default function AppAlert({
                   accessibilityRole="button"
                   accessibilityLabel={b.text}
                 >
-                  {primary ? (
+                  {variant === "danger" ? (
+                    <View style={[s.btn, { backgroundColor: colors.error }]}>
+                      <SairaText style={s.btnTextPrimary}>{b.text}</SairaText>
+                    </View>
+                  ) : primary ? (
                     <LinearGradient
                       colors={[colors.primary, colors.gradientEnd]}
                       start={{ x: 0, y: 0.5 }}

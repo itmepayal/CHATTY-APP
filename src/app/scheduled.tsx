@@ -1,7 +1,18 @@
 import { RADIUS } from "../theme/radius";
 import { SairaText } from "../components/ui/SairaText";
 import React, { useCallback, useMemo, useState } from "react";
-import { Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import {
+  Alert,
+  FlatList,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { Image } from "expo-image";
 import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
@@ -19,22 +30,16 @@ import {
   SheetAction,
   TabPills,
 } from "../components/ui";
-import { ChatHeader } from "../components/chat/ChatHeader";
 import { ChatConversationSkeleton } from "../components/chat/ChatSkeleton";
 import { Composer } from "../components/chat/Composer";
 import { DateSeparator } from "../components/chat/DateSeparator";
 import type { ScheduleRecipientTarget } from "../components/chat/CreateScheduledSheet";
-import { MessageBubble } from "../components/chat/MessageBubble";
 import {
   SchedulePickerSheet,
   formatScheduledDateLabel,
   formatScheduledTimeLabel,
 } from "../components/chat/SchedulePickerSheet";
-import {
-  dateDayKey,
-  isSameGroupCluster,
-  useChatTokens,
-} from "../components/chat/chatTokens";
+import { dateDayKey, useChatTokens } from "../components/chat/chatTokens";
 import { useContactChats, useContactsList } from "../hooks/useContacts";
 import { useGroupsList } from "../hooks/useGroups";
 import { useAllScheduledMessages } from "../hooks/useScheduled";
@@ -52,6 +57,7 @@ import {
 } from "../lib/scheduled/scheduledBubbleAdapter";
 import { alpha } from "../theme/theme";
 import { fonts, secondaryFonts } from "../theme/themes";
+import { ScreenHeader } from "../components/settings/settings";
 
 type FilterKind = "All" | "Direct" | "Groups";
 
@@ -106,15 +112,6 @@ export default function ScheduledMessagesScreen() {
   );
 
   const [filterKind, setFilterKind] = useState<FilterKind>("All");
-  const [expandedMessageIds, setExpandedMessageIds] = useState<ReadonlySet<string>>(() => new Set());
-  const toggleExpandedMessage = useCallback((messageId: string) => {
-    setExpandedMessageIds((current) => {
-      const next = new Set(current);
-      if (next.has(messageId)) next.delete(messageId);
-      else next.add(messageId);
-      return next;
-    });
-  }, []);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
@@ -130,7 +127,9 @@ export default function ScheduledMessagesScreen() {
   const [selectedTarget, setSelectedTarget] =
     useState<ScheduleRecipientTarget | null>(null);
   const [recipientPickerOpen, setRecipientPickerOpen] = useState(false);
-  const [recipientTab, setRecipientTab] = useState<"direct" | "group">("direct");
+  const [recipientTab, setRecipientTab] = useState<"direct" | "group">(
+    "direct",
+  );
   const [recipientSearch, setRecipientSearch] = useState("");
   const [draftText, setDraftText] = useState("");
   const [confirmScheduleOpen, setConfirmScheduleOpen] = useState(false);
@@ -138,7 +137,10 @@ export default function ScheduledMessagesScreen() {
   const [draftResetKey, setDraftResetKey] = useState(0);
 
   const recipientLookup = useMemo(() => {
-    const users = new Map<string, { name: string; avatarUrl?: string | null }>();
+    const users = new Map<
+      string,
+      { name: string; avatarUrl?: string | null }
+    >();
     for (const c of contacts) {
       users.set(String(c.id), {
         name: getContactDisplayName(c, c.nickname),
@@ -251,7 +253,8 @@ export default function ScheduledMessagesScreen() {
       });
 
       if (cleanQ) {
-        const haystack = `${entry.bubbleMessage.text} ${entry.recipientName} ${entry.footerMetaLabel}`.toLowerCase();
+        const haystack =
+          `${entry.bubbleMessage.text} ${entry.recipientName} ${entry.footerMetaLabel}`.toLowerCase();
         if (!haystack.includes(cleanQ)) continue;
       }
 
@@ -263,13 +266,7 @@ export default function ScheduledMessagesScreen() {
         new Date(a.scheduledFor).getTime() - new Date(b.scheduledFor).getTime(),
     );
     return list;
-  }, [
-    currentUserId,
-    filterKind,
-    recipientLookup,
-    scheduled,
-    searchQuery,
-  ]);
+  }, [currentUserId, filterKind, recipientLookup, scheduled, searchQuery]);
 
   const headerSubtitle = useMemo(() => {
     if (filterKind !== "All") {
@@ -301,7 +298,9 @@ export default function ScheduledMessagesScreen() {
               void sendNow(entry.id)
                 .then(() => toast.success("Message sent"))
                 .catch((err: any) =>
-                  toast.error(err?.message || "Could not send scheduled message"),
+                  toast.error(
+                    err?.message || "Could not send scheduled message",
+                  ),
                 );
             },
           },
@@ -369,24 +368,16 @@ export default function ScheduledMessagesScreen() {
       item: ScheduledTimelineEntry;
       index: number;
     }) => {
-      const prevEntry = index > 0 ? timelineEntries[index - 1] : undefined;
-      const nextEntry =
-        index < timelineEntries.length - 1
-          ? timelineEntries[index + 1]
-          : undefined;
-
-      const groupedTop =
-        prevEntry !== undefined &&
-        prevEntry.recipientId === entry.recipientId &&
-        isSameGroupCluster(entry.bubbleMessage, prevEntry.bubbleMessage);
-      const groupedBottom =
-        nextEntry !== undefined &&
-        nextEntry.recipientId === entry.recipientId &&
-        isSameGroupCluster(nextEntry.bubbleMessage, entry.bubbleMessage);
-
       const showDateAbove =
         index === 0 ||
-        dateDayKey(entry.scheduledFor) !== dateDayKey(prevEntry?.scheduledFor);
+        dateDayKey(entry.scheduledFor) !==
+          dateDayKey(timelineEntries[index - 1]?.scheduledFor);
+      const deliveryStatus = entry.isPending
+        ? "Upcoming"
+        : entry.record.status
+          ? entry.record.status.charAt(0).toUpperCase() +
+            entry.record.status.slice(1)
+          : "Completed";
 
       return (
         <View>
@@ -396,39 +387,109 @@ export default function ScheduledMessagesScreen() {
               tokens={tokens}
             />
           )}
-          <MessageBubble
-            message={entry.bubbleMessage}
-            isMine={true}
-            currentUserId={currentUserId}
-            groupedTop={groupedTop}
-            groupedBottom={groupedBottom}
-            searchQuery={searchOpen ? searchQuery : undefined}
-            contextLabel={entry.contextLabel}
-            contextIcon={entry.contextIcon}
-            footerMetaLabel={entry.footerMetaLabel}
-            statusIcon="time-outline"
-            disableSwipe
-            tokens={tokens}
-            onPressBubble={() => setMenuEntry(entry)}
-            onReplySwipe={noopVoid}
+          <Pressable
+            onPress={() => setMenuEntry(entry)}
             onLongPress={() => setMenuEntry(entry)}
-            onPressReplyQuote={noopVoid}
-            onOpenThread={noopVoid}
-            onToggleReaction={noopVoid}
-            onOpenReactionDetails={noopVoid}
-            onVotePoll={noopVoid}
-            onClosePoll={noopVoid}
-            onOpenPollVoters={noopVoid}
-            onOpenViewOnce={noopVoid}
-            onOpenImagePreview={setPreviewImageUri}
-            onRetrySend={noopVoid}
-            expandedMessageIds={expandedMessageIds}
-            onToggleExpandedMessage={toggleExpandedMessage}
-          />
+            accessibilityRole="button"
+            accessibilityLabel={`${entry.isPending ? "Pending" : "Completed"} scheduled message for ${entry.recipientName}`}
+            style={({ pressed }) => [
+              s.scheduleCard,
+              {
+                backgroundColor: tokens.elevatedBg,
+                borderColor: tokens.divider,
+              },
+              pressed && { opacity: 0.82 },
+            ]}
+          >
+            <View style={s.cardRecipientRow}>
+              <Avatar
+                name={entry.recipientName}
+                uri={entry.recipientAvatarUrl ?? null}
+                tint={getAvatarTint(entry.recipientId)}
+                size={42}
+              />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <SairaText
+                  style={[s.cardRecipientName, { color: tokens.text }]}
+                  numberOfLines={1}
+                >
+                  {entry.recipientName}
+                </SairaText>
+                <SairaText
+                  style={[s.cardRecipientType, { color: tokens.muted }]}
+                  numberOfLines={1}
+                >
+                  {entry.isGroup ? "Group conversation" : "Direct message"}
+                </SairaText>
+              </View>
+              <View
+                style={[
+                  s.statusPill,
+                  {
+                    backgroundColor: alpha(
+                      entry.isPending ? tokens.primary : tokens.textSecondary,
+                      0.12,
+                    ),
+                  },
+                ]}
+              >
+                <Ionicons
+                  name={
+                    entry.isPending
+                      ? "time-outline"
+                      : "checkmark-circle-outline"
+                  }
+                  size={13}
+                  color={
+                    entry.isPending ? tokens.primary : tokens.textSecondary
+                  }
+                />
+                <SairaText
+                  style={[
+                    s.statusText,
+                    {
+                      color: entry.isPending
+                        ? tokens.primary
+                        : tokens.textSecondary,
+                    },
+                  ]}
+                >
+                  {deliveryStatus}
+                </SairaText>
+              </View>
+            </View>
+            <SairaText
+              style={[s.cardMessage, { color: tokens.text }]}
+              numberOfLines={3}
+            >
+              {entry.bubbleMessage.text}
+            </SairaText>
+            <View
+              style={[s.cardScheduleRow, { borderTopColor: tokens.divider }]}
+            >
+              <Ionicons
+                name="calendar-outline"
+                size={15}
+                color={tokens.primary}
+              />
+              <SairaText
+                style={[s.cardScheduleText, { color: tokens.textSecondary }]}
+                numberOfLines={1}
+              >
+                {formatScheduledDateLabel(entry.scheduledFor)} ·{" "}
+                {formatScheduledTimeLabel(entry.scheduledFor)}
+              </SairaText>
+              <Ionicons
+                name="ellipsis-horizontal"
+                size={18}
+                color={tokens.muted}
+              />
+            </View>
+          </Pressable>
         </View>
       );
     },
-    [currentUserId, searchOpen, searchQuery, timelineEntries, tokens, expandedMessageIds, toggleExpandedMessage],
+    [timelineEntries, tokens],
   );
 
   const editRecipientLabel = useMemo(() => {
@@ -449,18 +510,12 @@ export default function ScheduledMessagesScreen() {
 
   return (
     <Screen>
-      <ChatHeader
-        mode="conversation"
-        avatarIcon="time"
-        peerName="Scheduled Messages"
-        peerAvatar={null}
-        peerTint={[tokens.primary, tokens.primary]}
+      <ScreenHeader
+        icon="time-outline"
+        title="Scheduled Messages"
         subtitle={headerSubtitle}
-        subtitleAccent={filterKind !== "All"}
         onBack={() => router.back()}
-        backLabel="Back to chats"
-        onPressPeer={() => setFilterSheetOpen(true)}
-        rightActions={
+        right={
           <>
             <HeaderButton
               icon={searchOpen ? "close" : "search-outline"}
@@ -753,7 +808,10 @@ export default function ScheduledMessagesScreen() {
           />
         </View>
         <View style={{ marginTop: 14 }}>
-          <PrimaryButton label="Done" onPress={() => setFilterSheetOpen(false)} />
+          <PrimaryButton
+            label="Done"
+            onPress={() => setFilterSheetOpen(false)}
+          />
         </View>
       </BottomSheet>
 
@@ -791,8 +849,7 @@ export default function ScheduledMessagesScreen() {
           {(recipientTab === "direct" ? directRecipients : groupRecipients)
             .length === 0 ? (
             <SairaText style={[s.emptyRecipientText, { color: tokens.muted }]}>
-              No matching {recipientTab === "direct" ? "contacts" : "groups"}
-              .
+              No matching {recipientTab === "direct" ? "contacts" : "groups"}.
             </SairaText>
           ) : (
             (recipientTab === "direct"
@@ -952,8 +1009,60 @@ const s = StyleSheet.create({
   listContent: {
     paddingTop: 14,
     paddingBottom: 18,
-    paddingHorizontal: 2,
+    paddingHorizontal: 16,
     flexGrow: 1,
+    gap: 2,
+  },
+  scheduleCard: {
+    borderRadius: RADIUS.global,
+    borderWidth: 1,
+    padding: 14,
+    marginBottom: 10,
+  },
+  cardRecipientRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  cardRecipientName: {
+    fontFamily: fonts.semiBold,
+    fontSize: 14,
+    includeFontPadding: false,
+  },
+  cardRecipientType: {
+    fontFamily: secondaryFonts.regular,
+    fontSize: 12,
+    marginTop: 2,
+    includeFontPadding: false,
+  },
+  statusPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: RADIUS.global,
+  },
+  statusText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 10.5,
+    includeFontPadding: false,
+  },
+  cardMessage: {
+    fontFamily: secondaryFonts.regular,
+    fontSize: 14,
+    lineHeight: 20,
+    marginTop: 14,
+  },
+  cardScheduleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  cardScheduleText: {
+    flex: 1,
+    fontFamily: fonts.medium,
+    fontSize: 12.5,
+    includeFontPadding: false,
   },
   emptyWrap: {
     flex: 1,

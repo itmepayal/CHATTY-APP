@@ -21,6 +21,7 @@ export const NOTIFICATION_CATEGORY_FILTERS: readonly CategoryFilterOption[] = [
   { key: "security", label: "Security" },
   { key: "system", label: "System" },
   { key: "story", label: "Stories" },
+  { key: "community", label: "Communities" },
 ] as const;
 
 export const getCategoryLabel = (category: NotificationCategory): string => {
@@ -37,6 +38,8 @@ export const getCategoryLabel = (category: NotificationCategory): string => {
       return "Security";
     case "story":
       return "Stories";
+    case "community":
+      return "Communities";
     case "achievement":
       return "Achievements";
     case "sticker":
@@ -128,6 +131,8 @@ export const resolveNotificationVisual = (
       return { icon: "shield-checkmark-outline", tone: "warn" };
     case "story":
       return { icon: "sparkles-outline", tone: "info" };
+    case "community":
+      return { icon: "globe-outline", tone: "info" };
     case "achievement":
       return { icon: "ribbon-outline", tone: "success" };
     case "sticker":
@@ -144,8 +149,53 @@ export const resolveNotificationVisual = (
 
 export type NotificationDestination =
   | { pathname: "/chat/[id]"; params: { id: string } }
+  | { pathname: "/group/[id]"; params: { id: string } }
+  | { pathname: "/call/[id]" | "/video-call/[id]"; params: { id: string } }
   | { pathname: "/contact/[userId]"; params: { userId: string } }
-  | { pathname: "/groups" | "/calls" | "/chats" | "/contact-requests" | "/settings/security" | "/settings/sessions" };
+  | {
+      pathname:
+        | "/groups"
+        | "/calls"
+        | "/chats"
+        | "/scheduled"
+        | "/contact-requests"
+        | "/settings/security"
+        | "/settings/sessions";
+    };
+
+export const getNotificationDateGroupLabel = (value?: string | null): string => {
+  if (!value) return "Earlier";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "Earlier";
+  const now = new Date();
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startTarget = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diffDays = Math.round((startToday - startTarget) / 86_400_000);
+  if (diffDays <= 0) return "Today";
+  if (diffDays === 1) return "Yesterday";
+  if (diffDays <= 7) return "This Week";
+  return "Earlier";
+};
+
+export type GroupedNotificationRow =
+  | { kind: "header"; key: string; label: string }
+  | { kind: "item"; key: string; item: NotificationItem };
+
+export const buildGroupedNotificationRows = (
+  items: NotificationItem[],
+): GroupedNotificationRow[] => {
+  const rows: GroupedNotificationRow[] = [];
+  let lastLabel = "";
+  for (const item of items) {
+    const label = getNotificationDateGroupLabel(item.createdAt);
+    if (label !== lastLabel) {
+      rows.push({ kind: "header", key: `hdr:${label}`, label });
+      lastLabel = label;
+    }
+    rows.push({ kind: "item", key: item.id, item });
+  }
+  return rows;
+};
 
 /**
  * Resolves a notification to an existing screen inside Chatty only when
@@ -164,6 +214,7 @@ export const resolveNotificationDestination = (
     if (
       item.type === "security_new_device" ||
       item.type === "security_device_linked" ||
+      item.type === "security_device_link_requested" ||
       item.type === "security_device_removed" ||
       item.type === "security_device_unlinked" ||
       item.type === "security_session_revoked"
@@ -174,10 +225,30 @@ export const resolveNotificationDestination = (
   }
 
   if (item.category === "call") {
+    if (
+      (item.type === "call_incoming_video" || item.type === "call_incoming_voice") &&
+      item.createdAt &&
+      Date.now() - new Date(item.createdAt).getTime() < 60_000
+    ) {
+      const target = str("callerId") ?? str("senderId") ?? (item.sender?.id || null);
+      if (target) {
+        return item.type === "call_incoming_video"
+          ? { pathname: "/video-call/[id]", params: { id: target } }
+          : { pathname: "/call/[id]", params: { id: target } };
+      }
+    }
     return { pathname: "/calls" };
   }
 
   if (item.category === "group") {
+    const groupId = str("groupId");
+    if (groupId) {
+      return { pathname: "/group/[id]", params: { id: groupId } };
+    }
+    return { pathname: "/groups" };
+  }
+
+  if (item.category === "community") {
     return { pathname: "/groups" };
   }
 
@@ -193,7 +264,14 @@ export const resolveNotificationDestination = (
   }
 
   if (item.category === "message") {
-    const chatTarget = str("chatId") ?? str("senderId") ?? str("userId") ?? (item.sender?.id || null);
+    if (item.type === "scheduled_message_failed") {
+      return { pathname: "/scheduled" };
+    }
+    const groupId = str("groupId");
+    if (groupId) {
+      return { pathname: "/group/[id]", params: { id: groupId } };
+    }
+    const chatTarget = str("chatId") ?? str("peerId") ?? str("conversationId") ?? str("senderId") ?? str("userId") ?? (item.sender?.id || null);
     if (chatTarget) {
       return { pathname: "/chat/[id]", params: { id: chatTarget } };
     }

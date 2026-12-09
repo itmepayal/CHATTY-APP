@@ -17,7 +17,11 @@ import { fonts } from "../../theme/typography";
 
 const loadingTheme = getTheme("dark");
 
-export function BrandedLoadingScreen() {
+export function BrandedLoadingScreen({
+  subtitle = "Restoring your session…",
+}: {
+  subtitle?: string;
+} = {}) {
   const [reduceMotion, setReduceMotion] = useState(false);
   const rotation = useRef(new Animated.Value(0)).current;
   const entrance = useRef(new Animated.Value(0)).current;
@@ -85,7 +89,7 @@ export function BrandedLoadingScreen() {
       <SafeAreaView style={styles.safeArea}>
         <Animated.View
           accessibilityRole="progressbar"
-          accessibilityLabel="Restoring your session"
+          accessibilityLabel={subtitle}
           style={[
             styles.content,
             {
@@ -114,7 +118,7 @@ export function BrandedLoadingScreen() {
             />
           </LinearGradient>
           <SairaText style={styles.title}>Chatty</SairaText>
-          <SairaText style={styles.subtitle}>Restoring your session…</SairaText>
+          <SairaText style={styles.subtitle}>{subtitle}</SairaText>
 
           <View style={styles.indicatorTrack}>
             <Animated.View

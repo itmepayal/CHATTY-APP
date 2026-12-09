@@ -13,9 +13,16 @@ export interface E2EEStatusResponse {
 export interface DeviceRecord {
   deviceId: string;
   deviceName?: string;
+  platform?: "web" | "android" | "ios" | "desktop" | "unknown";
+  keyAlgorithm?: string;
+  supportedProtocols?: ("legacy-v1" | "legacy-v2" | "mls-v3")[];
+  mlsSignatureKey?: string | null;
+  mlsCredentialType?: "basic" | "x509" | null;
+  mlsCiphersuite?: number | null;
   publicKey: EcPublicJwk;
   keyVersion?: number;
   isRevoked?: boolean;
+  revokedAt?: string | null;
   lastActiveAt?: string;
   createdAt?: string;
 }
@@ -45,6 +52,9 @@ export async function registerE2EEKeysApi(params: {
   publicKey: EcPublicJwk;
   encryptedPrivateKey: string;
   backupVersion?: number;
+  deviceId?: string;
+  deviceName?: string;
+  platform?: "web" | "android" | "ios" | "desktop" | "unknown";
 }) {
   const res = await api.post("/e2ee/keys", {
     publicKey: {
@@ -55,6 +65,9 @@ export async function registerE2EEKeysApi(params: {
     },
     encryptedPrivateKey: params.encryptedPrivateKey,
     backupVersion: params.backupVersion ?? 1,
+    ...(params.deviceId ? { deviceId: params.deviceId } : {}),
+    ...(params.deviceName ? { deviceName: params.deviceName } : {}),
+    ...(params.platform ? { platform: params.platform } : {}),
   });
   return unwrap(res);
 }
@@ -128,6 +141,12 @@ export async function registerDeviceApi(params: {
   deviceId: string;
   publicKey: EcPublicJwk;
   deviceName?: string;
+  platform?: "web" | "android" | "ios" | "desktop" | "unknown";
+  keyAlgorithm?: string;
+  supportedProtocols?: ("legacy-v1" | "legacy-v2" | "mls-v3")[];
+  mlsSignatureKey?: string | null;
+  mlsCredentialType?: "basic" | "x509" | null;
+  mlsCiphersuite?: number | null;
 }): Promise<DeviceRecord> {
   const res = await api.post("/e2ee/devices", {
     deviceId: params.deviceId,
@@ -138,6 +157,12 @@ export async function registerDeviceApi(params: {
       y: params.publicKey.y,
     },
     deviceName: params.deviceName,
+    ...(params.platform ? { platform: params.platform } : {}),
+    ...(params.keyAlgorithm ? { keyAlgorithm: params.keyAlgorithm } : {}),
+    ...(params.supportedProtocols ? { supportedProtocols: params.supportedProtocols } : {}),
+    ...(params.mlsSignatureKey !== undefined ? { mlsSignatureKey: params.mlsSignatureKey } : {}),
+    ...(params.mlsCredentialType !== undefined ? { mlsCredentialType: params.mlsCredentialType } : {}),
+    ...(params.mlsCiphersuite !== undefined ? { mlsCiphersuite: params.mlsCiphersuite } : {}),
   });
   return unwrap(res);
 }
@@ -149,6 +174,16 @@ export async function heartbeatDeviceApi(deviceId: string) {
 
 export async function revokeDeviceApi(deviceId: string) {
   const res = await api.delete(`/e2ee/devices/${encodeURIComponent(deviceId)}`);
+  return unwrap(res);
+}
+
+export async function renameDeviceApi(
+  deviceId: string,
+  deviceName: string,
+): Promise<DeviceRecord> {
+  const res = await api.patch(`/e2ee/devices/${encodeURIComponent(deviceId)}`, {
+    deviceName: String(deviceName || "").trim(),
+  });
   return unwrap(res);
 }
 
@@ -206,6 +241,7 @@ export async function getDeviceLinkStatusApi(linkSessionId: string): Promise<{
     ephemeralPublicKey: EcPublicJwk;
     iv: string;
     ciphertext: string;
+    linkVersion?: number;
   };
   approverDeviceId?: string;
   linkingPin?: string;
@@ -237,6 +273,7 @@ export async function approveDeviceLinkApi(params: {
     ephemeralPublicKey: EcPublicJwk;
     iv: string;
     ciphertext: string;
+    linkVersion?: number;
   };
   approverDeviceId: string;
 }) {
@@ -253,6 +290,184 @@ export async function approveDeviceLinkApi(params: {
 export async function cancelDeviceLinkApi(linkSessionId: string) {
   const res = await api.delete(
     `/e2ee/devices/link/${encodeURIComponent(linkSessionId)}`,
+  );
+  return unwrap(res);
+}
+
+// =========================================================================
+// V2 ONE-TAP DEVICE LINKING & TRUSTED DEVICE APIs (/api/v1/devices)
+// =========================================================================
+
+export interface DeviceLinkV2EncryptedPayload {
+  linkVersion: number;
+  ephemeralPublicKey: EcPublicJwk;
+  iv: string;
+  ciphertext: string;
+}
+
+export interface DeviceLinkV2RequestPayload {
+  id: string;
+  requestId: string;
+  userId?: string;
+  deviceId: string;
+  deviceName?: string;
+  platform?: "web" | "android" | "ios" | "desktop" | "unknown";
+  location?: string | null;
+  ip?: string | null;
+  newDevicePublicKey?: EcPublicJwk;
+  status: "pending" | "approved" | "denied" | "expired";
+  encryptedPayload?: DeviceLinkV2EncryptedPayload | null;
+  approverDeviceId?: string | null;
+  createdAt?: string;
+  expiresAt: string;
+  hasTrustedDevices?: boolean;
+  trustedDeviceCount?: number;
+}
+
+export interface TrustedDeviceItem {
+  id: string;
+  deviceId: string;
+  name?: string;
+  deviceName?: string;
+  platform?: "web" | "android" | "ios" | "desktop" | "unknown";
+  userAgent?: string | null;
+  publicKey?: EcPublicJwk | null;
+  trusted?: boolean;
+  lastActive?: string;
+  lastActiveAt?: string;
+  createdAt?: string;
+  current?: boolean;
+}
+
+export async function createDeviceLinkRequestApi(params: {
+  deviceId: string;
+  newDevicePublicKey: EcPublicJwk;
+  deviceName?: string;
+  platform?: "web" | "android" | "ios" | "desktop" | "unknown";
+  userAgent?: string;
+}): Promise<DeviceLinkV2RequestPayload> {
+  const res = await api.post(
+    "/devices/link-request",
+    {
+      deviceId: params.deviceId,
+      newDevicePublicKey: {
+        kty: "EC",
+        crv: "P-256",
+        x: params.newDevicePublicKey.x,
+        y: params.newDevicePublicKey.y,
+      },
+      ...(params.deviceName ? { deviceName: params.deviceName } : {}),
+      ...(params.platform ? { platform: params.platform } : {}),
+      ...(params.userAgent ? { userAgent: params.userAgent } : {}),
+    },
+    { headers: { "X-Device-Id": params.deviceId } },
+  );
+  return unwrap<DeviceLinkV2RequestPayload>(res);
+}
+
+export async function getPendingDeviceLinkRequestsApi(
+  deviceId?: string,
+): Promise<DeviceLinkV2RequestPayload[]> {
+  const res = await api.get("/devices/link-request/pending", {
+    ...(deviceId ? { headers: { "X-Device-Id": deviceId } } : {}),
+  });
+  const data = unwrap<{ requests?: DeviceLinkV2RequestPayload[] }>(res);
+  return Array.isArray(data?.requests) ? data.requests : [];
+}
+
+export async function getDeviceLinkRequestStatusApi(
+  requestId: string,
+  deviceId?: string,
+): Promise<DeviceLinkV2RequestPayload> {
+  const res = await api.get(
+    `/devices/link-request/${encodeURIComponent(requestId)}`,
+    {
+      ...(deviceId ? { headers: { "X-Device-Id": deviceId } } : {}),
+    },
+  );
+  return unwrap<DeviceLinkV2RequestPayload>(res);
+}
+
+export async function approveDeviceLinkRequestApi(
+  requestId: string,
+  params: {
+    approverDeviceId: string;
+    encryptedPayload: DeviceLinkV2EncryptedPayload;
+  },
+): Promise<{
+  success?: boolean;
+  id?: string;
+  requestId?: string;
+  status?: string;
+  deviceId?: string;
+}> {
+  const res = await api.post(
+    `/devices/link-request/${encodeURIComponent(requestId)}/approve`,
+    {
+      approverDeviceId: params.approverDeviceId,
+      encryptedPayload: params.encryptedPayload,
+    },
+    { headers: { "X-Device-Id": params.approverDeviceId } },
+  );
+  return unwrap(res);
+}
+
+export async function denyDeviceLinkRequestApi(
+  requestId: string,
+  params: { approverDeviceId: string },
+): Promise<{
+  success?: boolean;
+  id?: string;
+  requestId?: string;
+  status?: string;
+  sessionRevoked?: boolean;
+}> {
+  const res = await api.post(
+    `/devices/link-request/${encodeURIComponent(requestId)}/deny`,
+    { approverDeviceId: params.approverDeviceId },
+    { headers: { "X-Device-Id": params.approverDeviceId } },
+  );
+  return unwrap(res);
+}
+
+export async function cancelDeviceLinkRequestApi(
+  requestId: string,
+  deviceId?: string,
+) {
+  const res = await api.delete(
+    `/devices/link-request/${encodeURIComponent(requestId)}`,
+    {
+      ...(deviceId ? { headers: { "X-Device-Id": deviceId } } : {}),
+    },
+  );
+  return unwrap(res);
+}
+
+export async function getTrustedDevicesApi(
+  deviceId?: string,
+): Promise<TrustedDeviceItem[]> {
+  const res = await api.get("/devices", {
+    ...(deviceId ? { headers: { "X-Device-Id": deviceId } } : {}),
+  });
+  const data = unwrap<{ devices?: TrustedDeviceItem[] }>(res);
+  return Array.isArray(data?.devices) ? data.devices : [];
+}
+
+export async function removeTrustedDeviceApi(
+  idOrDeviceId: string,
+  callerDeviceId?: string,
+): Promise<{
+  revoked?: boolean;
+  id?: string;
+  deviceId?: string;
+  sessionRevoked?: boolean;
+  needsKeyRotation?: boolean;
+}> {
+  const res = await api.delete(
+    `/devices/${encodeURIComponent(idOrDeviceId)}`,
+    {
+      ...(callerDeviceId ? { headers: { "X-Device-Id": callerDeviceId } } : {}),
+    },
   );
   return unwrap(res);
 }

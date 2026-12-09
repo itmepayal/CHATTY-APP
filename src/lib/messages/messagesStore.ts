@@ -50,6 +50,12 @@ import {
   decryptDmPreview,
   encryptForPeer,
 } from "../e2ee/e2eeMessages";
+import type { EncryptedMediaMetadata } from "../e2ee/e2eeCrypto";
+import {
+  applyMobileDecryptedMediaUrl,
+  prepareEncryptedMobileUpload,
+  type PreparedEncryptedMobileUpload,
+} from "../e2ee/e2eeMedia";
 
 const CACHE_KEY_PREFIX = "chatty.messages.cache.v1.";
 const DEFAULT_CONVERSATION_PAGE_SIZE = 30;
@@ -72,6 +78,7 @@ export type ChatMessage = Omit<MessageView, "status"> & {
   legacyUndecryptable?: boolean;
   cryptoState?: MessageCryptoState;
   _cipher?: string;
+  encryptedMediaMeta?: EncryptedMediaMetadata | null;
 };
 
 export type ConversationMeta = {
@@ -1807,28 +1814,34 @@ export const messagesStore = {
     // same device envelope fan-out. Keep the original text only in the local bubble.
     let wirePayload = { ...payload, clientId };
     let localPlaintext = payload.encrypted || payload.e2ee ? "" : (payload.text ?? "");
-    if (
-      !payload.encrypted && !payload.e2ee && payload.text &&
-      !payload.attachment && !payload.image && !payload.isVoice && !payload.isVideo
-    ) {
+    const rawAttachment = payload.attachment ?? payload.image ?? null;
+    const hasAttachment = Boolean(rawAttachment);
+    let preparedMedia: PreparedEncryptedMobileUpload | null = null;
+
+    if (!payload.encrypted && !payload.e2ee && (payload.text || hasAttachment)) {
       const uid = state.activeUserId || (await resolveCurrentUserId());
       if (uid) await mobileE2EEManager.init(uid).catch(() => {});
-      const e2eeConfigured =
-        mobileE2EEManager.status === E2EE_STATUS.READY ||
-        mobileE2EEManager.status === E2EE_STATUS.RESTORE_REQUIRED ||
-        mobileE2EEManager.status === E2EE_STATUS.ERROR ||
-        mobileE2EEManager.status === E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE ||
-        mobileE2EEManager.status === E2EE_STATUS.SETTING_UP ||
-        mobileE2EEManager.status === E2EE_STATUS.RESTORING ||
-        Boolean(
-          mobileE2EEManager.serverStatus?.hasPublicKey ||
-            mobileE2EEManager.serverStatus?.hasKey,
-        ) ||
-        (uid ? await mobileE2EEManager.hasLocalKey(uid) : false);
+      if (mobileE2EEManager.status !== E2EE_STATUS.READY) {
+        throw new Error(
+          mobileE2EEManager.lastError ||
+            "End-to-end encryption is not ready on this device. Restore or re-sync keys before sending.",
+        );
+      }
 
-      if (mobileE2EEManager.status === E2EE_STATUS.READY) {
-        const encrypted = await encryptForPeer(cid, payload.text);
-        localPlaintext = payload.text;
+      let plaintextForEnvelope = payload.text || "";
+      if (rawAttachment) {
+        preparedMedia = await prepareEncryptedMobileUpload({
+          attachment: rawAttachment,
+          duration: payload.duration,
+          isVoice: payload.isVoice,
+          isVideo: payload.isVideo,
+          caption: payload.text || "",
+        });
+        plaintextForEnvelope = preparedMedia.metadataString;
+      }
+      if (plaintextForEnvelope) {
+        const encrypted = await encryptForPeer(cid, plaintextForEnvelope);
+        localPlaintext = payload.text || "";
         wirePayload = {
           ...wirePayload,
           text: encrypted.text,
@@ -1840,12 +1853,14 @@ export const messagesStore = {
           encryptionVersion: encrypted.encryptionVersion,
           encrypted: true,
           e2ee: true,
+          ...(preparedMedia
+            ? {
+                attachment: preparedMedia.uploadFile,
+                image: undefined,
+                encryptedMedia: true,
+              }
+            : {}),
         };
-      } else if (e2eeConfigured) {
-        throw new Error(
-          mobileE2EEManager.lastError ||
-            "End-to-end encryption is not ready on this device. Restore or re-sync keys before sending.",
-        );
       }
     }
     const senderId = state.activeUserId || (await resolveCurrentUserId()) || "";
@@ -1942,20 +1957,31 @@ export const messagesStore = {
     if ((wirePayload.encrypted || wirePayload.e2ee) && localPlaintext && senderId) {
       await setCachedPlaintext(senderId, clientId, localPlaintext);
     }
-    const saved = await transmitOptimistic(
-      cid,
-      clientId,
-      wirePayload,
-      deferOptimisticUntilSent ? onUploadProgress : undefined,
-    );
+    let saved: ChatMessage | null;
+    try {
+      saved = await transmitOptimistic(
+        cid,
+        clientId,
+        wirePayload,
+        deferOptimisticUntilSent ? onUploadProgress : undefined,
+      );
+    } finally {
+      await preparedMedia?.cleanup().catch(() => {});
+    }
     if (saved && (saved.encrypted || saved.e2ee)) {
-      if (localPlaintext) {
+      if (localPlaintext || preparedMedia) {
         const savedId = String(saved.id || saved._id || "");
-        if (savedId && senderId) {
+        if (savedId && senderId && localPlaintext) {
           await rekeyCachedPlaintext(senderId, clientId, savedId, localPlaintext);
         }
+        const mediaApplied =
+          preparedMedia && localUri
+            ? applyMobileDecryptedMediaUrl(saved, localUri, preparedMedia.meta)
+            : saved;
         const localCopy: Partial<ChatMessage> = {
+          ...mediaApplied,
           text: localPlaintext,
+          encryptedMediaMeta: preparedMedia?.meta || null,
           decrypted: true,
           decryptFailed: false,
           decryptError: null,
@@ -2612,38 +2638,26 @@ export const messagesStore = {
         !wirePayload.e2ee
       ) {
         if (uid) await mobileE2EEManager.init(uid).catch(() => {});
-        const e2eeConfigured =
-          mobileE2EEManager.status === E2EE_STATUS.READY ||
-          mobileE2EEManager.status === E2EE_STATUS.RESTORE_REQUIRED ||
-          mobileE2EEManager.status === E2EE_STATUS.ERROR ||
-          mobileE2EEManager.status === E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE ||
-          Boolean(
-            mobileE2EEManager.serverStatus?.hasPublicKey ||
-              mobileE2EEManager.serverStatus?.hasKey,
-          ) ||
-          (uid ? await mobileE2EEManager.hasLocalKey(uid) : false);
-
-        if (mobileE2EEManager.status === E2EE_STATUS.READY) {
-          const encrypted = await encryptForPeer(peerId, wirePayload.text);
-          localPlaintext = wirePayload.text;
-          wirePayload = {
-            ...wirePayload,
-            text: encrypted.text,
-            encrypted: true,
-            e2ee: true,
-            encryptionVersion: encrypted.encryptionVersion,
-            iv: encrypted.iv,
-            keyEnvelopes: encrypted.keyEnvelopes,
-            senderDeviceId: encrypted.senderDeviceId,
-            keyVersion: encrypted.keyVersion,
-            algorithm: encrypted.algorithm,
-          };
-        } else if (e2eeConfigured) {
+        if (mobileE2EEManager.status !== E2EE_STATUS.READY) {
           throw new Error(
             mobileE2EEManager.lastError ||
               "End-to-end encryption keys are not ready on this device.",
           );
         }
+        const encrypted = await encryptForPeer(peerId, wirePayload.text);
+        localPlaintext = wirePayload.text;
+        wirePayload = {
+          ...wirePayload,
+          text: encrypted.text,
+          encrypted: true,
+          e2ee: true,
+          encryptionVersion: encrypted.encryptionVersion,
+          iv: encrypted.iv,
+          keyEnvelopes: encrypted.keyEnvelopes,
+          senderDeviceId: encrypted.senderDeviceId,
+          keyVersion: encrypted.keyVersion,
+          algorithm: encrypted.algorithm,
+        };
       }
 
       const clientId =
@@ -2846,39 +2860,25 @@ export const messagesStore = {
     const uid = state.activeUserId || (await resolveCurrentUserId());
     if (!payload.encrypted && !payload.e2ee && cleanText) {
       if (uid) await mobileE2EEManager.init(uid).catch(() => {});
-      const e2eeConfigured =
-        mobileE2EEManager.status === E2EE_STATUS.READY ||
-        mobileE2EEManager.status === E2EE_STATUS.RESTORE_REQUIRED ||
-        mobileE2EEManager.status === E2EE_STATUS.ERROR ||
-        mobileE2EEManager.status === E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE ||
-        mobileE2EEManager.status === E2EE_STATUS.SETTING_UP ||
-        mobileE2EEManager.status === E2EE_STATUS.RESTORING ||
-        Boolean(
-          mobileE2EEManager.serverStatus?.hasPublicKey ||
-            mobileE2EEManager.serverStatus?.hasKey,
-        ) ||
-        (uid ? await mobileE2EEManager.hasLocalKey(uid) : false);
-
-      if (mobileE2EEManager.status === E2EE_STATUS.READY) {
-        const encrypted = await encryptForPeer(cid, cleanText);
-        wirePayload = {
-          ...wirePayload,
-          text: encrypted.text,
-          iv: encrypted.iv,
-          keyEnvelopes: encrypted.keyEnvelopes,
-          senderDeviceId: encrypted.senderDeviceId,
-          keyVersion: encrypted.keyVersion,
-          algorithm: encrypted.algorithm,
-          encryptionVersion: encrypted.encryptionVersion,
-          encrypted: true,
-          e2ee: true,
-        };
-      } else if (e2eeConfigured) {
+      if (mobileE2EEManager.status !== E2EE_STATUS.READY) {
         throw new Error(
           mobileE2EEManager.lastError ||
             "End-to-end encryption is not ready on this device. Restore or re-sync keys before scheduling.",
         );
       }
+      const encrypted = await encryptForPeer(cid, cleanText);
+      wirePayload = {
+        ...wirePayload,
+        text: encrypted.text,
+        iv: encrypted.iv,
+        keyEnvelopes: encrypted.keyEnvelopes,
+        senderDeviceId: encrypted.senderDeviceId,
+        keyVersion: encrypted.keyVersion,
+        algorithm: encrypted.algorithm,
+        encryptionVersion: encrypted.encryptionVersion,
+        encrypted: true,
+        e2ee: true,
+      };
     }
 
     const created = await messagesApi.scheduleMessage(cid, wirePayload);

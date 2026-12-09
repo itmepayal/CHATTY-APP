@@ -11,6 +11,13 @@ const APP_DIR = path.resolve(import.meta.dirname, "..");
 const OUT_DIR = path.join(os.tmpdir(), `chatty-app-notif-test-${process.pid}`);
 const requireFromApp = createRequire(path.join(APP_DIR, "package.json"));
 const axiosMod = requireFromApp("axios");
+const preloadedModules = {
+  "@noble/curves/nist.js": requireFromApp("@noble/curves/nist.js"),
+  "@noble/ciphers/aes.js": requireFromApp("@noble/ciphers/aes.js"),
+  "@noble/hashes/hkdf.js": requireFromApp("@noble/hashes/hkdf.js"),
+  "@noble/hashes/pbkdf2.js": requireFromApp("@noble/hashes/pbkdf2.js"),
+  "@noble/hashes/sha2.js": requireFromApp("@noble/hashes/sha2.js"),
+};
 
 const makeJwt = (payload) => {
   const b64 = (obj) =>
@@ -56,6 +63,18 @@ function createHookHarness() {
     },
     Fragment: Symbol.for("react.fragment"),
     memo: (Comp) => Comp,
+    forwardRef: (Comp) => Comp,
+    createContext(defaultValue) {
+      return {
+        _currentValue: defaultValue,
+        Provider: ({ value, children }) => children ?? value ?? null,
+        Consumer: ({ children }) =>
+          typeof children === "function" ? children(defaultValue) : null,
+      };
+    },
+    useContext(ctx) {
+      return ctx?._currentValue;
+    },
     useSyncExternalStore(subscribe, getSnapshot) {
       return getSnapshot();
     },
@@ -531,7 +550,14 @@ describe("Notifications Backend <-> React Native Integration (All 8 APIs + Socke
         return { StatusBar: NamedBox("StatusBar") };
       }
       if (request === "react-native-safe-area-context") {
-        return { SafeAreaView: NamedBox("SafeAreaView") };
+        return {
+          SafeAreaView: NamedBox("SafeAreaView"),
+          SafeAreaProvider: NamedBox("SafeAreaProvider"),
+          useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+        };
+      }
+      if (preloadedModules[request]) {
+        return preloadedModules[request];
       }
       if (request === "@expo/vector-icons") {
         return { Ionicons: NamedBox("Ionicons") };
@@ -546,6 +572,7 @@ describe("Notifications Backend <-> React Native Integration (All 8 APIs + Socke
         return {
           Text: NamedBox("Text"),
           fonts: { regular: "reg", medium: "med", semiBold: "semi", bold: "bold" },
+          secondaryFonts: { regular: "reg", medium: "med", semiBold: "semi", bold: "bold" },
           radius: { control: 12, pill: 10, card: 18 },
           usePalette: () => ({
             bg: "#FFFFFF",
@@ -563,6 +590,26 @@ describe("Notifications Backend <-> React Native Integration (All 8 APIs + Socke
           }),
         };
       }
+      if (request.endsWith("components/ui/SairaText")) {
+        return {
+          SairaText: NamedBox("SairaText"),
+          SairaTextInput: NamedBox("SairaTextInput"),
+        };
+      }
+      if (request.endsWith("components/stories/StoryViewerModal")) {
+        return { StoryViewerModal: NamedBox("StoryViewerModal") };
+      }
+      if (request.endsWith("components/stories/StoryViewersSheet")) {
+        return { StoryViewersSheet: NamedBox("StoryViewersSheet") };
+      }
+      if (request.endsWith("lib/stories/storiesStore")) {
+        return {
+          storiesStore: {
+            openUserStory: async () => {},
+            openStoryById: async () => {},
+          },
+        };
+      }
       if (request.endsWith("components/common/AppAlert")) {
         return { __esModule: true, default: NamedBox("AppAlert") };
       }
@@ -573,6 +620,7 @@ describe("Notifications Backend <-> React Native Integration (All 8 APIs + Socke
         return {
           ActionButton: NamedBox("ActionButton"),
           Banner: NamedBox("Banner"),
+          ScreenHeader: NamedBox("ScreenHeader"),
           DANGER: "#DC2626",
           INFO: "#3B82F6",
           SUCCESS: "#16A34A",

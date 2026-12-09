@@ -7,19 +7,16 @@ import {
   ScrollView,
   StyleSheet,
   View,
-  useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { BadgeArtwork } from "../../../components/badges/BadgeArtwork";
 import {
-  HeaderButton,
   Screen,
-  ScreenTop,
   fonts,
   usePalette,
-  useScrolled,
 } from "../../../components/ui";
+import { ScreenHeader, SectionTitle, Setting, SettingsGroup } from "../../../components/settings/settings";
 import { SairaText } from "../../../components/ui/SairaText";
 import { badgesStore, useBadgesStore } from "../../../lib/badges/badgesStore";
 
@@ -28,8 +25,6 @@ export default function PublicBadgesScreen() {
   const userId = Array.isArray(rawId) ? rawId[0] : rawId || "";
   const p = usePalette();
   const router = useRouter();
-  const { width } = useWindowDimensions();
-  const { scrolled, onScroll } = useScrolled();
   const state = useBadgesStore();
   const data = state.users[userId];
   const awards = Array.isArray(data?.badges)
@@ -56,22 +51,12 @@ export default function PublicBadgesScreen() {
 
   const featuredBadge = data?.featuredBadge || null;
   const featuredId = featuredBadge?._id || featuredBadge?.slug;
-  const cardWidth = Math.max(132, Math.floor((width - 44) / 2));
 
   return (
     <Screen>
-      <ScreenTop
-        title="Badges"
-        subtitle="Earned achievements"
-        scrolled={scrolled}
-        actions={
-          <HeaderButton icon="arrow-back" label="Go back" onPress={goBack} />
-        }
-      />
+      <ScreenHeader icon="ribbon-outline" title="Badges" subtitle="Earned badges and achievements" onBack={goBack} />
       <ScrollView
         contentContainerStyle={s.content}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
         refreshControl={
           <RefreshControl
             refreshing={Boolean(state.loadingUsers[userId])}
@@ -105,56 +90,33 @@ export default function PublicBadgesScreen() {
               </SairaText>
             </Pressable>
           </View>
+        ) : data?.visibility === "hidden" ? (
+          <View style={[s.message, { backgroundColor: p.card, borderColor: p.line }]}>
+            <View style={[s.iconWrap, { backgroundColor: p.surface }]}>
+              <Ionicons name="lock-closed-outline" size={20} color={p.muted} />
+            </View>
+            <SairaText style={{ color: p.text, fontFamily: fonts.semiBold, textAlign: "center" }}>
+              This user keeps their badges private.
+            </SairaText>
+          </View>
         ) : awards.length ? (
           <>
             {featuredBadge ? (
-              <Pressable
-                onPress={() =>
-                  router.push({
-                    pathname: "/badge/[badgeId]",
-                    params: {
-                      badgeId: String(
-                        featuredBadge.slug || featuredBadge._id || "",
-                      ),
-                      userId,
-                    },
-                  })
-                }
-                style={[
-                  s.featured,
-                  { backgroundColor: p.card, borderColor: p.primary },
-                ]}
-              >
-                <BadgeArtwork badge={featuredBadge} size={54} />
-                <View style={{ flex: 1 }}>
-                  <SairaText
-                    style={{
-                      color: p.primary,
-                      fontSize: 10,
-                      fontFamily: fonts.bold,
-                    }}
-                  >
-                    FEATURED BADGE
-                  </SairaText>
-                  <SairaText
-                    style={{ color: p.text, fontFamily: fonts.semiBold }}
-                  >
-                    {featuredBadge.name || "Featured badge"}
-                  </SairaText>
-                  <SairaText
-                    style={{ color: p.muted, fontSize: 12 }}
-                    numberOfLines={2}
-                  >
-                    {featuredBadge.description || ""}
-                  </SairaText>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={p.muted} />
-              </Pressable>
+              <SettingsGroup compact>
+                <Setting
+                  leading={<BadgeArtwork badge={featuredBadge} size={44} />}
+                  label={featuredBadge.name || "Featured badge"}
+                  sub={featuredBadge.description || "Featured badge"}
+                  subNumberOfLines={2}
+                  onPress={() => router.push({ pathname: "/badge/[badgeId]", params: { badgeId: String(featuredBadge.slug || featuredBadge._id || ""), userId } })}
+                  accessibilityLabel={`View featured badge ${featuredBadge.name || "badge"}`}
+                  last
+                  right={<Ionicons name="star" size={16} color={p.primary} />}
+                />
+              </SettingsGroup>
             ) : null}
-            <SairaText style={{ color: p.muted, fontSize: 12 }}>
-              {awards.length} earned {awards.length === 1 ? "badge" : "badges"}
-            </SairaText>
-            <View style={s.grid}>
+            <SectionTitle title="Earned badges" icon="ribbon-outline" hint={String(awards.length)} />
+            <View style={s.list}>
               {awards.map((award, index) => {
                 const badge = award.badge ?? award;
                 const id =
@@ -162,46 +124,17 @@ export default function PublicBadgesScreen() {
                 if (!id) return null;
                 const featured = award.isFeatured || id === featuredId;
                 return (
-                  <Pressable
-                    key={String(award._id || id || index)}
-                    onPress={() =>
-                      router.push({
-                        pathname: "/badge/[badgeId]",
-                        params: { badgeId: String(id), userId },
-                      })
-                    }
-                    style={[
-                      s.card,
-                      {
-                        width: cardWidth,
-                        backgroundColor: p.card,
-                        borderColor: featured ? p.primary : p.line,
-                      },
-                    ]}
-                  >
-                    {featured ? (
-                      <View style={s.star}>
-                        <Ionicons name="star" size={15} color={p.primary} />
-                      </View>
-                    ) : null}
-                    <BadgeArtwork badge={badge} size={58} />
-                    <SairaText
-                      style={{
-                        color: p.text,
-                        textAlign: "center",
-                        fontFamily: fonts.semiBold,
-                      }}
-                      numberOfLines={2}
-                    >
-                      {badge.name || "Badge"}
-                    </SairaText>
-                    <SairaText style={{ color: p.muted, fontSize: 11 }}>
-                      {award.unlockedAt &&
-                      Number.isFinite(Date.parse(award.unlockedAt))
-                        ? new Date(award.unlockedAt).toLocaleDateString()
-                        : "Earned"}
-                    </SairaText>
-                  </Pressable>
+                  <SettingsGroup key={String(award._id || id || index)} compact style={featured ? { borderColor: p.primary } : undefined}>
+                    <Setting
+                      leading={<BadgeArtwork badge={badge} size={42} />}
+                      label={badge.name || "Badge"}
+                      sub={award.unlockedAt && Number.isFinite(Date.parse(award.unlockedAt)) ? `Earned ${new Date(award.unlockedAt).toLocaleDateString()}` : "Earned"}
+                      onPress={() => router.push({ pathname: "/badge/[badgeId]", params: { badgeId: String(id), userId } })}
+                      accessibilityLabel={`View ${badge.name || "badge"} details`}
+                      last
+                      right={featured ? <Ionicons name="star" size={16} color={p.primary} /> : null}
+                    />
+                  </SettingsGroup>
                 );
               })}
             </View>
@@ -215,7 +148,7 @@ export default function PublicBadgesScreen() {
           >
             <Ionicons name="ribbon-outline" size={30} color={p.muted} />
             <SairaText style={{ color: p.muted, textAlign: "center" }}>
-              No public badges to show.
+            No badges earned yet.
             </SairaText>
           </View>
         )}
@@ -226,6 +159,7 @@ export default function PublicBadgesScreen() {
 
 const s = StyleSheet.create({
   content: { padding: 16, paddingBottom: 32, gap: 12 },
+  iconWrap: { width: 42, height: 42, borderRadius: RADIUS.global, alignItems: "center", justifyContent: "center" },
   loading: {
     minHeight: 200,
     alignItems: "center",
@@ -241,24 +175,5 @@ const s = StyleSheet.create({
     borderRadius: RADIUS.global,
     padding: 20,
   },
-  featured: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 11,
-    padding: 13,
-    borderWidth: 1,
-    borderRadius: RADIUS.global,
-  },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  card: {
-    minHeight: 142,
-    position: "relative",
-    borderRadius: RADIUS.global,
-    borderWidth: 1,
-    padding: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 7,
-  },
-  star: { position: "absolute", top: 9, right: 9 },
+  list: { gap: 8 },
 });

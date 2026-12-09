@@ -213,6 +213,7 @@ export type MessageReplyPreview = {
   text?: string;
   encrypted?: boolean;
   e2ee?: boolean;
+  encryptedMedia?: boolean;
   encryptionVersion?: number;
   iv?: string | null;
   senderDeviceId?: string;
@@ -300,6 +301,7 @@ export type MessageView = {
   text: string;
   encrypted: boolean;
   e2ee?: boolean;
+  encryptedMedia?: boolean;
   encryptionVersion?: number;
   iv: string | null;
   senderDeviceId?: string;
@@ -406,6 +408,7 @@ export type SendMessagePayload = {
   replyTo?: string | null;
   encrypted?: boolean;
   e2ee?: boolean;
+  encryptedMedia?: boolean;
   encryptionVersion?: number;
   keyEnvelopes?: MessageKeyEnvelope[];
   senderDeviceId?: string;
@@ -424,6 +427,7 @@ export type EditMessagePayload = {
   text: string;
   encrypted?: boolean;
   e2ee?: boolean;
+  encryptedMedia?: boolean;
   encryptionVersion?: number;
   iv?: string;
   keyEnvelopes?: MessageKeyEnvelope[];
@@ -1155,6 +1159,12 @@ export function buildSendMessageFormData(payload: SendMessagePayload): FormData 
     if (payload.e2ee !== undefined) {
       formData.append("e2ee", payload.e2ee ? "true" : "false");
     }
+  }
+  if (payload.encryptedMedia) {
+    formData.append("encryptedMedia", "true");
+  }
+  if (payload.encryptionVersion !== undefined) {
+    formData.append("encryptionVersion", String(payload.encryptionVersion));
   }
 
   if (payload.iv) {

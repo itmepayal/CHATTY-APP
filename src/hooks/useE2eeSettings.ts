@@ -12,6 +12,7 @@ import {
   type E2EEStatusResponse,
   getRegisteredDevicesApi,
   getUserPublicKeyApi,
+  renameDeviceApi,
   revokeDeviceApi,
 } from "../lib/e2ee/e2ee.api";
 import {
@@ -22,9 +23,16 @@ import {
 } from "../lib/e2ee/e2eeCrypto";
 import { clearDeviceCache, getDeviceId } from "../lib/e2ee/e2eeDevice";
 import {
+  type CryptoProviderDiagnosticState,
+  E2EE_LIFECYCLE_STATE,
   E2EE_STATUS,
+  type E2EEGateState,
   type E2EEStatusTone,
+  type LocalKeyDiagnosticState,
+  type MobileE2EELifecycleState,
   type MobileE2EEStatus,
+  type SecureStorageDiagnosticState,
+  type ServerKeyDiagnosticState,
   getE2EEStatusDisplay,
   mobileE2EEManager,
 } from "../lib/e2ee/e2eeManager";
@@ -42,6 +50,7 @@ export type E2eeActionKey =
   | "getStoredRecoveryKey"
   | "resetIdentity"
   | "revokeDevice"
+  | "renameDevice"
   | "resyncDeviceKey"
   | "initiateDeviceLink"
   | "pollDeviceLink"
@@ -96,6 +105,12 @@ export interface UseE2eeSettingsOptions {
 
 interface ManagerSnapshot {
   status: MobileE2EEStatus;
+  gateState: E2EEGateState;
+  lifecycleState: MobileE2EELifecycleState;
+  cryptoProviderState: CryptoProviderDiagnosticState;
+  secureStorageState: SecureStorageDiagnosticState;
+  localKeyState: LocalKeyDiagnosticState;
+  serverKeyState: ServerKeyDiagnosticState;
   lastSyncedAt: number | null;
   serverStatus: E2EEStatusResponse | null;
   isDeviceRevoked: boolean;
@@ -117,6 +132,7 @@ const ACTION_KEYS: readonly E2eeActionKey[] = [
   "getStoredRecoveryKey",
   "resetIdentity",
   "revokeDevice",
+  "renameDevice",
   "resyncDeviceKey",
   "initiateDeviceLink",
   "pollDeviceLink",
@@ -135,6 +151,13 @@ function createInitialActionState(): E2eeActionStateMap {
 function readManagerSnapshot(): ManagerSnapshot {
   return {
     status: mobileE2EEManager.status,
+    gateState: mobileE2EEManager.getGateState(),
+    lifecycleState:
+      mobileE2EEManager.lifecycleState || E2EE_LIFECYCLE_STATE.UNINITIALIZED,
+    cryptoProviderState: mobileE2EEManager.cryptoProviderState,
+    secureStorageState: mobileE2EEManager.secureStorageState,
+    localKeyState: mobileE2EEManager.localKeyState,
+    serverKeyState: mobileE2EEManager.serverKeyState,
     lastSyncedAt: mobileE2EEManager.lastSyncedAt,
     serverStatus: mobileE2EEManager.serverStatus,
     isDeviceRevoked: mobileE2EEManager.isDeviceRevoked,
@@ -152,6 +175,12 @@ function readManagerSnapshot(): ManagerSnapshot {
 function snapshotsEqual(a: ManagerSnapshot, b: ManagerSnapshot): boolean {
   return (
     a.status === b.status &&
+    a.gateState === b.gateState &&
+    a.lifecycleState === b.lifecycleState &&
+    a.cryptoProviderState === b.cryptoProviderState &&
+    a.secureStorageState === b.secureStorageState &&
+    a.localKeyState === b.localKeyState &&
+    a.serverKeyState === b.serverKeyState &&
     a.lastSyncedAt === b.lastSyncedAt &&
     a.serverStatus === b.serverStatus &&
     a.isDeviceRevoked === b.isDeviceRevoked &&
@@ -488,10 +517,11 @@ export function useE2eeSettings(options: UseE2eeSettingsOptions = {}) {
   const setupIdentity = useCallback(
     async (
       passphrase: string,
+      options?: { recoveryKey?: string },
     ): Promise<{ ok: boolean; status: MobileE2EEStatus; error?: string }> => {
       setSingleActionState("setupIdentity", { loading: true, error: null });
       try {
-        const nextStatus = await mobileE2EEManager.setupIdentity(passphrase);
+        const nextStatus = await mobileE2EEManager.setupIdentity(passphrase, options);
         syncFromManager();
         if (nextStatus === E2EE_STATUS.READY) {
           void messagesStore.redecryptFailed().catch(() => {});
@@ -778,6 +808,33 @@ export function useE2eeSettings(options: UseE2eeSettingsOptions = {}) {
     [deviceId, setSingleActionState],
   );
 
+  const renameDevice = useCallback(
+    async (
+      targetDeviceId: string,
+      deviceName: string,
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const cleanName = String(deviceName || "").trim();
+      if (!cleanName) {
+        const msg = "Device name cannot be empty.";
+        setSingleActionState("renameDevice", { loading: false, error: msg });
+        return { ok: false, error: msg };
+      }
+      setSingleActionState("renameDevice", { loading: true, error: null });
+      try {
+        await renameDeviceApi(targetDeviceId, cleanName);
+        clearDeviceCache();
+        await loadDevicesRef.current();
+        setSingleActionState("renameDevice", { loading: false, error: null });
+        return { ok: true };
+      } catch (err: unknown) {
+        const msg = apiErrorMessage(err, "Failed to rename device.");
+        setSingleActionState("renameDevice", { loading: false, error: msg });
+        return { ok: false, error: msg };
+      }
+    },
+    [setSingleActionState],
+  );
+
   const resyncDeviceKey = useCallback(async (): Promise<{
     ok: boolean;
     error?: string;
@@ -1005,10 +1062,19 @@ export function useE2eeSettings(options: UseE2eeSettingsOptions = {}) {
   return {
     userId: resolvedUserId,
     status: snapshot.status,
+    gateState: snapshot.gateState,
+    lifecycleState: snapshot.lifecycleState,
+    cryptoProviderState: snapshot.cryptoProviderState,
+    secureStorageState: snapshot.secureStorageState,
+    localKeyState: snapshot.localKeyState,
+    serverKeyState: snapshot.serverKeyState,
     statusDisplay,
     isReady: snapshot.status === E2EE_STATUS.READY,
     isRestoreRequired: snapshot.status === E2EE_STATUS.RESTORE_REQUIRED,
-    isNotConfigured: snapshot.status === E2EE_STATUS.NOT_CONFIGURED,
+    isSetupRequired: snapshot.status === E2EE_STATUS.SETUP_REQUIRED,
+    isNotConfigured:
+      snapshot.status === E2EE_STATUS.NOT_CONFIGURED ||
+      snapshot.status === E2EE_STATUS.SETUP_REQUIRED,
     isError:
       snapshot.status === E2EE_STATUS.ERROR ||
       snapshot.status === E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE,
@@ -1054,6 +1120,7 @@ export function useE2eeSettings(options: UseE2eeSettingsOptions = {}) {
     refreshServerStatus,
     resetIdentity,
     revokeDevice,
+    renameDevice,
     resyncDeviceKey,
     initiateDeviceLink,
     pollDeviceLinkStatus,

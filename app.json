@@ -56,11 +56,22 @@
       ],
       "@maplibre/maplibre-react-native",
       "./plugins/withCleartextTraffic",
-      "expo-sharing"
+      "expo-sharing",
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "06037fe2-2687-4b26-a3e7-d7ea4985a81d"
+      }
     }
   }
 }

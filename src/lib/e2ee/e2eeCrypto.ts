@@ -5,8 +5,10 @@ import { pbkdf2, pbkdf2Async } from "@noble/hashes/pbkdf2.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import {
   getCachedExpoCrypto,
+  getCryptoDiagnostics,
   isInsecureDevFallbackActive,
   reprobeExpoCryptoAndPolyfill,
+  type CryptoDiagnostics,
 } from "../polyfills/crypto";
 
 export interface EcPublicJwk {
@@ -20,9 +22,13 @@ export interface EcPrivateJwk extends EcPublicJwk {
   d: string;
 }
 
+export const PROTOCOL_VERSION = 2;
 export const E2EE_ALGORITHM = "ECDH-P256-HKDF-AES-256-GCM";
+export const E2EE_ALGORITHM_V2 = "ECDH-P256-HKDF-AES-256-GCM-V2";
 export const HKDF_SALT_LENGTH = 32;
 export const HKDF_INFO_STRING = "chatty-e2ee-v1";
+export const LINK_HKDF_INFO = "chatty-device-link-v2";
+export const MEDIA_ENVELOPE_PREFIX = "__chatty_media_v2__:";
 export const AES_GCM_IV_BYTES = 12;
 export const PBKDF2_DEFAULT_ITERATIONS = 600_000;
 export const PBKDF2_SALT_BYTES = 16;
@@ -32,15 +38,26 @@ export const CRYPTO_RUNTIME_UNAVAILABLE_CODE = "CRYPTO_RUNTIME_UNAVAILABLE";
 export class CryptoRuntimeError extends Error {
   readonly code = CRYPTO_RUNTIME_UNAVAILABLE_CODE;
   readonly retryable = true;
+  readonly nativeModuleMissing: boolean;
+  readonly diagnosticReason: string | null;
 
-  constructor(message: string) {
+  constructor(
+    message: string,
+    opts?: { nativeModuleMissing?: boolean; diagnosticReason?: string | null },
+  ) {
     super(message);
     this.name = "CryptoRuntimeError";
+    this.nativeModuleMissing = Boolean(opts?.nativeModuleMissing);
+    this.diagnosticReason = opts?.diagnosticReason ?? null;
   }
 }
 
 export const MISSING_SECURE_CRYPTO_MSG =
-  "Secure crypto module missing in this app build. Rebuild the app.";
+  "Secure cryptography is unavailable in this app build. Install a compatible development build.";
+
+export function getMobileCryptoDiagnostics(): CryptoDiagnostics {
+  return getCryptoDiagnostics();
+}
 
 export function isCryptoRuntimeError(err: unknown): boolean {
   if (!err || typeof err !== "object") return false;
@@ -51,6 +68,7 @@ export function isCryptoRuntimeError(err: unknown): boolean {
     msg.includes("getRandomValues must be defined") ||
     msg.includes("Secure random number generator unavailable") ||
     msg.includes("Secure crypto module missing") ||
+    msg.includes("Secure cryptography is unavailable") ||
     msg.includes(CRYPTO_RUNTIME_UNAVAILABLE_CODE)
   );
 }
@@ -352,10 +370,78 @@ export function prioritizeKeyVersions<T extends { version: number }>(
   ];
 }
 
+export function validatePrivateKeyMatchesPublic(
+  privateJwk?: EcPrivateJwk | null,
+  publicJwk?: Partial<EcPublicJwk> | null,
+): boolean {
+  if (!privateJwk?.d || !publicJwk?.x || !publicJwk?.y) return false;
+  try {
+    const privBytes = jwkToPrivateBytes(privateJwk);
+    const pubRaw = p256.getPublicKey(privBytes, false);
+    const derivedX = bytesToB64Url(pubRaw.slice(1, 33));
+    const derivedY = bytesToB64Url(pubRaw.slice(33, 65));
+    return publicKeysMatch({ x: derivedX, y: derivedY }, publicJwk);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Verifies a restored or persisted identity keypair is valid AND can perform
+ * real P-256 ECDH + HKDF-SHA256 + AES-256-GCM AAD encrypt/decrypt operations.
+ */
+export function verifyIdentityKeyUsable(
+  privateJwk?: EcPrivateJwk | null,
+  publicJwk?: Partial<EcPublicJwk> | null,
+): boolean {
+  if (!validatePrivateKeyMatchesPublic(privateJwk, publicJwk)) {
+    return false;
+  }
+  let privBytes: Uint8Array | null = null;
+  let ephPriv: Uint8Array | null = null;
+  let kEnc: Uint8Array | null = null;
+  let kDec: Uint8Array | null = null;
+  try {
+    privBytes = jwkToPrivateBytes(privateJwk!);
+    const pubPoint = jwkToPublicPointBytes(publicJwk as EcPublicJwk);
+    const eph = generateP256KeyPair();
+    ephPriv = eph.privateKeyBytes;
+    kEnc = deriveSharedAesKey(eph.privateKeyBytes, pubPoint);
+    kDec = deriveSharedAesKey(privBytes, eph.publicKeyRaw);
+    const iv = randomIv();
+    const aad = buildEnvelopeAad("verify", "self", 1);
+    const ct = aesGcmEncrypt(kEnc, iv, utf8ToBytes("key-usable-check"), aad);
+    const pt = bytesToUtf8(aesGcmDecrypt(kDec, iv, ct, aad));
+    return pt === "key-usable-check";
+  } catch {
+    return false;
+  } finally {
+    privBytes?.fill(0);
+    ephPriv?.fill(0);
+    kEnc?.fill(0);
+    kDec?.fill(0);
+  }
+}
+
+export function deriveLinkAesKeyV2(
+  privateKeyBytes: Uint8Array,
+  peerPublicPointBytes: Uint8Array,
+): Uint8Array {
+  const sharedPoint = p256.getSharedSecret(privateKeyBytes, peerPublicPointBytes, false);
+  const sharedX = sharedPoint.slice(1, 33);
+  return hkdf(
+    sha256,
+    sharedX,
+    new Uint8Array(HKDF_SALT_LENGTH),
+    utf8ToBytes(LINK_HKDF_INFO),
+    32,
+  );
+}
+
 /**
  * Derives the raw 32-byte ECDH shared secret (X coordinate), matching
  * WebCrypto `subtle.deriveKey({ name: "ECDH" }, priv, { name: "AES-GCM", length: 256 })`
- * used by the web client's device linking flow.
+ * used by the legacy v1 device linking flow.
  */
 export function deriveRawEcdhAesKey(
   privateKeyBytes: Uint8Array,
@@ -388,30 +474,244 @@ export function aesGcmEncrypt(
   keyBytes: Uint8Array,
   ivBytes: Uint8Array,
   plaintextBytes: Uint8Array,
+  aad?: Uint8Array,
 ): Uint8Array {
   if (ivBytes.length !== AES_GCM_IV_BYTES) {
     throw new Error(`Invalid AES-GCM IV length: ${ivBytes.length}`);
   }
-  return gcm(keyBytes, ivBytes).encrypt(plaintextBytes);
+  return (aad ? gcm(keyBytes, ivBytes, aad) : gcm(keyBytes, ivBytes)).encrypt(
+    plaintextBytes,
+  );
 }
 
 export function aesGcmDecrypt(
   keyBytes: Uint8Array,
   ivBytes: Uint8Array,
   ciphertextBytes: Uint8Array,
+  aad?: Uint8Array,
 ): Uint8Array {
   if (ivBytes.length !== AES_GCM_IV_BYTES && ivBytes.length !== 16) {
     throw new Error(`Invalid AES-GCM IV length: ${ivBytes.length}`);
   }
-  return gcm(keyBytes, ivBytes).decrypt(ciphertextBytes);
+  return (aad ? gcm(keyBytes, ivBytes, aad) : gcm(keyBytes, ivBytes)).decrypt(
+    ciphertextBytes,
+  );
 }
 
-function parseBackupEnvelope(envelopeInput: string | Record<string, unknown>): {
-  iterations: number;
-  salt: Uint8Array;
-  iv: Uint8Array;
-  ciphertext: Uint8Array;
+function normAadId(v: unknown): string {
+  if (!v) return "";
+  if (typeof v === "object") {
+    const o = v as { _id?: unknown; id?: unknown };
+    return String(o._id ?? o.id ?? "");
+  }
+  return String(v);
+}
+
+export function buildDmMessageAad(
+  senderId: unknown,
+  receiverId: unknown,
+  senderDeviceId: unknown,
+  keyVersion: unknown,
+): Uint8Array {
+  return utf8ToBytes(
+    `chatty:dm:v2|sender=${normAadId(senderId)}|receiver=${normAadId(receiverId)}|senderDevice=${String(senderDeviceId || "default")}|keyVersion=${Number(keyVersion || 1)}`,
+  );
+}
+
+export function buildEnvelopeAad(
+  userId: unknown,
+  deviceId: unknown,
+  keyVersion: unknown,
+): Uint8Array {
+  return utf8ToBytes(
+    `chatty:env:v2|user=${normAadId(userId)}|device=${String(deviceId || "default")}|keyVersion=${Number(keyVersion || 1)}`,
+  );
+}
+
+export function buildGroupMessageAad(
+  groupId: unknown,
+  senderId: unknown,
+  keyVersion: unknown,
+): Uint8Array {
+  return utf8ToBytes(
+    `chatty:group:v2|group=${normAadId(groupId)}|sender=${normAadId(senderId)}|keyVersion=${Number(keyVersion || 1)}`,
+  );
+}
+
+export function buildMediaAad(mimeType: unknown, byteLength: unknown): Uint8Array {
+  return utf8ToBytes(
+    `chatty:media:v2|mime=${String(mimeType || "application/octet-stream")}|size=${Number(byteLength || 0)}`,
+  );
+}
+
+export function buildLinkAad(userId: unknown): Uint8Array {
+  return utf8ToBytes(`chatty:link:v2|user=${normAadId(userId)}`);
+}
+
+export function sha256Hex(bytes: Uint8Array): string {
+  const digest = sha256(bytes);
+  return Array.from(digest)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+export interface EncryptedMediaMetadata {
+  v: number;
+  mediaKey: string;
+  mediaIv: string;
+  mimeType: string;
+  fileName: string;
+  size: number;
+  cipherSize?: number;
+  cipherSha256?: string;
+  duration?: number | null;
+  kind?: string | null;
+  caption?: string;
+}
+
+export function parseMediaEnvelope(text?: string | null): EncryptedMediaMetadata | null {
+  if (typeof text !== "string" || !text.startsWith(MEDIA_ENVELOPE_PREFIX)) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(text.slice(MEDIA_ENVELOPE_PREFIX.length)) as EncryptedMediaMetadata;
+    if (!parsed || typeof parsed !== "object" || !parsed.mediaKey || !parsed.mediaIv) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function encryptMediaBytes(
+  plainBytes: Uint8Array,
+  options: {
+    mimeType?: string;
+    fileName?: string;
+    duration?: number | null;
+    kind?: string | null;
+    caption?: string;
+  } = {},
+): {
+  encryptedBytes: Uint8Array;
+  metadataString: string;
+  meta: EncryptedMediaMetadata;
 } {
+  const mimeType = options.mimeType || "application/octet-stream";
+  const fileName = options.fileName || "attachment";
+  const mediaKey = randomBytes(32);
+  const mediaIv = randomIv();
+  try {
+    const aad = buildMediaAad(mimeType, plainBytes.byteLength);
+    const encryptedBytes = aesGcmEncrypt(mediaKey, mediaIv, plainBytes, aad);
+    const cipherSha256 = sha256Hex(encryptedBytes);
+    const meta: EncryptedMediaMetadata = {
+      v: 2,
+      mediaKey: bytesToB64(mediaKey),
+      mediaIv: bytesToB64(mediaIv),
+      mimeType,
+      fileName,
+      size: plainBytes.byteLength,
+      cipherSize: encryptedBytes.byteLength,
+      cipherSha256,
+      duration: options.duration ?? null,
+      kind: options.kind ?? null,
+      caption: options.caption ?? "",
+    };
+    return {
+      encryptedBytes,
+      metadataString: `${MEDIA_ENVELOPE_PREFIX}${JSON.stringify(meta)}`,
+      meta,
+    };
+  } finally {
+    mediaKey.fill(0);
+  }
+}
+
+export function decryptMediaBytes(
+  encryptedBytes: Uint8Array,
+  meta: EncryptedMediaMetadata,
+): { bytes: Uint8Array; mimeType: string; fileName: string } {
+  if (!meta?.mediaKey || !meta?.mediaIv) {
+    throw new Error("INVALID_MEDIA_ENVELOPE");
+  }
+  if (meta.cipherSha256) {
+    const actualSha = sha256Hex(encryptedBytes);
+    if (actualSha !== meta.cipherSha256) {
+      throw new Error("MEDIA_INTEGRITY_FAILED");
+    }
+  }
+  const keyBytes = b64ToBytes(meta.mediaKey);
+  try {
+    const aad = buildMediaAad(meta.mimeType, meta.size);
+    const bytes = aesGcmDecrypt(keyBytes, b64ToBytes(meta.mediaIv), encryptedBytes, aad);
+    return {
+      bytes,
+      mimeType: meta.mimeType || "application/octet-stream",
+      fileName: meta.fileName || "attachment",
+    };
+  } finally {
+    keyBytes.fill(0);
+  }
+}
+
+export function computeSafetyNumber(
+  myUserId: string,
+  myPublicJwk?: Partial<EcPublicJwk> | null,
+  peerUserId?: string | null,
+  peerPublicJwk?: Partial<EcPublicJwk> | null,
+): { safetyNumber: string; blocks: string[]; qrPayload: string } | null {
+  if (
+    !myUserId ||
+    !peerUserId ||
+    !myPublicJwk?.x ||
+    !myPublicJwk?.y ||
+    !peerPublicJwk?.x ||
+    !peerPublicJwk?.y
+  ) {
+    return null;
+  }
+
+  const pair = [
+    { userId: String(myUserId), publicJwk: myPublicJwk },
+    { userId: String(peerUserId), publicJwk: peerPublicJwk },
+  ].sort((a, b) => (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0));
+
+  const raw = utf8ToBytes(
+    `chatty-safety-v2|${pair[0].userId}|${pair[0].publicJwk.x}|${pair[0].publicJwk.y}|${pair[1].userId}|${pair[1].publicJwk.x}|${pair[1].publicJwk.y}`,
+  );
+
+  let h = sha256(raw);
+  for (let i = 1; i < 64; i++) {
+    const combined = new Uint8Array(h.length + raw.length);
+    combined.set(h, 0);
+    combined.set(raw, h.length);
+    h = sha256(combined);
+  }
+  const h2 = sha256(h);
+  const buf = new Uint8Array(64);
+  buf.set(h, 0);
+  buf.set(h2, 32);
+
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const blocks: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    const n = dv.getUint32(i * 4, false) % 100000;
+    blocks.push(String(n).padStart(5, "0"));
+  }
+
+  const fp0 = computeKeyFingerprint(pair[0].publicJwk).replace(/\s+/g, "");
+  const fp1 = computeKeyFingerprint(pair[1].publicJwk).replace(/\s+/g, "");
+
+  return {
+    safetyNumber: blocks.join(" "),
+    blocks,
+    qrPayload: `chatty-safety-v2:${pair[0].userId}:${fp0}:${pair[1].userId}:${fp1}`,
+  };
+}
+
+function parseEnvelopeObject(envelopeInput: string | Record<string, unknown>): Record<string, unknown> {
   let env = envelopeInput;
   if (typeof envelopeInput === "string") {
     try {
@@ -420,7 +720,21 @@ function parseBackupEnvelope(envelopeInput: string | Record<string, unknown>): {
       throw new Error("Corrupted E2EE backup envelope.");
     }
   }
-  if (!env || typeof env !== "object" || !env.salt || !env.iv || !env.ciphertext) {
+  if (!env || typeof env !== "object") {
+    throw new Error("Corrupted E2EE backup envelope.");
+  }
+  return env;
+}
+
+function parseBackupEnvelope(envelopeInput: string | Record<string, unknown>): {
+  iterations: number;
+  salt: Uint8Array;
+  iv: Uint8Array;
+  ciphertext: Uint8Array;
+  recoveryEnvelope?: Record<string, unknown> | null;
+} {
+  const env = parseEnvelopeObject(envelopeInput);
+  if (!env.salt || !env.iv || !env.ciphertext) {
     throw new Error("Corrupted E2EE backup envelope.");
   }
   const version = env.version;
@@ -435,11 +749,16 @@ function parseBackupEnvelope(envelopeInput: string | Record<string, unknown>): {
   if (!Number.isFinite(iterations) || iterations < 100_000) {
     throw new Error("Invalid iteration count in backup envelope.");
   }
+  const recoveryEnvelope =
+    env.recoveryEnvelope && typeof env.recoveryEnvelope === "object"
+      ? (env.recoveryEnvelope as Record<string, unknown>)
+      : null;
   return {
     iterations,
     salt: b64ToBytes(String(env.salt)),
     iv: b64ToBytes(String(env.iv)),
     ciphertext: b64ToBytes(String(env.ciphertext)),
+    recoveryEnvelope,
   };
 }
 
@@ -461,6 +780,7 @@ function validateDecryptedBackupJwk(plainBytes: Uint8Array): EcPrivateJwk {
 export function encryptPrivateKeyBackup(
   privateJwk: EcPrivateJwk,
   passphrase: string,
+  options?: { recoveryKey?: string },
 ): { serialized: string; envelope: Record<string, unknown> } {
   if (!privateJwk?.d || !privateJwk?.x || !privateJwk?.y) {
     throw new Error("Invalid private JWK for backup.");
@@ -472,7 +792,9 @@ export function encryptPrivateKeyBackup(
     dkLen: 32,
   });
   const ciphertext = aesGcmEncrypt(key, iv, utf8ToBytes(JSON.stringify(privateJwk)));
-  const envelope = {
+  key.fill(0);
+
+  const envelope: Record<string, unknown> = {
     version: 1,
     algorithm: "AES-256-GCM",
     kdf: "PBKDF2-SHA256",
@@ -481,12 +803,35 @@ export function encryptPrivateKeyBackup(
     iv: bytesToB64(iv),
     ciphertext: bytesToB64(ciphertext),
   };
+
+  const recoverySecret = options?.recoveryKey?.trim();
+  if (recoverySecret && recoverySecret !== passphrase) {
+    const recSalt = randomBytes(PBKDF2_SALT_BYTES);
+    const recIv = randomIv();
+    const recKey = pbkdf2(sha256, utf8ToBytes(recoverySecret), recSalt, {
+      c: PBKDF2_DEFAULT_ITERATIONS,
+      dkLen: 32,
+    });
+    const recCiphertext = aesGcmEncrypt(recKey, recIv, utf8ToBytes(JSON.stringify(privateJwk)));
+    recKey.fill(0);
+    envelope.recoveryEnvelope = {
+      version: 1,
+      algorithm: "AES-256-GCM",
+      kdf: "PBKDF2-SHA256",
+      iterations: PBKDF2_DEFAULT_ITERATIONS,
+      salt: bytesToB64(recSalt),
+      iv: bytesToB64(recIv),
+      ciphertext: bytesToB64(recCiphertext),
+    };
+  }
+
   return { serialized: JSON.stringify(envelope), envelope };
 }
 
 export async function encryptPrivateKeyBackupAsync(
   privateJwk: EcPrivateJwk,
   passphrase: string,
+  options?: { recoveryKey?: string },
 ): Promise<{ serialized: string; envelope: Record<string, unknown> }> {
   if (!privateJwk?.d || !privateJwk?.x || !privateJwk?.y) {
     throw new Error("Invalid private JWK for backup.");
@@ -499,7 +844,9 @@ export async function encryptPrivateKeyBackupAsync(
     asyncTick: 15,
   });
   const ciphertext = aesGcmEncrypt(key, iv, utf8ToBytes(JSON.stringify(privateJwk)));
-  const envelope = {
+  key.fill(0);
+
+  const envelope: Record<string, unknown> = {
     version: 1,
     algorithm: "AES-256-GCM",
     kdf: "PBKDF2-SHA256",
@@ -508,6 +855,29 @@ export async function encryptPrivateKeyBackupAsync(
     iv: bytesToB64(iv),
     ciphertext: bytesToB64(ciphertext),
   };
+
+  const recoverySecret = options?.recoveryKey?.trim();
+  if (recoverySecret && recoverySecret !== passphrase) {
+    const recSalt = randomBytes(PBKDF2_SALT_BYTES);
+    const recIv = randomIv();
+    const recKey = await pbkdf2Async(sha256, utf8ToBytes(recoverySecret), recSalt, {
+      c: PBKDF2_DEFAULT_ITERATIONS,
+      dkLen: 32,
+      asyncTick: 15,
+    });
+    const recCiphertext = aesGcmEncrypt(recKey, recIv, utf8ToBytes(JSON.stringify(privateJwk)));
+    recKey.fill(0);
+    envelope.recoveryEnvelope = {
+      version: 1,
+      algorithm: "AES-256-GCM",
+      kdf: "PBKDF2-SHA256",
+      iterations: PBKDF2_DEFAULT_ITERATIONS,
+      salt: bytesToB64(recSalt),
+      iv: bytesToB64(recIv),
+      ciphertext: bytesToB64(recCiphertext),
+    };
+  }
+
   return { serialized: JSON.stringify(envelope), envelope };
 }
 
@@ -515,39 +885,63 @@ export function decryptPrivateKeyBackup(
   envelopeInput: string | Record<string, unknown>,
   passphrase: string,
 ): EcPrivateJwk {
-  const { iterations, salt, iv, ciphertext } = parseBackupEnvelope(envelopeInput);
+  const { iterations, salt, iv, ciphertext, recoveryEnvelope } =
+    parseBackupEnvelope(envelopeInput);
 
   const key = pbkdf2(sha256, utf8ToBytes(passphrase), salt, {
     c: iterations,
     dkLen: 32,
   });
-  let plainBytes: Uint8Array;
   try {
-    plainBytes = aesGcmDecrypt(key, iv, ciphertext);
-  } catch {
+    const plainBytes = aesGcmDecrypt(key, iv, ciphertext);
+    return validateDecryptedBackupJwk(plainBytes);
+  } catch (err) {
+    if (recoveryEnvelope) {
+      try {
+        return decryptPrivateKeyBackup(recoveryEnvelope, passphrase);
+      } catch {
+        // fall through to consistent error below
+      }
+    }
+    if (err instanceof Error && err.message.includes("valid EC P-256 JWK")) {
+      throw err;
+    }
     throw new Error("Invalid recovery key or passphrase.");
+  } finally {
+    key.fill(0);
   }
-  return validateDecryptedBackupJwk(plainBytes);
 }
 
 export async function decryptPrivateKeyBackupAsync(
   envelopeInput: string | Record<string, unknown>,
   passphrase: string,
 ): Promise<EcPrivateJwk> {
-  const { iterations, salt, iv, ciphertext } = parseBackupEnvelope(envelopeInput);
+  const { iterations, salt, iv, ciphertext, recoveryEnvelope } =
+    parseBackupEnvelope(envelopeInput);
 
   const key = await pbkdf2Async(sha256, utf8ToBytes(passphrase), salt, {
     c: iterations,
     dkLen: 32,
     asyncTick: 15,
   });
-  let plainBytes: Uint8Array;
   try {
-    plainBytes = aesGcmDecrypt(key, iv, ciphertext);
-  } catch {
+    const plainBytes = aesGcmDecrypt(key, iv, ciphertext);
+    return validateDecryptedBackupJwk(plainBytes);
+  } catch (err) {
+    if (recoveryEnvelope) {
+      try {
+        return await decryptPrivateKeyBackupAsync(recoveryEnvelope, passphrase);
+      } catch {
+        // fall through to consistent error below
+      }
+    }
+    if (err instanceof Error && err.message.includes("valid EC P-256 JWK")) {
+      throw err;
+    }
     throw new Error("Invalid recovery key or passphrase.");
+  } finally {
+    key.fill(0);
   }
-  return validateDecryptedBackupJwk(plainBytes);
 }
 
 export function computeKeyFingerprint(publicJwk?: Partial<EcPublicJwk> | null): string {
@@ -584,19 +978,28 @@ export function assertCryptoReady(opts?: { reprobe?: boolean }): void {
   if (opts?.reprobe) {
     reprobeExpoCryptoAndPolyfill();
   }
+  const diag = getCryptoDiagnostics();
   if (isDev && !selfTestBootLogged && process.env.NODE_ENV !== "test") {
     selfTestBootLogged = true;
     console.info("[Crypto SelfTest Pre-Check]", {
       typeofCrypto: typeof globalThis.crypto,
       typeofGetRandomValues: typeof globalThis.crypto?.getRandomValues,
       typeofRandomUUID: typeof globalThis.crypto?.randomUUID,
+      csprngSource: diag.csprngSource,
+      nativeModuleMissing: diag.nativeModuleMissing,
+      failureCode: diag.failureCode,
     });
   }
 
   try {
     if (typeof globalThis.crypto?.getRandomValues !== "function") {
+      const reason = diag.failureReason || "crypto.getRandomValues must be defined.";
       throw new CryptoRuntimeError(
-        "CRYPTO_RUNTIME_UNAVAILABLE: crypto.getRandomValues must be defined.",
+        `${CRYPTO_RUNTIME_UNAVAILABLE_CODE}: ${reason}`,
+        {
+          nativeModuleMissing: diag.nativeModuleMissing,
+          diagnosticReason: reason,
+        },
       );
     }
     const probe = new Uint8Array(32);
@@ -604,33 +1007,62 @@ export function assertCryptoReady(opts?: { reprobe?: boolean }): void {
     if (probe.length !== 32 || probe.every((b) => b === 0)) {
       throw new CryptoRuntimeError(
         "CRYPTO_RUNTIME_UNAVAILABLE: crypto.getRandomValues produced invalid output.",
+        {
+          nativeModuleMissing: diag.nativeModuleMissing,
+          diagnosticReason: "CSPRNG returned all-zero buffer",
+        },
       );
     }
     if (isInsecureDevFallbackActive()) {
-      throw new CryptoRuntimeError(MISSING_SECURE_CRYPTO_MSG);
+      const postDiag = getCryptoDiagnostics();
+      const detail = postDiag.failureReason ? ` (${postDiag.failureReason})` : "";
+      throw new CryptoRuntimeError(
+        postDiag.nativeModuleMissing
+          ? `${MISSING_SECURE_CRYPTO_MSG}${detail}`
+          : `${CRYPTO_RUNTIME_UNAVAILABLE_CODE}: ${postDiag.failureReason || MISSING_SECURE_CRYPTO_MSG}`,
+        {
+          nativeModuleMissing: postDiag.nativeModuleMissing,
+          diagnosticReason: postDiag.failureReason,
+        },
+      );
     }
 
     const msg = "chatty-e2ee-selftest";
     const key = randomBytes(32);
     const iv = randomIv();
-    const ct = aesGcmEncrypt(key, iv, utf8ToBytes(msg));
-    const pt = bytesToUtf8(aesGcmDecrypt(key, iv, ct));
+    const aad = buildDmMessageAad("self", "peer", "probe-dev", 1);
+    const ct = aesGcmEncrypt(key, iv, utf8ToBytes(msg), aad);
+    const pt = bytesToUtf8(aesGcmDecrypt(key, iv, ct, aad));
     if (pt !== msg) {
       throw new CryptoRuntimeError(
         "CRYPTO_RUNTIME_UNAVAILABLE: AES-256-GCM self-test roundtrip mismatch.",
+        { diagnosticReason: "AES-256-GCM roundtrip mismatch" },
+      );
+    }
+    let aadMismatchRejected = false;
+    try {
+      aesGcmDecrypt(key, iv, ct, buildDmMessageAad("self", "peer", "wrong-dev", 1));
+    } catch {
+      aadMismatchRejected = true;
+    }
+    if (!aadMismatchRejected) {
+      throw new CryptoRuntimeError(
+        "CRYPTO_RUNTIME_UNAVAILABLE: AES-256-GCM AAD verification failed.",
+        { diagnosticReason: "AES-256-GCM AAD mismatch accepted" },
       );
     }
     const tampered = new Uint8Array(ct);
     tampered[0] ^= 0xff;
     let tamperRejected = false;
     try {
-      aesGcmDecrypt(key, iv, tampered);
+      aesGcmDecrypt(key, iv, tampered, aad);
     } catch {
       tamperRejected = true;
     }
     if (!tamperRejected) {
       throw new CryptoRuntimeError(
         "CRYPTO_RUNTIME_UNAVAILABLE: AES-256-GCM tag verification failed.",
+        { diagnosticReason: "AES-256-GCM tampered tag accepted" },
       );
     }
 
@@ -645,12 +1077,26 @@ export function assertCryptoReady(opts?: { reprobe?: boolean }): void {
     ) {
       throw new CryptoRuntimeError(
         "CRYPTO_RUNTIME_UNAVAILABLE: P-256 ECDH self-test derivation mismatch.",
+        { diagnosticReason: "ECDH/HKDF shared key mismatch" },
+      );
+    }
+
+    // Fast PBKDF2-SHA256 + SHA-256 smoke check (full backups use 600,000 iterations)
+    const pbkdfProbe = pbkdf2(sha256, utf8ToBytes("selftest"), iv, { c: 1, dkLen: 32 });
+    if (pbkdfProbe.length !== 32) {
+      throw new CryptoRuntimeError(
+        "CRYPTO_RUNTIME_UNAVAILABLE: PBKDF2-SHA256 self-test failed.",
+        { diagnosticReason: "PBKDF2-SHA256 produced invalid key length" },
       );
     }
   } catch (err: unknown) {
     if (err instanceof CryptoRuntimeError) throw err;
     const msg = err instanceof Error ? err.message : String(err || "unknown error");
-    throw new CryptoRuntimeError(`${CRYPTO_RUNTIME_UNAVAILABLE_CODE}: ${msg}`);
+    const postDiag = getCryptoDiagnostics();
+    throw new CryptoRuntimeError(`${CRYPTO_RUNTIME_UNAVAILABLE_CODE}: ${msg}`, {
+      nativeModuleMissing: postDiag.nativeModuleMissing,
+      diagnosticReason: msg,
+    });
   }
 }
 

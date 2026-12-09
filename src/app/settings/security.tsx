@@ -13,7 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Text, fonts, usePalette, secondaryFonts } from "../../components/ui";
+import { usePalette, fonts, secondaryFonts } from "../../components/ui";
 import {
   ActionButton,
   Banner,
@@ -40,6 +40,9 @@ import {
 import {
   getRegisteredDevicesApi,
   getUserPublicKeyApi,
+  renameDeviceApi,
+  revokeDeviceApi,
+  type DeviceRecord,
 } from "../../lib/e2ee/e2ee.api";
 import {
   b64ToBytes,
@@ -47,16 +50,50 @@ import {
   formatShortFingerprint,
   publicKeysMatch,
 } from "../../lib/e2ee/e2eeCrypto";
-import { getDeviceId } from "../../lib/e2ee/e2eeDevice";
+import { clearDeviceCache, getDeviceId } from "../../lib/e2ee/e2eeDevice";
 import {
   E2EE_STATUS,
+  SECURE_STORAGE_UNAVAILABLE_CODE,
+  SECURE_STORAGE_UNAVAILABLE_UI_MSG,
   getE2EEStatusDisplay,
   mobileE2EEManager,
 } from "../../lib/e2ee/e2eeManager";
 import { messagesStore } from "../../lib/messages/messagesStore";
-import { isInsecureDevFallbackActive } from "../../lib/polyfills/crypto";
+import {
+  getCryptoDiagnostics,
+  isInsecureDevFallbackActive,
+  type CryptoDiagnostics,
+} from "../../lib/polyfills/crypto";
 import { notificationSocket } from "../../lib/realtime/notificationSocket";
 import { tokenStorage } from "../../lib/storage/tokenStorage";
+
+function StatusIndicator({
+  icon,
+  color,
+  label,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  color: string;
+  label: string;
+}) {
+  return (
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={label}
+      style={{
+        width: 28,
+        height: 28,
+        borderRadius: RADIUS.full,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: alpha(color, 0.12),
+      }}
+    >
+      <Ionicons name={icon} size={16} color={color} />
+    </View>
+  );
+}
 
 export default function Security() {
   const router = useRouter();
@@ -72,12 +109,23 @@ export default function Security() {
   const mountedRef = useRef(true);
 
   const [e2eeStatus, setE2eeStatus] = useState(mobileE2EEManager.status);
+  const [cryptoDiag, setCryptoDiag] = useState<CryptoDiagnostics>(() =>
+    getCryptoDiagnostics(),
+  );
   const [e2eeDiag, setE2eeDiag] = useState<{
     deviceId: string;
-    localFingerprint: string;
-    serverFingerprint: string;
+    localFingerprint: string | null;
+    localUnavailableReason: string | null;
+    serverFingerprint: string | null;
+    serverKeyStatusLabel: string;
+    serverChecked: boolean;
     keysMatch: boolean;
     revoked: boolean;
+    lifecycleState: string;
+    cryptoProviderLabel: string;
+    secureStorageLabel: string;
+    localKeyLabel: string;
+    overallLabel: string;
     lastError: string | null;
     lastErrorCode: string | null;
   } | null>(null);
@@ -86,11 +134,12 @@ export default function Security() {
   const [resyncingKeys, setResyncingKeys] = useState(false);
   const [e2eeFeedback, setE2eeFeedback] = useState<string | undefined>();
   const [e2eeError, setE2eeError] = useState<string | undefined>();
-  const [linkPinDisplay, setLinkPinDisplay] = useState<string | null>(null);
-  const [linkSessionId, setLinkSessionId] = useState<string | null>(null);
-  const [approvePinInput, setApprovePinInput] = useState("");
   const [recoveryInput, setRecoveryInput] = useState("");
   const [e2eeBusy, setE2eeBusy] = useState(false);
+  const [registeredDevices, setRegisteredDevices] = useState<DeviceRecord[]>([]);
+  const [renamingDeviceId, setRenamingDeviceId] = useState<string | null>(null);
+  const [renameDeviceInput, setRenameDeviceInput] = useState("");
+  const [deviceActionBusyId, setDeviceActionBusyId] = useState<string | null>(null);
 
   const isDevBuild = typeof __DEV__ !== "undefined" && __DEV__;
 
@@ -129,32 +178,115 @@ export default function Security() {
     }
     if (!mountedRef.current) return;
     setE2eeStatus(mobileE2EEManager.status);
+    const latestCryptoDiag = getCryptoDiagnostics();
+    setCryptoDiag(latestCryptoDiag);
 
     try {
       const devId = await getDeviceId();
+      let devicesFetchErr: string | null = null;
+      let userPubFetchErr: string | null = null;
       const [devices, userPub] = await Promise.all([
-        getRegisteredDevicesApi().catch(() => []),
+        getRegisteredDevicesApi().catch((err: unknown) => {
+          devicesFetchErr = apiErrorMessage(err, "Device check failed");
+          return null;
+        }),
         uid
-          ? getUserPublicKeyApi(uid).catch(() => null)
+          ? getUserPublicKeyApi(uid).catch((err: unknown) => {
+              userPubFetchErr = apiErrorMessage(err, "Public key check failed");
+              return null;
+            })
           : Promise.resolve(null),
       ]);
-      const serverDev = devices.find((d) => d.deviceId === devId);
+      const serverDev = Array.isArray(devices)
+        ? devices.find((d) => d.deviceId === devId)
+        : undefined;
       const serverPubJwk = serverDev?.publicKey || userPub?.publicKey || null;
       const localPubJwk = mobileE2EEManager.me?.publicJwk || null;
+      const localFp = formatShortFingerprint(localPubJwk) || null;
+      const serverFp = formatShortFingerprint(serverPubJwk) || null;
+      const keysMatch = Boolean(
+        localPubJwk && serverPubJwk && publicKeysMatch(localPubJwk, serverPubJwk),
+      );
+      const serverCheckFailed =
+        mobileE2EEManager.serverKeyState === "verification_failed" ||
+        Boolean(devicesFetchErr && userPubFetchErr) ||
+        Boolean(localPubJwk && serverPubJwk && !keysMatch);
+      const serverChecked =
+        Boolean(serverPubJwk) ||
+        mobileE2EEManager.serverKeyState === "registered" ||
+        mobileE2EEManager.serverKeyState === "not_registered" ||
+        (!devicesFetchErr && !userPubFetchErr && Boolean(uid));
+
+      const cryptoProviderLabel = latestCryptoDiag.available
+        ? "Available"
+        : latestCryptoDiag.nativeModuleMissing ||
+            mobileE2EEManager.cryptoProviderState === "unavailable"
+          ? "Unavailable"
+          : "Initialization failed";
+
+      const secureStorageLabel =
+        mobileE2EEManager.secureStorageState === "available"
+          ? "Available"
+          : mobileE2EEManager.secureStorageState === "verification_failed"
+            ? "Verification failed"
+            : "Unavailable";
+
+      const localKeyLabel =
+        mobileE2EEManager.localKeyState === "generated"
+          ? "Generated"
+          : mobileE2EEManager.localKeyState === "restored"
+            ? "Restored"
+            : mobileE2EEManager.localKeyState === "invalid"
+              ? "Invalid"
+              : "Missing";
+
+      const localUnavailableReason = localFp
+        ? null
+        : mobileE2EEManager.cryptoProviderState !== "available"
+          ? "crypto provider unavailable"
+          : mobileE2EEManager.secureStorageState === "unavailable"
+            ? "secure storage unavailable"
+            : mobileE2EEManager.localKeyState === "invalid"
+              ? "stored key invalid"
+              : mobileE2EEManager.status === E2EE_STATUS.RESTORE_REQUIRED
+                ? "restore or device link needed"
+                : "key not generated";
+
+      const serverKeyStatusLabel = !serverChecked
+        ? "Checking..."
+        : serverCheckFailed
+          ? "Verification failed"
+          : serverFp
+            ? `Registered (${serverFp})`
+            : "Not registered";
+
+      const overallLabel =
+        mobileE2EEManager.status === E2EE_STATUS.READY
+          ? "Ready"
+          : mobileE2EEManager.status === E2EE_STATUS.ERROR ||
+              mobileE2EEManager.status === E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE ||
+              mobileE2EEManager.status === E2EE_STATUS.RESTORE_REQUIRED
+            ? "Error"
+            : "Initializing";
+
       if (!mountedRef.current) return;
+      setRegisteredDevices(Array.isArray(devices) ? devices : []);
       setE2eeDiag({
         deviceId: devId,
-        localFingerprint: formatShortFingerprint(localPubJwk) || "Unavailable",
-        serverFingerprint:
-          formatShortFingerprint(serverPubJwk) || "Not registered",
-        keysMatch: Boolean(
-          localPubJwk &&
-          serverPubJwk &&
-          publicKeysMatch(localPubJwk, serverPubJwk),
-        ),
+        localFingerprint: localFp,
+        localUnavailableReason,
+        serverFingerprint: serverFp,
+        serverKeyStatusLabel,
+        serverChecked,
+        keysMatch,
         revoked: Boolean(
           mobileE2EEManager.isDeviceRevoked || serverDev?.isRevoked,
         ),
+        lifecycleState: mobileE2EEManager.lifecycleState,
+        cryptoProviderLabel,
+        secureStorageLabel,
+        localKeyLabel,
+        overallLabel,
         lastError: mobileE2EEManager.lastError,
         lastErrorCode: mobileE2EEManager.lastErrorCode,
       });
@@ -263,116 +395,6 @@ export default function Security() {
     }
   };
 
-  useEffect(() => {
-    if (!linkSessionId) return;
-
-    const completeLinkUi = async () => {
-      await messagesStore.redecryptFailed().catch(() => {});
-      if (!mountedRef.current) return;
-      setLinkPinDisplay(null);
-      setLinkSessionId(null);
-      setE2eeError(undefined);
-      setE2eeFeedback("Device linked! Encryption keys are active.");
-      await loadE2eeDiagnostics();
-    };
-
-    const unsubSocket = notificationSocket.subscribe({
-      onE2EEDeviceLinkConnecting: (payload) => {
-        if (payload?.linkSessionId && payload.linkSessionId !== linkSessionId)
-          return;
-        if (mountedRef.current) {
-          setE2eeFeedback("Trusted device connected. Exchanging keys...");
-        }
-      },
-      onE2EEDeviceLinkApproved: (payload) => {
-        if (payload?.linkSessionId && payload.linkSessionId !== linkSessionId)
-          return;
-        if (!payload?.encryptedPayload) return;
-        void mobileE2EEManager
-          .consumeDeviceLinkPayload(payload.encryptedPayload)
-          .then(() => completeLinkUi())
-          .catch((e: unknown) => {
-            if (mountedRef.current) {
-              setE2eeError(
-                apiErrorMessage(e, "Failed to import linked encryption keys."),
-              );
-            }
-          });
-      },
-      onE2EEDeviceLinkCancelled: (payload) => {
-        if (payload?.linkSessionId && payload.linkSessionId !== linkSessionId)
-          return;
-        if (mountedRef.current) {
-          setLinkPinDisplay(null);
-          setLinkSessionId(null);
-          setE2eeError("Device linking session was cancelled.");
-        }
-      },
-    });
-
-    const pollTimer = setInterval(() => {
-      void mobileE2EEManager
-        .pollDeviceLinkStatus(linkSessionId)
-        .then((res) => {
-          if (res.ready) {
-            void completeLinkUi();
-          } else if (res.status === "expired" || res.status === "cancelled") {
-            if (mountedRef.current) {
-              setLinkPinDisplay(null);
-              setLinkSessionId(null);
-              setE2eeError(
-                res.status === "expired"
-                  ? "Linking PIN expired. Generate a new PIN to try again."
-                  : "Device linking session was cancelled.",
-              );
-            }
-          }
-        })
-        .catch(() => {});
-    }, 2500);
-
-    return () => {
-      unsubSocket();
-      clearInterval(pollTimer);
-    };
-  }, [linkSessionId, loadE2eeDiagnostics]);
-
-  const handleStartDeviceLink = async () => {
-    if (e2eeBusy) return;
-    setE2eeBusy(true);
-    setE2eeError(undefined);
-    setE2eeFeedback(undefined);
-    try {
-      const uid = await resolveActiveUserId();
-      if (uid && !mobileE2EEManager.currentUserId) {
-        mobileE2EEManager.currentUserId = uid;
-      }
-      const session = await mobileE2EEManager.initiateDeviceLink();
-      if (!mountedRef.current) return;
-      setLinkSessionId(session.linkSessionId);
-      setLinkPinDisplay(session.linkingPin);
-      setE2eeFeedback(
-        `Enter PIN ${session.linkingPin} on your existing trusted device.`,
-      );
-    } catch (e: unknown) {
-      if (mountedRef.current) {
-        setE2eeError(apiErrorMessage(e, "Could not start device linking"));
-      }
-    } finally {
-      if (mountedRef.current) setE2eeBusy(false);
-    }
-  };
-
-  const handleCancelDeviceLink = async () => {
-    const activeId = linkSessionId;
-    setLinkPinDisplay(null);
-    setLinkSessionId(null);
-    setE2eeFeedback(undefined);
-    await mobileE2EEManager
-      .cancelDeviceLink(activeId || undefined)
-      .catch(() => {});
-  };
-
   const handleRetryInit = async () => {
     if (retryingInit) return;
     setRetryingInit(true);
@@ -406,61 +428,6 @@ export default function Security() {
     }
   };
 
-  const handlePollDeviceLink = async () => {
-    if (e2eeBusy) return;
-    setE2eeBusy(true);
-    setE2eeError(undefined);
-    try {
-      const res = await mobileE2EEManager.pollDeviceLinkStatus(
-        linkSessionId || undefined,
-      );
-      if (res.ready) {
-        setLinkPinDisplay(null);
-        setLinkSessionId(null);
-        await messagesStore.redecryptFailed();
-        setE2eeFeedback("Device linked! Encryption keys restored.");
-        await loadE2eeDiagnostics();
-      } else if (res.status === "expired" || res.status === "cancelled") {
-        setLinkPinDisplay(null);
-        setLinkSessionId(null);
-        setE2eeError(
-          res.status === "expired"
-            ? "Linking PIN expired. Generate a new PIN to try again."
-            : "Device linking session was cancelled.",
-        );
-      } else {
-        setE2eeFeedback(`Link status: ${res.status}`);
-      }
-    } catch (e: unknown) {
-      setE2eeError(apiErrorMessage(e, "Failed to check link status"));
-    } finally {
-      if (mountedRef.current) setE2eeBusy(false);
-    }
-  };
-
-  const handleApproveDeviceLink = async () => {
-    if (e2eeStatus !== E2EE_STATUS.READY) {
-      setE2eeError(
-        "Restore or link your encryption keys on this device before approving another device.",
-      );
-      return;
-    }
-    const cleanPin = approvePinInput.trim().replace(/[\s-]+/g, "");
-    if (!cleanPin || e2eeBusy) return;
-    setE2eeBusy(true);
-    setE2eeError(undefined);
-    setE2eeFeedback(undefined);
-    try {
-      await mobileE2EEManager.approveDeviceLink({ linkingPin: cleanPin });
-      setApprovePinInput("");
-      setE2eeFeedback("Approved new device link.");
-    } catch (e: unknown) {
-      setE2eeError(apiErrorMessage(e, "Could not approve linking PIN"));
-    } finally {
-      if (mountedRef.current) setE2eeBusy(false);
-    }
-  };
-
   const handleRestoreFromRecovery = async () => {
     const cleanKey = recoveryInput.trim();
     if (!cleanKey || e2eeBusy) return;
@@ -486,10 +453,52 @@ export default function Security() {
     }
   };
 
+  const handleRenameDevice = async (deviceId: string) => {
+    const cleanName = renameDeviceInput.trim();
+    if (!cleanName || deviceActionBusyId) return;
+    setDeviceActionBusyId(deviceId);
+    setE2eeError(undefined);
+    setE2eeFeedback(undefined);
+    try {
+      await renameDeviceApi(deviceId, cleanName);
+      clearDeviceCache();
+      setRenamingDeviceId(null);
+      setRenameDeviceInput("");
+      setE2eeFeedback(`Device renamed to "${cleanName}".`);
+      await loadE2eeDiagnostics();
+    } catch (e: unknown) {
+      setE2eeError(apiErrorMessage(e, "Failed to rename device."));
+    } finally {
+      if (mountedRef.current) setDeviceActionBusyId(null);
+    }
+  };
+
+  const handleRevokeTrustedDevice = async (deviceId: string) => {
+    if (deviceActionBusyId) return;
+    setDeviceActionBusyId(deviceId);
+    setE2eeError(undefined);
+    setE2eeFeedback(undefined);
+    try {
+      await revokeDeviceApi(deviceId);
+      clearDeviceCache();
+      setE2eeFeedback("Device access revoked. Future encrypted messages exclude it.");
+      await loadE2eeDiagnostics();
+    } catch (e: unknown) {
+      setE2eeError(apiErrorMessage(e, "Failed to revoke device."));
+    } finally {
+      if (mountedRef.current) setDeviceActionBusyId(null);
+    }
+  };
+
   const e2eeDisplay = getE2EEStatusDisplay(e2eeStatus);
+  const cryptoFallbackActive = isInsecureDevFallbackActive();
   const isMissingSecureCrypto =
-    e2eeStatus === E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE ||
-    isInsecureDevFallbackActive();
+    (e2eeStatus === E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE &&
+      (cryptoDiag.nativeModuleMissing || !cryptoDiag.available || cryptoFallbackActive)) ||
+    (e2eeStatus !== E2EE_STATUS.READY && cryptoFallbackActive);
+  const isSecureStorageUnavailable =
+    mobileE2EEManager.lastErrorCode === SECURE_STORAGE_UNAVAILABLE_CODE ||
+    e2eeDiag?.lastErrorCode === SECURE_STORAGE_UNAVAILABLE_CODE;
   const e2eeToneColor =
     e2eeDisplay.tone === "success"
       ? SUCCESS
@@ -499,7 +508,38 @@ export default function Security() {
           ? DANGER
           : p.muted;
   const technicalError =
-    e2eeError || mobileE2EEManager.lastError || e2eeDiag?.lastError || null;
+    e2eeError ||
+    mobileE2EEManager.lastError ||
+    e2eeDiag?.lastError ||
+    cryptoDiag.failureReason ||
+    null;
+
+  const twoFactorStatusLabel =
+    twoFA === true
+      ? "Two-factor protection is enabled"
+      : twoFA === false
+        ? "Recommended"
+        : loadingStatus
+          ? "Checking two-factor status"
+          : "Two-factor status unavailable";
+  const twoFactorStatusIcon =
+    twoFA === true
+      ? "checkmark-circle"
+      : twoFA === false
+        ? "alert-circle"
+        : "time-outline";
+  const twoFactorStatusColor =
+    twoFA === true ? p.online : twoFA === false ? WARN : p.muted;
+  const e2eeStatusIcon =
+    e2eeStatus === E2EE_STATUS.READY
+      ? "shield-checkmark"
+      : e2eeToneColor === DANGER
+        ? "alert-circle"
+        : e2eeToneColor === WARN
+          ? "shield-outline"
+          : "time-outline";
+  const e2eeStatusColor =
+    e2eeStatus === E2EE_STATUS.READY ? p.online : e2eeToneColor;
 
   return (
     <SafeAreaView style={s.safe} edges={["top"]}>
@@ -554,26 +594,10 @@ export default function Security() {
             label="Two-factor authentication"
             sub="Adds a verification step at sign-in"
             right={
-              <HeaderPill
-                icon={
-                  twoFA === true
-                    ? "checkmark-circle"
-                    : twoFA === false
-                      ? "alert-circle"
-                      : "time-outline"
-                }
-                label={
-                  twoFA === null
-                    ? loadingStatus
-                      ? "Checking"
-                      : "Unavailable"
-                    : twoFA
-                      ? "Protected"
-                      : "Recommended"
-                }
-                color={
-                  twoFA === true ? SUCCESS : twoFA === false ? WARN : p.muted
-                }
+              <StatusIndicator
+                icon={twoFactorStatusIcon}
+                color={twoFactorStatusColor}
+                label={twoFactorStatusLabel}
               />
             }
           />
@@ -582,16 +606,10 @@ export default function Security() {
             label="Encrypted messaging"
             sub="End-to-end encryption on this device"
             right={
-              <HeaderPill
-                icon={
-                  e2eeStatus === E2EE_STATUS.READY
-                    ? "checkmark-circle"
-                    : e2eeToneColor === DANGER
-                      ? "alert-circle"
-                      : "time-outline"
-                }
+              <StatusIndicator
+                icon={e2eeStatusIcon}
+                color={e2eeStatusColor}
                 label={e2eeDisplay.label}
-                color={e2eeToneColor}
               />
             }
           />
@@ -763,12 +781,21 @@ export default function Security() {
           <>
             <Banner
               tone="danger"
-              text="App build is missing secure crypto, rebuild required"
+              text="Secure cryptography is unavailable in this app build. Install a compatible development build."
             />
             <Gap size={20} />
           </>
         )}
-        {!!e2eeError && !isMissingSecureCrypto && (
+        {!isMissingSecureCrypto && isSecureStorageUnavailable && (
+          <>
+            <Banner
+              tone="danger"
+              text={SECURE_STORAGE_UNAVAILABLE_UI_MSG}
+            />
+            <Gap size={20} />
+          </>
+        )}
+        {!!e2eeError && !isMissingSecureCrypto && !isSecureStorageUnavailable && (
           <>
             <Banner tone="danger" text={e2eeError} />
             <Gap size={20} />
@@ -786,30 +813,51 @@ export default function Security() {
             label="Key status"
             sub={
               isMissingSecureCrypto
-                ? "App build is missing secure crypto, rebuild required"
-                : e2eeStatus === E2EE_STATUS.READY
-                  ? "Device keys are active and synced"
-                  : e2eeStatus === E2EE_STATUS.RESTORE_REQUIRED
-                    ? "Link from another device or enter your recovery key"
-                    : e2eeStatus === E2EE_STATUS.ERROR
-                      ? "Encryption encountered an error on this device"
-                      : "Initializing encryption on this device"
+                ? "Secure cryptography is unavailable in this app build. Install a compatible development build."
+                : isSecureStorageUnavailable
+                  ? SECURE_STORAGE_UNAVAILABLE_UI_MSG
+                  : e2eeStatus === E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE
+                    ? technicalError || "Cryptographic self-test failed on this device"
+                    : e2eeStatus === E2EE_STATUS.READY
+                      ? e2eeDiag?.keysMatch
+                        ? "Verified · Device keys are active and synced"
+                        : "Device keys active (verifying server sync)"
+                      : e2eeStatus === E2EE_STATUS.RESTORE_REQUIRED
+                        ? "Link from another device or enter your recovery key"
+                        : e2eeStatus === E2EE_STATUS.ERROR
+                          ? technicalError || "Encryption encountered an error on this device"
+                          : "Initializing encryption on this device"
             }
             right={
-              <View
-                style={[
-                  localStyles.activePill,
-                  { backgroundColor: alpha(e2eeToneColor, 0.14) },
-                ]}
-              >
-                <SairaText
-                  style={[localStyles.activeText, { color: e2eeToneColor }]}
-                >
-                  {e2eeDisplay.label}
-                </SairaText>
-              </View>
+              <StatusIndicator
+                icon={e2eeStatusIcon}
+                color={e2eeStatusColor}
+                label={e2eeDisplay.label}
+              />
             }
           />
+          {e2eeStatus === E2EE_STATUS.READY && !!e2eeDiag && (
+            <>
+              <Setting
+                icon="key-outline"
+                label="Local key fingerprint"
+                sub={
+                  e2eeDiag.localFingerprint ||
+                  `Unavailable (${e2eeDiag.localUnavailableReason || "unknown"})`
+                }
+              />
+              <Setting
+                icon="cloud-done-outline"
+                label="Server key"
+                sub={e2eeDiag.serverKeyStatusLabel}
+              />
+              <Setting
+                icon="hardware-chip-outline"
+                label="Device ID"
+                sub={e2eeDiag.deviceId}
+              />
+            </>
+          )}
           {(e2eeStatus === E2EE_STATUS.ERROR ||
             e2eeStatus === E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE ||
             e2eeStatus === E2EE_STATUS.RESTORE_REQUIRED) && (
@@ -824,42 +872,13 @@ export default function Security() {
           )}
           {!isMissingSecureCrypto && (
             <>
-              {linkPinDisplay ? (
-                <View style={localStyles.e2eeFormWrap}>
-                  <Setting
-                    icon="qr-code-outline"
-                    label={`Linking PIN: ${linkPinDisplay}`}
-                    sub="Approve this PIN on your trusted device (auto-updates automatically)"
-                  />
-                  <View style={{ flexDirection: "row", gap: 8 }}>
-                    <View style={{ flex: 1 }}>
-                      <ActionButton
-                        label="Check status"
-                        icon="refresh-outline"
-                        variant="ghost"
-                        onPress={handlePollDeviceLink}
-                        loading={e2eeBusy}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <ActionButton
-                        label="Cancel"
-                        icon="close-circle-outline"
-                        variant="ghost"
-                        onPress={handleCancelDeviceLink}
-                      />
-                    </View>
-                  </View>
-                </View>
-              ) : (
-                <NavRow
-                  icon="link-outline"
-                  label="Link this device"
-                  sub="Generate a 6-digit PIN to import keys from another device"
-                  onPress={handleStartDeviceLink}
-                />
-              )}
-              {e2eeStatus === E2EE_STATUS.READY ? (
+              <NavRow
+                icon="phone-portrait-outline"
+                label="Trusted devices"
+                sub="View and manage approved phones and browsers"
+                onPress={() => go("/settings/trusted-devices")}
+              />
+              {e2eeStatus === E2EE_STATUS.RESTORE_REQUIRED ? (
                 <View
                   style={[
                     localStyles.e2eeFormWrap,
@@ -870,54 +889,23 @@ export default function Security() {
                   ]}
                 >
                   <Field
-                    label="Approve another device"
-                    placeholder="Enter 6-digit linking PIN"
-                    value={approvePinInput}
-                    onChangeText={setApprovePinInput}
-                    keyboardType="number-pad"
+                    label="Use saved backup phrase"
+                    placeholder="Enter backup phrase"
+                    value={recoveryInput}
+                    onChangeText={setRecoveryInput}
+                    autoCapitalize="none"
+                    autoCorrect={false}
                   />
                   <ActionButton
-                    label="Approve PIN"
-                    icon="checkmark-circle-outline"
+                    label="Restore access"
+                    icon="key-outline"
                     variant="ghost"
-                    disabled={!approvePinInput.trim() || e2eeBusy}
+                    disabled={!recoveryInput.trim() || e2eeBusy}
                     loading={e2eeBusy}
-                    onPress={handleApproveDeviceLink}
+                    onPress={handleRestoreFromRecovery}
                   />
                 </View>
-              ) : (
-                <Setting
-                  icon="lock-closed-outline"
-                  label="Approve another device"
-                  sub="Unavailable until this device's encryption keys are restored or linked and active."
-                />
-              )}
-              <View
-                style={[
-                  localStyles.e2eeFormWrap,
-                  {
-                    borderTopWidth: StyleSheet.hairlineWidth,
-                    borderTopColor: p.line,
-                  },
-                ]}
-              >
-                <Field
-                  label="Restore from recovery key"
-                  placeholder="Paste recovery key"
-                  value={recoveryInput}
-                  onChangeText={setRecoveryInput}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
-                <ActionButton
-                  label="Restore keys"
-                  icon="key-outline"
-                  variant="ghost"
-                  disabled={!recoveryInput.trim() || e2eeBusy}
-                  loading={e2eeBusy}
-                  onPress={handleRestoreFromRecovery}
-                />
-              </View>
+              ) : null}
             </>
           )}
           <Pressable
@@ -954,7 +942,14 @@ export default function Security() {
               ]}
             >
               <SairaText style={[localStyles.detailsLine, { color: p.muted }]}>
-                Status: {e2eeDisplay.label} ({e2eeStatus})
+                Overall E2EE: {e2eeDiag?.overallLabel || e2eeDisplay.label} ({e2eeStatus} / {e2eeDiag?.lifecycleState || mobileE2EEManager.lifecycleState})
+              </SairaText>
+              <SairaText style={[localStyles.detailsLine, { color: p.muted }]}>
+                Crypto provider: {e2eeDiag?.cryptoProviderLabel || (cryptoDiag.available ? "Available" : cryptoDiag.nativeModuleMissing ? "Unavailable" : "Initialization failed")} ({cryptoDiag.csprngSource} · {cryptoDiag.runtimeEnvironment})
+                {cryptoDiag.nativeModuleMissing ? " · native ExpoCrypto missing" : ""}
+              </SairaText>
+              <SairaText style={[localStyles.detailsLine, { color: p.muted }]}>
+                Secure storage: {e2eeDiag?.secureStorageLabel || "Unavailable"} · Local key: {e2eeDiag?.localKeyLabel || "Missing"}
               </SairaText>
               {!!e2eeDiag && (
                 <>
@@ -966,9 +961,11 @@ export default function Security() {
                   <SairaText
                     style={[localStyles.detailsLine, { color: p.muted }]}
                   >
-                    Local key: {e2eeDiag.localFingerprint} · Server key:{" "}
-                    {e2eeDiag.serverFingerprint} (
-                    {e2eeDiag.keysMatch ? "Match" : "Mismatch"})
+                    Local fingerprint:{" "}
+                    {e2eeDiag.localFingerprint ||
+                      `Unavailable (${e2eeDiag.localUnavailableReason || "uninitialized"})`}{" "}
+                    · Server key: {e2eeDiag.serverKeyStatusLabel} (
+                    {e2eeDiag.keysMatch ? "Match" : e2eeDiag.serverChecked ? "Mismatch" : "Pending"})
                   </SairaText>
                 </>
               )}
@@ -995,24 +992,54 @@ export default function Security() {
                 sub={e2eeDiag?.deviceId || "Loading..."}
               />
               <Setting
+                icon="shield-outline"
+                label="Crypto provider"
+                sub={
+                  e2eeDiag?.cryptoProviderLabel ||
+                  (cryptoDiag.available
+                    ? "Available"
+                    : cryptoDiag.nativeModuleMissing
+                      ? "Unavailable"
+                      : "Initialization failed")
+                }
+              />
+              <Setting
+                icon="lock-closed-outline"
+                label="Secure storage"
+                sub={e2eeDiag?.secureStorageLabel || "Unavailable"}
+              />
+              <Setting
                 icon="key-outline"
+                label="Local key"
+                sub={e2eeDiag?.localKeyLabel || "Missing"}
+              />
+              <Setting
+                icon="finger-print-outline"
                 label="Local key fingerprint"
-                sub={e2eeDiag?.localFingerprint || "Unavailable"}
+                sub={
+                  e2eeDiag?.localFingerprint ||
+                  `Unavailable (${e2eeDiag?.localUnavailableReason || "initializing"})`
+                }
               />
               <Setting
                 icon="cloud-outline"
                 label="Server key fingerprint"
-                sub={e2eeDiag?.serverFingerprint || "Not registered"}
+                sub={e2eeDiag?.serverKeyStatusLabel || "Checking..."}
                 right={
                   e2eeDiag ? (
-                    <SairaText
-                      style={[
-                        localStyles.activeText,
-                        { color: e2eeDiag.keysMatch ? SUCCESS : WARN },
-                      ]}
-                    >
-                      {e2eeDiag.keysMatch ? "Match" : "Mismatch"}
-                    </SairaText>
+                    <StatusIndicator
+                      icon={
+                        e2eeDiag.keysMatch
+                          ? "checkmark-circle"
+                          : "alert-circle"
+                      }
+                      color={e2eeDiag.keysMatch ? p.online : WARN}
+                      label={
+                        e2eeDiag.keysMatch
+                          ? "Fingerprints match"
+                          : "Fingerprints do not match"
+                      }
+                    />
                   ) : undefined
                 }
               />
@@ -1033,6 +1060,143 @@ export default function Security() {
             </View>
           </>
         )}
+
+        <Gap size={20} />
+        <SectionTitle
+          title="Trusted encryption devices"
+          icon="hardware-chip-outline"
+          hint={
+            registeredDevices.length > 0
+              ? `${registeredDevices.length} active`
+              : undefined
+          }
+        />
+        <SettingsGroup compact>
+          {registeredDevices.length === 0 ? (
+            <Setting
+              icon="phone-portrait-outline"
+              label="No registered devices loaded"
+              sub="Device registry refreshes automatically when encryption is active."
+              last
+            />
+          ) : (
+            registeredDevices.map((dev, index) => {
+              const isCurrent = dev.deviceId === e2eeDiag?.deviceId;
+              const isLast = index === registeredDevices.length - 1;
+              const isEditing = renamingDeviceId === dev.deviceId;
+              const isBusy = deviceActionBusyId === dev.deviceId;
+              const lastActiveLabel = isCurrent
+                ? "Active now"
+                : dev.lastActiveAt
+                  ? `Active ${new Date(dev.lastActiveAt).toLocaleDateString()}`
+                  : "Previously active";
+              const platformLabel = dev.platform
+                ? String(dev.platform).toUpperCase()
+                : "UNKNOWN";
+              const subText = `${platformLabel} · ${dev.isRevoked ? "Revoked" : "Verified"} · ${lastActiveLabel}`;
+              return (
+                <View key={dev.deviceId}>
+                  <Setting
+                    icon={
+                      dev.platform === "web"
+                        ? "globe-outline"
+                        : "phone-portrait-outline"
+                    }
+                    label={
+                      isCurrent
+                        ? `${dev.deviceName || "This Device"} (Current)`
+                        : dev.deviceName || dev.deviceId
+                    }
+                    sub={subText}
+                    right={
+                      <HeaderPill
+                        icon={
+                          dev.isRevoked
+                            ? "close-circle-outline"
+                            : "checkmark-circle-outline"
+                        }
+                        label={dev.isRevoked ? "Revoked" : "Trusted"}
+                        color={dev.isRevoked ? DANGER : SUCCESS}
+                      />
+                    }
+                    last={isLast && !isEditing}
+                  />
+                  {!dev.isRevoked && (
+                    <View
+                      style={[
+                        localStyles.e2eeFormWrap,
+                        !isLast && {
+                          borderBottomWidth: StyleSheet.hairlineWidth,
+                          borderBottomColor: p.line,
+                        },
+                      ]}
+                    >
+                      {isEditing ? (
+                        <View style={{ gap: 8 }}>
+                          <Field
+                            label="Device name"
+                            placeholder="Enter device display name"
+                            value={renameDeviceInput}
+                            onChangeText={setRenameDeviceInput}
+                          />
+                          <View style={{ flexDirection: "row", gap: 8 }}>
+                            <View style={{ flex: 1 }}>
+                              <ActionButton
+                                label="Save name"
+                                icon="checkmark-outline"
+                                loading={isBusy}
+                                disabled={!renameDeviceInput.trim() || isBusy}
+                                onPress={() => handleRenameDevice(dev.deviceId)}
+                              />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                              <ActionButton
+                                label="Cancel"
+                                icon="close-outline"
+                                variant="ghost"
+                                onPress={() => {
+                                  setRenamingDeviceId(null);
+                                  setRenameDeviceInput("");
+                                }}
+                              />
+                            </View>
+                          </View>
+                        </View>
+                      ) : (
+                        <View style={{ flexDirection: "row", gap: 8 }}>
+                          <View style={{ flex: 1 }}>
+                            <ActionButton
+                              label="Rename"
+                              icon="create-outline"
+                              variant="ghost"
+                              disabled={isBusy}
+                              onPress={() => {
+                                setRenamingDeviceId(dev.deviceId);
+                                setRenameDeviceInput(dev.deviceName || "");
+                              }}
+                            />
+                          </View>
+                          {!isCurrent && (
+                            <View style={{ flex: 1 }}>
+                              <ActionButton
+                                label="Revoke"
+                                icon="trash-outline"
+                                variant="danger"
+                                loading={isBusy}
+                                disabled={isBusy}
+                                onPress={() => handleRevokeTrustedDevice(dev.deviceId)}
+                              />
+                            </View>
+                          )}
+                        </View>
+                      )}
+                    </View>
+                  )}
+                </View>
+              );
+            })
+          )}
+        </SettingsGroup>
 
         <Gap size={20} />
         <SectionTitle title="Devices" icon="phone-portrait-outline" />

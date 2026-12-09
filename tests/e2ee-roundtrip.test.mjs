@@ -9,13 +9,23 @@ test("E2EE v2 envelope round-trips for sender and recipient device keys", async 
   const require = createRequire(import.meta.url);
   const ts = require("typescript");
   const sourcePath = fileURLToPath(new URL("../src/lib/e2ee/e2eeCrypto.ts", import.meta.url));
+  const polyfillPath = fileURLToPath(new URL("../src/lib/polyfills/crypto.ts", import.meta.url));
+  const tempPolyfillPath = path.join(path.dirname(sourcePath), "__polyfillsCrypto.roundtrip.mjs");
   const tempPath = path.join(path.dirname(sourcePath), "__e2eeCrypto.roundtrip.mjs");
-  const source = await readFile(sourcePath, "utf8");
+  const polySource = await readFile(polyfillPath, "utf8");
+  const source = (await readFile(sourcePath, "utf8")).replace(
+    /["']\.\.\/polyfills\/crypto["']/,
+    '"./__polyfillsCrypto.roundtrip.mjs"',
+  );
+  const compiledPoly = ts.transpileModule(polySource, {
+    compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 },
   }).outputText;
 
   try {
+    await writeFile(tempPolyfillPath, compiledPoly);
     await writeFile(tempPath, compiled);
     const crypto = await import(`${pathToFileURL(tempPath).href}?t=${Date.now()}`);
     const messageKey = crypto.randomBytes(32);
@@ -57,5 +67,6 @@ test("E2EE v2 envelope round-trips for sender and recipient device keys", async 
     }
   } finally {
     await rm(tempPath, { force: true });
+    await rm(tempPolyfillPath, { force: true });
   }
 });

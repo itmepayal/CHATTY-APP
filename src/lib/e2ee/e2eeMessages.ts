@@ -2,29 +2,59 @@ import type { MessageKeyEnvelope, MessageView } from "../api/messages.api";
 import { getUserPublicKeyApi } from "./e2ee.api";
 import {
   E2EE_ALGORITHM,
+  E2EE_ALGORITHM_V2,
+  PROTOCOL_VERSION,
   aesGcmDecrypt,
   aesGcmEncrypt,
   b64ToBytes,
+  buildDmMessageAad,
+  buildEnvelopeAad,
   bytesToB64,
   bytesToUtf8,
   deriveSharedAesKey,
   generateP256KeyPair,
   jwkToPrivateBytes,
   jwkToPublicPointBytes,
+  parseMediaEnvelope,
   publicKeysMatch,
   randomBytes,
   randomIv,
   prioritizeKeyVersions,
   utf8ToBytes,
   type EcPrivateJwk,
+  type EncryptedMediaMetadata,
 } from "./e2eeCrypto";
-import { fetchActiveDevicesForUsers, getDeviceId } from "./e2eeDevice";
+
+export interface PeerKeyChangedEvent {
+  peerId: string;
+  status: string;
+  changed: boolean;
+  verified: boolean;
+  previousKey?: unknown;
+  currentKey?: unknown;
+}
+
+const peerKeyChangedListeners = new Set<(event: PeerKeyChangedEvent) => void>();
+
+/** Registers a listener invoked whenever TOFU identity verification detects a peer key change. */
+export function onPeerKeyChanged(listener: (event: PeerKeyChangedEvent) => void): () => void {
+  peerKeyChangedListeners.add(listener);
+  return () => {
+    peerKeyChangedListeners.delete(listener);
+  };
+}
+import {
+  fetchActiveDevicesForUsers,
+  getDeviceId,
+  verifyPeerIdentityKey,
+} from "./e2eeDevice";
 import {
   getCachedPlaintext,
   rekeyCachedPlaintext,
   setCachedPlaintext,
 } from "./e2eeKeyStore";
 import { E2EE_STATUS, mobileE2EEManager } from "./e2eeManager";
+import { hydrateMobileEncryptedMedia } from "./e2eeMedia";
 
 export const UNABLE_TO_DECRYPT_TEXT = "Couldn't decrypt";
 export const LEGACY_UNDECRYPTABLE_TEXT = "Sent before encryption was enabled";
@@ -59,6 +89,7 @@ export type DecryptedMessageFields<T extends Partial<MessageView>> = T & {
   legacyUndecryptable?: boolean;
   cryptoState?: MessageCryptoState;
   _cipher?: string;
+  encryptedMediaMeta?: EncryptedMediaMetadata | null;
 };
 
 const failedDecryptCache = new Map<
@@ -153,10 +184,12 @@ export async function encryptForPeer(
 
   const msgKeyRaw = randomBytes(32);
   const msgIv = randomIv();
-  const ctBytes = aesGcmEncrypt(msgKeyRaw, msgIv, utf8ToBytes(plaintext));
+  const senderKeyVersion = me.version || 1;
+  const myDeviceId = await getDeviceId();
+  const dmAad = buildDmMessageAad(me.userId, peerId, myDeviceId, senderKeyVersion);
+  const ctBytes = aesGcmEncrypt(msgKeyRaw, msgIv, utf8ToBytes(plaintext), dmAad);
 
   const destDevices = await fetchActiveDevicesForUsers([peerId, me.userId], { force: true });
-  const myDeviceId = await getDeviceId();
 
   const hasPeerDevice = destDevices.some(
     (d) => String(d.userId) === String(peerId),
@@ -172,6 +205,26 @@ export async function encryptForPeer(
       publicKey: peerPub.publicKey,
       keyVersion: 1,
     });
+  }
+
+  const primaryPeerDev = destDevices.find((d) => String(d.userId) === String(peerId));
+  if (primaryPeerDev?.publicKey && String(peerId) !== String(me.userId)) {
+    void verifyPeerIdentityKey(me.userId, String(peerId), primaryPeerDev.publicKey)
+      .then((res) => {
+        if (res?.changed) {
+          const event: PeerKeyChangedEvent = {
+            peerId: String(peerId),
+            ...res,
+          };
+          console.warn("[E2EE] Peer identity key changed for", String(peerId));
+          for (const listener of peerKeyChangedListeners) {
+            try {
+              listener(event);
+            } catch {}
+          }
+        }
+      })
+      .catch(() => {});
   }
 
   // Check if server's key for myDeviceId differs from our local public key.
@@ -230,23 +283,27 @@ export async function encryptForPeer(
 
   for (const dev of uniqueDevices) {
     try {
+      const targetKeyVersion = dev.keyVersion || 1;
       const wrapKey = deriveSharedAesKey(
         ephem.privateKeyBytes,
         jwkToPublicPointBytes(dev.publicKey),
       );
       const wrapIv = randomIv();
-      const wrapped = aesGcmEncrypt(wrapKey, wrapIv, msgKeyRaw);
+      const envAad = buildEnvelopeAad(dev.userId, dev.deviceId, targetKeyVersion);
+      const wrapped = aesGcmEncrypt(wrapKey, wrapIv, msgKeyRaw, envAad);
       keyEnvelopes.push({
         deviceId: String(dev.deviceId),
         userId: String(dev.userId),
         wrappedKey: `v2:${ephemPubB64}:${bytesToB64(wrapped)}`,
         iv: bytesToB64(wrapIv),
-        ...(dev.keyVersion ? { keyVersion: dev.keyVersion } : {}),
+        keyVersion: targetKeyVersion,
       });
     } catch {
       // The complete fan-out check below fails the send if any device cannot be wrapped.
     }
   }
+  msgKeyRaw.fill(0);
+  ephem.privateKeyBytes.fill(0);
 
   const envelopeIds = new Set(keyEnvelopes.map((e) => `${e.userId}:${e.deviceId}`));
   const missingTargets = uniqueDevices
@@ -261,9 +318,9 @@ export async function encryptForPeer(
     iv: bytesToB64(msgIv),
     keyEnvelopes,
     senderDeviceId: myDeviceId,
-    keyVersion: me.version || 1,
-    algorithm: E2EE_ALGORITHM,
-    encryptionVersion: 1,
+    keyVersion: senderKeyVersion,
+    algorithm: E2EE_ALGORITHM_V2,
+    encryptionVersion: PROTOCOL_VERSION,
   };
 }
 
@@ -308,8 +365,41 @@ export async function decryptFromPeer(
   const envelopes = Array.isArray(message?.keyEnvelopes)
     ? message!.keyEnvelopes
     : [];
-  const messageKeyVersion =
-    (message as { keyVersion?: number } | null)?.keyVersion ?? null;
+  const msgMeta = message as {
+    keyVersion?: number;
+    encryptionVersion?: number;
+    protocolVersion?: string;
+    mlsGroupId?: string;
+    mlsEpoch?: number;
+    algorithm?: string;
+    senderDeviceId?: string;
+  } | null;
+  if (
+    msgMeta?.protocolVersion === "mls-v3" ||
+    msgMeta?.encryptionVersion === 3 ||
+    msgMeta?.algorithm === "MLS-RFC9420"
+  ) {
+    const { mobileMlsCoordinator } = await import("./mlsCoordinator");
+    const res = await mobileMlsCoordinator.handleMlsSocketEvent("e2ee:mls:message", {
+      id: msgId || undefined,
+      mlsGroupId: msgMeta?.mlsGroupId,
+      epoch: msgMeta?.mlsEpoch ?? 0,
+      payload: cipherB64,
+    });
+    const pt = (res?.result as { plaintextUtf8?: string } | undefined)?.plaintextUtf8;
+    if (res?.handled && typeof pt === "string") {
+      return pt;
+    }
+    throw new DecryptionErrorWithTrace(res?.reason || "MLS_DECRYPTION_UNAVAILABLE", 0);
+  }
+  if (msgMeta?.encryptionVersion != null && Number(msgMeta.encryptionVersion) > PROTOCOL_VERSION) {
+    throw new DecryptionErrorWithTrace("UNSUPPORTED_PROTOCOL_VERSION", 0);
+  }
+  const messageKeyVersion = msgMeta?.keyVersion ?? null;
+  const isV2 =
+    msgMeta?.encryptionVersion === PROTOCOL_VERSION ||
+    msgMeta?.algorithm === E2EE_ALGORITHM_V2;
+  const cacheKey = msgId ? `${msgId}:${String(cipherB64 || "").slice(0, 24)}` : null;
 
   if (trace) {
     trace.envelopesTried = 0;
@@ -320,18 +410,19 @@ export async function decryptFromPeer(
     throw new DecryptionErrorWithTrace("e2ee-not-ready", 0);
   }
 
-  if (msgId) {
-    const cached = await getCachedPlaintext(me.userId, msgId);
+  if (cacheKey) {
+    const cached = await getCachedPlaintext(me.userId, cacheKey);
     if (typeof cached === "string") {
       return cached;
     }
   }
   const clientId = typeof message?.clientId === "string" ? message.clientId : "";
   if (clientId) {
-    const cachedByCid = await getCachedPlaintext(me.userId, clientId);
+    const cidKey = `${clientId}:${String(cipherB64 || "").slice(0, 24)}`;
+    const cachedByCid = await getCachedPlaintext(me.userId, cidKey);
     if (typeof cachedByCid === "string") {
-      if (msgId) {
-        await rekeyCachedPlaintext(me.userId, clientId, msgId, cachedByCid);
+      if (cacheKey) {
+        await rekeyCachedPlaintext(me.userId, cidKey, cacheKey, cachedByCid);
       }
       return cachedByCid;
     }
@@ -347,6 +438,19 @@ export async function decryptFromPeer(
 
   const normMyId = String(me.userId).trim();
   const normDevId = String(currentDeviceId).trim();
+  const msgSenderId = getId(message?.senderId) || String(peerId || "").trim();
+  const msgReceiverId =
+    getId(message?.receiverId) ||
+    (msgSenderId === normMyId ? String(peerId || "").trim() : normMyId);
+  const msgSenderDeviceId = String(msgMeta?.senderDeviceId || "default");
+  const dmAad = isV2
+    ? buildDmMessageAad(
+        msgSenderId,
+        msgReceiverId,
+        msgSenderDeviceId,
+        Number(messageKeyVersion || 1),
+      )
+    : undefined;
   const myEnvelopes = envelopes.filter(
     (e) => String(e.userId).trim() === normMyId,
   );
@@ -406,12 +510,20 @@ export async function decryptFromPeer(
             const ephemPubRaw = b64ToBytes(parts[1]);
             const wrappedBytes = b64ToBytes(parts[2]);
             const wrapKey = deriveSharedAesKey(privBytes, ephemPubRaw);
+            const envAad = isV2
+              ? buildEnvelopeAad(
+                  env.userId || me.userId,
+                  env.deviceId || currentDeviceId,
+                  (env as { keyVersion?: number }).keyVersion || 1,
+                )
+              : undefined;
             rawMsgKey = aesGcmDecrypt(
               wrapKey,
               b64ToBytes(env.iv),
               wrappedBytes,
+              envAad,
             );
-          } else if (peerId && rawWrapped) {
+          } else if (!isV2 && peerId && rawWrapped) {
             const isMine = getId(message?.senderId) === getId(me.userId);
             const senderPubRes = await getUserPublicKeyApi(
               isMine ? me.userId : peerId,
@@ -430,11 +542,12 @@ export async function decryptFromPeer(
           }
 
           if (rawMsgKey) {
-            const ptBytes = aesGcmDecrypt(rawMsgKey, msgIvBytes, cipherBytes);
+            const ptBytes = aesGcmDecrypt(rawMsgKey, msgIvBytes, cipherBytes, dmAad);
+            rawMsgKey.fill(0);
             const decoded = bytesToUtf8(ptBytes);
             if (trace) trace.succeededDeviceId = String(env.deviceId);
-            if (msgId) {
-              await setCachedPlaintext(me.userId, msgId, decoded);
+            if (cacheKey) {
+              await setCachedPlaintext(me.userId, cacheKey, decoded);
             }
             return decoded;
           }
@@ -447,7 +560,11 @@ export async function decryptFromPeer(
     throw new DecryptionErrorWithTrace("MESSAGE_DECRYPTION_FAILED", envelopesTried);
   }
 
-  // Legacy pairwise fallback across current + rotated private keys
+  if (isV2) {
+    throw new DecryptionErrorWithTrace("MESSAGE_DECRYPTION_FAILED", 0);
+  }
+
+  // Legacy pairwise fallback across current + rotated private keys (v1 only)
   if (peerId && envelopes.length === 0) {
     const peerPub = await getUserPublicKeyApi(peerId).catch(() => null);
     if (peerPub?.publicKey) {
@@ -460,8 +577,8 @@ export async function decryptFromPeer(
           );
           const ptBytes = aesGcmDecrypt(sharedKey, msgIvBytes, cipherBytes);
           const decoded = bytesToUtf8(ptBytes);
-          if (msgId) {
-            await setCachedPlaintext(me.userId, msgId, decoded);
+          if (cacheKey) {
+            await setCachedPlaintext(me.userId, cacheKey, decoded);
           }
           return decoded;
         } catch {}
@@ -642,9 +759,14 @@ export async function decryptDmMessage<T extends Partial<MessageView>>(
         succeededDeviceId: trace.succeededDeviceId,
       });
     }
-    const out: DecryptedMessageFields<T> = {
+    const mediaMeta = parseMediaEnvelope(plaintext);
+    let out: DecryptedMessageFields<T> = {
       ...existing,
-      text: plaintext,
+      text: mediaMeta ? mediaMeta.caption || "" : plaintext,
+      encryptedMediaMeta:
+        mediaMeta ||
+        (existing as { encryptedMediaMeta?: EncryptedMediaMetadata | null }).encryptedMediaMeta ||
+        null,
       decrypted: true,
       decryptFailed: false,
       legacyUndecryptable: false,
@@ -652,6 +774,9 @@ export async function decryptDmMessage<T extends Partial<MessageView>>(
       decryptError: null,
     };
     delete out._cipher;
+    if ((out as { encryptedMedia?: boolean }).encryptedMedia && out.encryptedMediaMeta) {
+      out = await hydrateMobileEncryptedMedia(out);
+    }
     if (out.replyTo && (out.replyTo.encrypted || (out.replyTo as { e2ee?: boolean }).e2ee)) {
       out.replyTo = await decryptDmMessage(out.replyTo as any, meId, peer);
     }

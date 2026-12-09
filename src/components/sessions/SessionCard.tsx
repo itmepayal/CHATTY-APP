@@ -3,7 +3,7 @@ import { SairaText } from "../ui/SairaText";
 import React from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Text, UiPalette, fonts, usePalette } from "../ui";
+import { UiPalette, fonts, usePalette } from "../ui";
 import { alpha } from "../../theme/theme";
 import { secondaryFonts } from "../../theme/typography";
 import { MappedSession } from "../../lib/sessions/sessionHelpers";
@@ -111,7 +111,7 @@ export function SessionCard({
         <View style={[st.iconBox, s.current && st.iconBoxCurrent]}>
           <Ionicons
             name={icon}
-            size={22}
+            size={18}
             color={s.current ? p.primary : p.text2}
           />
         </View>
@@ -129,7 +129,8 @@ export function SessionCard({
 
         {s.current ? (
           <View style={st.badge}>
-            <SairaText style={st.badgeText}>This device</SairaText>
+            <Ionicons name="checkmark-circle" size={12} color={p.primary} />
+            <SairaText style={st.badgeText}>Current device</SairaText>
           </View>
         ) : null}
       </View>
@@ -204,7 +205,7 @@ export function SessionCard({
 const makeStyles = (p: UiPalette) =>
   StyleSheet.create({
     card: {
-      padding: 15,
+      padding: 14,
       gap: 12,
       borderRadius: RADIUS.global,
       borderWidth: 1,
@@ -212,7 +213,7 @@ const makeStyles = (p: UiPalette) =>
       backgroundColor: p.card,
     },
     currentCard: {
-      padding: 15,
+      padding: 14,
       gap: 12,
       borderRadius: RADIUS.global,
       borderWidth: 1.5,
@@ -225,8 +226,8 @@ const makeStyles = (p: UiPalette) =>
       gap: 12,
     },
     iconBox: {
-      width: 46,
-      height: 46,
+      width: 36,
+      height: 36,
       borderRadius: RADIUS.global,
       backgroundColor: p.surface,
       borderWidth: StyleSheet.hairlineWidth,
@@ -258,14 +259,17 @@ const makeStyles = (p: UiPalette) =>
       includeFontPadding: false,
     },
     badge: {
-      paddingHorizontal: 10,
-      paddingVertical: 4,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      paddingHorizontal: 8,
+      paddingVertical: 5,
       borderRadius: RADIUS.full,
       backgroundColor: alpha(p.primary, 0.14),
     },
     badgeText: {
       fontFamily: fonts.semiBold,
-      fontSize: 11,
+      fontSize: 10.5,
       lineHeight: 14,
       color: p.primary,
       includeFontPadding: false,

@@ -4,6 +4,7 @@ import "../lib/polyfills/crypto";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Animated,
+  AppState,
   Keyboard,
   LayoutChangeEvent,
   Platform,
@@ -21,19 +22,42 @@ import { ThemeProvider, makeUseStyles, useTheme } from "../theme/theme";
 import { APP_FONT_ASSETS } from "../theme/fontAssets";
 import { BrandedLoadingScreen } from "../components/ui/BrandedLoadingScreen";
 import { authApi } from "../lib/api/auth.api";
-import { setUnauthorizedHandler } from "../lib/api/client";
-import { extractResetTokenFromDeepLink } from "../lib/navigation/deepLinks";
-import { notificationStore } from "../lib/notifications/notificationStore";
+import { api, setUnauthorizedHandler } from "../lib/api/client";
+import {
+  extractProtectedRouteFromDeepLink,
+  extractResetTokenFromDeepLink,
+} from "../lib/navigation/deepLinks";
+import {
+  notificationStore,
+  useNotificationUnreadCount,
+} from "../lib/notifications/notificationStore";
+import { formatUnreadBadge } from "../lib/notifications/notificationHelpers";
+import {
+  registerDevicePushIfPermitted,
+  unregisterDevicePushOnLogout,
+} from "../lib/notifications/pushRegistration";
 import { notificationSettingsStore } from "../lib/notifications/notificationSettingsStore";
 import { privacyStore } from "../lib/privacy/privacyStore";
 import { contactsStore } from "../lib/contacts/contactsStore";
 import { useContactChats, useContactRequests } from "../hooks/useContacts";
 import { initAppLockForUser, resetAppLock } from "../hooks/useAppLock";
 import { AppLockScreen } from "../components/security/AppLockScreen";
+import { E2EEGateScreen } from "../components/security/E2EEGateScreen";
+import { DeviceLinkApprovalModal } from "../components/security/DeviceLinkApprovalModal";
 import { ChatUnlockModal } from "../components/chat/ChatUnlockModal";
 import { LiveLocationTrackingBridge } from "../components/chat/LiveLocationTrackingBridge";
 import { chatLockManager } from "../lib/messages/chatLockManager";
 import { messagesStore } from "../lib/messages/messagesStore";
+import { groupsStore } from "../lib/groups/groupsStore";
+import {
+  E2EE_STATUS,
+  mobileE2EEManager,
+  type MobileE2EEStatus,
+} from "../lib/e2ee/e2eeManager";
+import { startDeviceLinkRealtimeBridge } from "../lib/e2ee/deviceLinkManager";
+import { notificationSocket } from "../lib/realtime/notificationSocket";
+import { attachDeviceLinkPushHandlers } from "../lib/notifications/deviceLinkPushBridge";
+import { clearAllGroupKeyCache } from "../lib/e2ee/e2eeGroup";
 import { savedMessagesStore } from "../lib/saved/savedMessagesStore";
 import { scheduledStore } from "../lib/scheduled/scheduledStore";
 import { twoFactorStore } from "../lib/security/twoFactorStore";
@@ -120,19 +144,64 @@ const ALLOW_WHEN_AUTHED_PUBLIC_PATHS = [
   "auth/open-app/reset-password/[token]",
 ];
 
+async function resolveAuthenticatedUserId(): Promise<string | null> {
+  const tok = await tokenStorage.get().catch(() => null);
+  const jwtUid = decodeUserIdFromJwt(tok);
+  if (jwtUid) return jwtUid;
+
+  try {
+    const res = await api.get("/auth/check");
+    const payload = res?.data?.data ?? res?.data ?? {};
+    const user = payload?.user ?? payload;
+    const rawId = user?._id ?? user?.id ?? payload?.userId ?? null;
+    return typeof rawId === "string" && rawId.trim() ? rawId.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 function AuthGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const segments = useSegments();
   const [authed, setAuthed] = useState<boolean | null>(authState.get());
+  const [activeUserId, setActiveUserId] = useState<string | null>(null);
+  const [e2eeStatus, setE2eeStatus] = useState<MobileE2EEStatus>(
+    mobileE2EEManager.status,
+  );
+  const [linkDeniedNotice, setLinkDeniedNotice] = useState<string | null>(
+    mobileE2EEManager.linkDeniedNotice,
+  );
   const handledUrlRef = useRef<string | null>(null);
+  const pendingProtectedRouteRef = useRef<string | null>(null);
+  const realtimeStartedForUidRef = useRef<string | null>(null);
 
   useEffect(() => {
     let alive = true;
     authApi.check().then((ok) => {
       if (alive) setAuthed(ok);
     });
-    const unsub = authState.subscribe((v) => setAuthed(v));
+    const unsubAuth = authState.subscribe((v) => setAuthed(v));
+    const unsubE2ee = mobileE2EEManager.subscribe((nextStatus) => {
+      if (alive) setE2eeStatus(nextStatus);
+    });
+    const unsubDeviceLink = mobileE2EEManager.subscribeDeviceLink(() => {
+      if (alive) setLinkDeniedNotice(mobileE2EEManager.linkDeniedNotice);
+    });
+    const unsubLinkBridge = startDeviceLinkRealtimeBridge();
+    const unsubPushTap = attachDeviceLinkPushHandlers({
+      onApprovalNotificationTap: () => {
+        if (
+          authState.get() === true &&
+          mobileE2EEManager.status === E2EE_STATUS.READY
+        ) {
+          void mobileE2EEManager.refreshPendingApprovalRequests();
+        }
+      },
+    });
     setUnauthorizedHandler(() => {
+      if (mobileE2EEManager.linkDeniedNotice) {
+        return;
+      }
       toast.warning("Your session expired. Please sign in again.");
       router.replace("/auth/login" as never);
     });
@@ -146,6 +215,20 @@ function AuthGate({ children }: { children: React.ReactNode }) {
           pathname: "/auth/new-password",
           params: { token: resetToken },
         } as never);
+        return;
+      }
+
+      const protectedRoute = extractProtectedRouteFromDeepLink(url);
+      if (protectedRoute) {
+        handledUrlRef.current = url;
+        if (
+          authState.get() === true &&
+          mobileE2EEManager.status === E2EE_STATUS.READY
+        ) {
+          router.replace(protectedRoute as never);
+        } else {
+          pendingProtectedRouteRef.current = protectedRoute;
+        }
       }
     };
 
@@ -161,40 +244,75 @@ function AuthGate({ children }: { children: React.ReactNode }) {
 
     return () => {
       alive = false;
-      unsub();
+      unsubAuth();
+      unsubE2ee();
+      unsubDeviceLink();
+      unsubLinkBridge();
+      unsubPushTap();
       linkSub.remove();
     };
   }, [router]);
 
   const path = (segments as string[]).join("/");
   const isPublic = segments[0] === "auth" || PUBLIC_PATHS.includes(path);
+  const isMfaEnrollmentScreen = path === "settings/admin-mfa-enroll";
+  const isE2EEReady = e2eeStatus === E2EE_STATUS.READY;
 
+  const startE2eeForUser = useCallback(async (): Promise<string | null> => {
+    const uid = await resolveAuthenticatedUserId();
+    setActiveUserId(uid);
+    void initAppLockForUser(uid);
+    if (!uid) {
+      mobileE2EEManager.failSessionResolution();
+      return null;
+    }
+    if (
+      mobileE2EEManager.currentUserId &&
+      mobileE2EEManager.currentUserId !== uid
+    ) {
+      mobileE2EEManager.clear();
+    }
+    if (
+      mobileE2EEManager.status === E2EE_STATUS.IDLE ||
+      mobileE2EEManager.currentUserId !== uid
+    ) {
+      void mobileE2EEManager.init(uid).catch(() => {});
+    }
+    return uid;
+  }, []);
+
+  // Initialize E2EE & AppLock on authentication / restart / account switch;
+  // Reset all user state & in-memory E2EE keys on logout without wiping SecureStore keys.
   useEffect(() => {
+    let cancelled = false;
     if (authed === true) {
-      void tokenStorage
-        .get()
-        .then((tok) => {
-          const uid = decodeUserIdFromJwt(tok);
-          void initAppLockForUser(uid);
-          void contactsStore.startRealtime(uid);
-          void messagesStore.startRealtime(uid);
+      mobileE2EEManager.clearLinkDeniedNotice();
+      notificationSocket.connect();
+      void Promise.resolve()
+        .then(() => startE2eeForUser())
+        .then(() => {
+          if (cancelled) return;
         })
         .catch(() => {
-          void initAppLockForUser(null);
-          void contactsStore.startRealtime(null);
-          void messagesStore.startRealtime(null);
+          if (!cancelled) {
+            setActiveUserId(null);
+            void initAppLockForUser(null);
+            mobileE2EEManager.failSessionResolution();
+          }
         });
-      notificationStore.startRealtime();
-      notificationSettingsStore.startRealtime();
-      privacyStore.startRealtime();
-      stickersStore.startRealtime();
-      void privacyStore.fetchPrivacy({ refresh: false });
     } else if (authed === false) {
+      realtimeStartedForUidRef.current = null;
+      pendingProtectedRouteRef.current = null;
+      void unregisterDevicePushOnLogout();
+      notificationSocket.disconnect();
       notificationStore.reset();
       notificationSettingsStore.reset({ clearStorage: true });
       privacyStore.reset({ clearStorage: true });
       contactsStore.reset({ clearStorage: true });
       messagesStore.reset({ clearCacheForUser: true });
+      groupsStore.reset();
+      mobileE2EEManager.clear();
+      clearAllGroupKeyCache();
       savedMessagesStore.reset();
       scheduledStore.reset();
       chatLockManager.reset();
@@ -203,42 +321,120 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       badgesStore.reset();
       stickersStore.reset();
       toastService.reset();
+      Promise.resolve().then(() => {
+        if (!cancelled) setActiveUserId(null);
+      });
     }
-  }, [authed]);
+    return () => {
+      cancelled = true;
+    };
+  }, [authed, startE2eeForUser]);
 
+  // Start chat/contact/notification realtime stores ONLY after E2EE is READY.
+  useEffect(() => {
+    if (authed !== true || !isE2EEReady || !activeUserId) return;
+    if (realtimeStartedForUidRef.current === activeUserId) return;
+    realtimeStartedForUidRef.current = activeUserId;
+
+    void contactsStore.startRealtime(activeUserId);
+    void messagesStore.startRealtime(activeUserId);
+    notificationStore.startRealtime();
+    notificationSettingsStore.startRealtime();
+    void registerDevicePushIfPermitted(activeUserId);
+    privacyStore.startRealtime();
+    stickersStore.startRealtime();
+    void privacyStore.fetchPrivacy({ refresh: false });
+  }, [authed, isE2EEReady, activeUserId]);
+
+  // Refresh Expo push registration on foreground return in case permission/token updated.
+  useEffect(() => {
+    if (authed !== true || !isE2EEReady || !activeUserId) return;
+    if (!AppState?.addEventListener) return;
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next === "active") {
+        void registerDevicePushIfPermitted(activeUserId);
+      }
+    });
+    return () => sub?.remove?.();
+  }, [authed, isE2EEReady, activeUserId]);
+
+  // Central navigation guard:
+  // - Unauthenticated users on protected routes -> /auth/login
+  // - Authenticated users are NEVER redirected to /chats or deep-linked routes until E2EE is READY
   useEffect(() => {
     if (authed === null) return;
 
-    if (!authed && !isPublic) {
+    if (!authed && !isPublic && !linkDeniedNotice) {
       router.replace("/auth/login" as never);
       return;
     }
 
-    if (authed && isPublic && !ALLOW_WHEN_AUTHED_PUBLIC_PATHS.includes(path)) {
-      router.replace("/chats" as never);
+    if (authed && isE2EEReady && !isMfaEnrollmentScreen) {
+      const queuedRoute = pendingProtectedRouteRef.current;
+      if (queuedRoute) {
+        pendingProtectedRouteRef.current = null;
+        router.replace(queuedRoute as never);
+        return;
+      }
+      if (isPublic && !ALLOW_WHEN_AUTHED_PUBLIC_PATHS.includes(path)) {
+        router.replace("/chats" as never);
+      }
     }
-  }, [authed, isPublic, path, router]);
+  }, [authed, isE2EEReady, isMfaEnrollmentScreen, isPublic, linkDeniedNotice, path, router]);
 
-  const blocked = authed === null || (!authed && !isPublic);
+  // Full Application Gate:
+  // - Checking auth -> BrandedLoadingScreen (never mount <AppTabs /> prematurely)
+  // - Unauthenticated on protected path -> BrandedLoadingScreen while redirecting
+  // - Authenticated & E2EE not READY (outside MFA enrollment backup step) -> E2EEGateScreen ONLY (hides <AppTabs /> completely)
+  if (authed === null) {
+    return <BrandedLoadingScreen />;
+  }
+
+  if (!authed && !isPublic && !linkDeniedNotice) {
+    return <BrandedLoadingScreen />;
+  }
+
+  if (authed === true && !isE2EEReady && !isMfaEnrollmentScreen) {
+    return (
+      <View style={{ flex: 1 }}>
+        <E2EEGateScreen
+          key={activeUserId || "anon"}
+          userId={activeUserId}
+          onResolveUserId={startE2eeForUser}
+          deniedNotice={linkDeniedNotice}
+          onClearDeniedNotice={() => {
+            mobileE2EEManager.clearLinkDeniedNotice();
+            setLinkDeniedNotice(null);
+          }}
+        />
+        <AppLockScreen />
+      </View>
+    );
+  }
+
+  if (linkDeniedNotice) {
+    return (
+      <View style={{ flex: 1 }}>
+        <E2EEGateScreen
+          key={activeUserId || "denied"}
+          userId={activeUserId}
+          onResolveUserId={startE2eeForUser}
+          deniedNotice={linkDeniedNotice}
+          onClearDeniedNotice={() => {
+            mobileE2EEManager.clearLinkDeniedNotice();
+            setLinkDeniedNotice(null);
+          }}
+        />
+        <AppLockScreen />
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1 }}>
       {children}
-      {blocked && (
-        <View
-          pointerEvents="auto"
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-          }}
-        >
-          <BrandedLoadingScreen />
-        </View>
-      )}
       {authed === true ? <AppLockScreen /> : null}
+      {authed === true ? <DeviceLinkApprovalModal /> : null}
       {authed === true ? <ChatUnlockModal /> : null}
       {authed === true ? <LiveLocationTrackingBridge /> : null}
     </View>
@@ -520,6 +716,7 @@ function FloatingTabBar({
 function AppTabs() {
   const { totalUnread } = useContactChats({ autoFetch: false });
   const { incomingCount } = useContactRequests();
+  const unreadNotifications = useNotificationUnreadCount();
   return (
     <Tabs
       tabBar={(props) => <FloatingTabBar {...props} />}
@@ -546,7 +743,16 @@ function AppTabs() {
           tabBarBadge: incomingCount > 0 ? incomingCount : undefined,
         }}
       />
-      <Tabs.Screen name="settings" options={{ title: "Settings" }} />
+      <Tabs.Screen
+        name="settings"
+        options={{
+          title: "Settings",
+          tabBarBadge:
+            unreadNotifications > 0
+              ? formatUnreadBadge(unreadNotifications)
+              : undefined,
+        }}
+      />
 
       {/* Settings sub-screens */}
       <Tabs.Screen name="settings/security" options={{ title: "Security" }} />
@@ -674,7 +880,16 @@ function AppTabs() {
       <Tabs.Screen name="call/[id]" options={{ title: "CallDetail" }} />
       <Tabs.Screen name="video-call/[id]" options={{ title: "VideoCall" }} />
       <Tabs.Screen name="new-group" options={{ title: "NewGroup" }} />
-      <Tabs.Screen name="notifications" options={{ title: "Notifications" }} />
+      <Tabs.Screen
+        name="notifications"
+        options={{
+          title: "Notifications",
+          tabBarBadge:
+            unreadNotifications > 0
+              ? formatUnreadBadge(unreadNotifications)
+              : undefined,
+        }}
+      />
     </Tabs>
   );
 }

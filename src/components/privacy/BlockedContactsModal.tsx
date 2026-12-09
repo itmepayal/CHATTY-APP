@@ -1,12 +1,18 @@
 import { RADIUS } from "../../theme/radius";
 import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { alpha } from "../../theme/theme";
-import { Text, fonts, usePalette, secondaryFonts} from "../ui";
-import { ActionButton, Banner, DANGER } from "../settings/settings";
+import { fonts, usePalette, secondaryFonts } from "../ui";
+import {
+  ActionButton,
+  Banner,
+  SectionTitle,
+  ScreenHeader,
+  SettingsGroup,
+} from "../settings/settings";
 import type { BlockedUserItem } from "../../lib/api/privacy.api";
 import {
   privacyStore,
@@ -24,8 +30,8 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
     blockedUsers,
     contacts,
     contactsLoaded,
+    contactsError,
     loadingBlocked,
-    loadingContacts,
     savingCount,
     blockedError,
   } = usePrivacyStore();
@@ -37,13 +43,13 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
     null,
   );
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const [hasLoadedBlocked, setHasLoadedBlocked] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
-    setTab("blocked");
-    setSearchQuery("");
-    setConfirmUnblock(null);
-    void privacyStore.fetchBlockedUsers();
+    void privacyStore.fetchBlockedUsers().finally(() => {
+      setHasLoadedBlocked(true);
+    });
   }, [visible]);
 
   useEffect(() => {
@@ -82,12 +88,21 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
 
   if (!visible) return null;
 
+  const handleClose = () => {
+    setTab("blocked");
+    setSearchQuery("");
+    setConfirmUnblock(null);
+    onClose();
+  };
+
   const handleUnblock = async (user: BlockedUserItem) => {
+    if (pendingId !== null || savingCount > 0) return;
     setPendingId(user.id);
-    const ok = await privacyStore.unblockUser(user.id);
-    setPendingId(null);
-    if (ok) {
-      setConfirmUnblock(null);
+    try {
+      const ok = await privacyStore.unblockUser(user.id);
+      if (ok) setConfirmUnblock(null);
+    } finally {
+      setPendingId(null);
     }
   };
 
@@ -111,47 +126,33 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
       visible={visible}
       animationType="slide"
       presentationStyle="pageSheet"
-      onRequestClose={onClose}
+      onRequestClose={handleClose}
     >
       <SafeAreaView
         edges={["top", "bottom"]}
         style={[st.safe, { backgroundColor: p.bg }]}
       >
-        <View style={[st.header, { borderBottomColor: p.line }]}>
-          <View
-            style={[
-              st.headerIcon,
-              { backgroundColor: alpha(DANGER, p.isDarkBg ? 0.2 : 0.12) },
-            ]}
-          >
-            <Ionicons name="ban-outline" size={19} color={DANGER} />
-          </View>
-          <View style={st.headerText}>
-            <SairaText style={[st.title, { color: p.text }]}>Blocked Contacts</SairaText>
-            <SairaText style={[st.sub, { color: p.muted }]}>
-              Blocked contacts cannot call or message you.
-            </SairaText>
-          </View>
-          <Pressable
-            onPress={onClose}
-            hitSlop={6}
-            accessibilityRole="button"
-            accessibilityLabel="Close blocked contacts"
-            style={({ pressed }) => [
-              st.closeBtn,
-              { backgroundColor: p.surface },
-              pressed && { opacity: 0.65 },
-            ]}
-          >
-            <Ionicons name="close" size={18} color={p.text2} />
-          </Pressable>
-        </View>
+        <ScreenHeader
+          icon="ban-outline"
+          title="Blocked Contacts"
+          subtitle="Manage the people you've blocked"
+          onBack={handleClose}
+        />
 
         <KeyboardAvoidingView
           style={st.flex}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           <View style={[st.controls, { borderBottomColor: p.line }]}>
+            <SectionTitle
+              title={tab === "blocked" ? "Contact list" : "Available contacts"}
+              icon="people-outline"
+              hint={
+                tab === "blocked"
+                  ? `${blockedUsers.length} blocked`
+                  : `${blockableContacts.length} available`
+              }
+            />
             <View
               style={[
                 st.tabTrack,
@@ -255,27 +256,28 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
           </View>
 
           <View style={st.body}>
-            {blockedError ? (
-              <View style={{ padding: 14, gap: 10 }}>
-                <Banner tone="danger" text={blockedError} />
-                <ActionButton
-                  label="Retry"
-                  icon="refresh-outline"
-                  variant="ghost"
-                  onPress={() => {
-                    void privacyStore.fetchBlockedUsers();
-                  }}
-                />
-              </View>
-            ) : null}
-
             {tab === "blocked" ? (
-              loadingBlocked && blockedUsers.length === 0 ? (
+              (loadingBlocked || !hasLoadedBlocked) && blockedUsers.length === 0 ? (
                 <View style={st.centerBox}>
                   <ActivityIndicator size="small" color={p.primary} />
                   <SairaText style={[st.sub, { color: p.muted }]}>
                     Loading blocked contacts…
                   </SairaText>
+                </View>
+              ) : blockedError ? (
+                <View style={st.centerBox}>
+                  <Banner tone="danger" text={blockedError} />
+                  <ActionButton
+                    label="Retry"
+                    icon="refresh-outline"
+                    variant="ghost"
+                    onPress={() => {
+                      setHasLoadedBlocked(false);
+                      void privacyStore.fetchBlockedUsers().finally(() => {
+                        setHasLoadedBlocked(true);
+                      });
+                    }}
+                  />
                 </View>
               ) : filteredBlocked.length === 0 ? (
                 <View style={st.centerBox}>
@@ -294,7 +296,7 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
                   >
                     {searchQuery
                       ? "No matches found"
-                      : "You haven't blocked anyone yet"}
+                      : "Contacts you block will appear here."}
                   </SairaText>
                 </View>
               ) : (
@@ -304,76 +306,82 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
                   keyboardShouldPersistTaps="handled"
                   contentContainerStyle={st.listContent}
                   renderItem={({ item }) => (
-                    <View
-                      style={[
-                        st.userRow,
-                        { backgroundColor: p.card, borderColor: p.line },
-                      ]}
-                    >
-                      {item.avatar ? (
-                        <Image
-                          source={{ uri: item.avatar }}
-                          style={st.avatarImg}
-                        />
-                      ) : (
-                        <View
-                          style={[
-                            st.avatarPlaceholder,
-                            { backgroundColor: alpha(DANGER, 0.12) },
-                          ]}
-                        >
-                          <SairaText style={[st.avatarInitial, { color: DANGER }]}>
-                            {item.fullName.charAt(0).toUpperCase()}
-                          </SairaText>
-                        </View>
-                      )}
+                    <SettingsGroup compact>
+                      <View style={st.userRow}>
+                        {item.avatar ? (
+                          <Image
+                            source={{ uri: item.avatar }}
+                            style={st.avatarImg}
+                          />
+                        ) : (
+                          <View
+                            style={[
+                              st.avatarPlaceholder,
+                              { backgroundColor: alpha(p.danger, 0.12) },
+                            ]}
+                          >
+                            <SairaText
+                              style={[st.avatarInitial, { color: p.danger }]}
+                            >
+                              {item.fullName.charAt(0).toUpperCase()}
+                            </SairaText>
+                          </View>
+                        )}
 
-                      <View style={st.rowInfo}>
-                        <SairaText
-                          style={[st.rowName, { color: p.text }]}
-                          numberOfLines={1}
-                        >
-                          {item.fullName}
-                        </SairaText>
-                        {item.username ? (
+                        <View style={st.rowInfo}>
                           <SairaText
-                            style={[st.rowHandle, { color: p.muted }]}
+                            style={[st.rowName, { color: p.text }]}
                             numberOfLines={1}
                           >
-                            @{item.username}
+                            {item.fullName}
                           </SairaText>
-                        ) : null}
-                      </View>
+                          {item.username ? (
+                            <SairaText
+                              style={[st.rowHandle, { color: p.muted }]}
+                              numberOfLines={1}
+                            >
+                              @{item.username}
+                            </SairaText>
+                          ) : item.email ? (
+                            <SairaText
+                              style={[st.rowHandle, { color: p.muted }]}
+                              numberOfLines={1}
+                            >
+                              {item.email}
+                            </SairaText>
+                          ) : null}
+                        </View>
 
-                      <Pressable
-                        onPress={() => setConfirmUnblock(item)}
-                        disabled={savingCount > 0 || pendingId === item.id}
-                        hitSlop={4}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Unblock ${item.fullName}`}
-                        style={({ pressed }) => [
-                          st.unblockBtn,
-                          {
-                            backgroundColor: p.surface,
-                            borderColor: p.line,
-                          },
-                          pressed && { opacity: 0.7 },
-                        ]}
-                      >
-                        <SairaText style={[st.unblockText, { color: p.text }]}>
-                          Unblock
-                        </SairaText>
-                      </Pressable>
-                    </View>
+                        <ActionButton
+                          label="Unblock"
+                          variant="ghost"
+                          onPress={() => setConfirmUnblock(item)}
+                          disabled={savingCount > 0 || pendingId === item.id}
+                          accessibilityLabel={`Unblock ${item.fullName}`}
+                        />
+                      </View>
+                    </SettingsGroup>
                   )}
                 />
               )
-            ) : loadingContacts && !contactsLoaded ? (
+            ) : !contactsLoaded && !contactsError ? (
               <View style={st.centerBox}>
                 <ActivityIndicator size="small" color={p.primary} />
                 <SairaText style={[st.sub, { color: p.muted }]}>
                   Loading contacts…
                 </SairaText>
+              </View>
+            ) : contactsError ? (
+              <View style={st.centerBox}>
+                <Banner tone="danger" text={contactsError} />
+                <ActionButton
+                  label="Retry"
+                  icon="refresh-outline"
+                  variant="ghost"
+                  onPress={() => {
+                    void privacyStore.fetchContacts(true);
+                  }}
+                />
               </View>
             ) : blockableContacts.length === 0 ? (
               <View style={st.centerBox}>
@@ -398,76 +406,77 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={st.listContent}
                 renderItem={({ item }) => (
-                  <View
-                    style={[
-                      st.userRow,
-                      { backgroundColor: p.card, borderColor: p.line },
-                    ]}
-                  >
-                    {item.avatar ? (
-                      <Image
-                        source={{ uri: item.avatar }}
-                        style={st.avatarImg}
-                      />
-                    ) : (
-                      <View
-                        style={[
-                          st.avatarPlaceholder,
-                          { backgroundColor: alpha(p.primary, 0.12) },
-                        ]}
-                      >
-                        <SairaText style={[st.avatarInitial, { color: p.primary }]}>
-                          {item.fullName.charAt(0).toUpperCase()}
-                        </SairaText>
-                      </View>
-                    )}
+                  <SettingsGroup compact>
+                    <View style={st.userRow}>
+                      {item.avatar ? (
+                        <Image
+                          source={{ uri: item.avatar }}
+                          style={st.avatarImg}
+                        />
+                      ) : (
+                        <View
+                          style={[
+                            st.avatarPlaceholder,
+                            { backgroundColor: alpha(p.primary, 0.12) },
+                          ]}
+                        >
+                          <SairaText
+                            style={[st.avatarInitial, { color: p.primary }]}
+                          >
+                            {item.fullName.charAt(0).toUpperCase()}
+                          </SairaText>
+                        </View>
+                      )}
 
-                    <View style={st.rowInfo}>
-                      <SairaText
-                        style={[st.rowName, { color: p.text }]}
-                        numberOfLines={1}
-                      >
-                        {item.fullName}
-                      </SairaText>
-                      {item.username ? (
+                      <View style={st.rowInfo}>
                         <SairaText
-                          style={[st.rowHandle, { color: p.muted }]}
+                          style={[st.rowName, { color: p.text }]}
                           numberOfLines={1}
                         >
-                          @{item.username}
+                          {item.fullName}
                         </SairaText>
-                      ) : null}
-                    </View>
+                        {item.username ? (
+                          <SairaText
+                            style={[st.rowHandle, { color: p.muted }]}
+                            numberOfLines={1}
+                          >
+                            @{item.username}
+                          </SairaText>
+                        ) : null}
+                      </View>
 
-                    <Pressable
-                      onPress={() => {
-                        void handleBlock(item);
-                      }}
-                      disabled={savingCount > 0 || pendingId === item.id}
-                      hitSlop={4}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Block ${item.fullName}`}
-                      style={({ pressed }) => [
-                        st.blockBtn,
-                        {
-                          backgroundColor: alpha(DANGER, 0.12),
-                          borderColor: alpha(DANGER, 0.25),
-                        },
-                        pressed && { opacity: 0.72 },
-                      ]}
-                    >
-                      <SairaText style={[st.unblockText, { color: DANGER }]}>
-                        Block
-                      </SairaText>
-                    </Pressable>
-                  </View>
+                      <Pressable
+                        onPress={() => {
+                          void handleBlock(item);
+                        }}
+                        disabled={savingCount > 0 || pendingId === item.id}
+                        hitSlop={4}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Block ${item.fullName}`}
+                        style={({ pressed }) => [
+                          st.blockBtn,
+                          {
+                            backgroundColor: alpha(p.danger, 0.12),
+                            borderColor: alpha(p.danger, 0.25),
+                          },
+                          pressed && { opacity: 0.72 },
+                        ]}
+                      >
+                        <SairaText
+                          style={[st.unblockText, { color: p.danger }]}
+                        >
+                          Block
+                        </SairaText>
+                      </Pressable>
+                    </View>
+                  </SettingsGroup>
                 )}
               />
             )}
 
             {/* Confirmation Dialog for Unblock */}
             {confirmUnblock ? (
-              <View style={st.confirmOverlay}>
+              <View style={[st.confirmOverlay, { backgroundColor: p.backdrop }]}>
                 <Pressable
                   style={StyleSheet.absoluteFill}
                   onPress={() => {
@@ -483,13 +492,13 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
                   <View
                     style={[
                       st.confirmIcon,
-                      { backgroundColor: alpha(DANGER, 0.12) },
+                      { backgroundColor: alpha(p.danger, 0.12) },
                     ]}
                   >
                     <Ionicons
                       name="alert-circle-outline"
                       size={24}
-                      color={DANGER}
+                      color={p.danger}
                     />
                   </View>
                   <SairaText style={[st.confirmTitle, { color: p.text }]}>
@@ -523,18 +532,6 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
             ) : null}
           </View>
 
-          <View
-            style={[
-              st.footer,
-              { borderTopColor: p.line, backgroundColor: p.card },
-            ]}
-          >
-            <SairaText style={[st.sub, { color: p.muted }]}>
-              {blockedUsers.length} contact
-              {blockedUsers.length === 1 ? "" : "s"} blocked
-            </SairaText>
-            <ActionButton label="Done" variant="ghost" onPress={onClose} />
-          </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
     </Modal>
@@ -544,38 +541,10 @@ export function BlockedContactsModal({ visible, onClose }: Props) {
 const st = StyleSheet.create({
   safe: { flex: 1 },
   flex: { flex: 1 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: 12,
-  },
-  headerIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: RADIUS.global,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerText: { flex: 1, minWidth: 0, gap: 2 },
-  title: {
-    fontFamily: fonts.bold,
-    fontSize: 16.5,
-    includeFontPadding: false,
-  },
   sub: {
     fontFamily: secondaryFonts.regular,
     fontSize: 12,
     lineHeight: 17,
-  },
-  closeBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: RADIUS.global,
-    alignItems: "center",
-    justifyContent: "center",
   },
   controls: {
     paddingHorizontal: 16,
@@ -649,11 +618,8 @@ const st = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
+    paddingVertical: 10,
     minHeight: 62,
-    borderRadius: RADIUS.global,
-    borderWidth: 1,
   },
   avatarImg: {
     width: 42,
@@ -681,14 +647,6 @@ const st = StyleSheet.create({
     fontFamily: secondaryFonts.regular,
     fontSize: 12,
   },
-  unblockBtn: {
-    minHeight: 36,
-    paddingHorizontal: 14,
-    borderRadius: RADIUS.global,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   blockBtn: {
     minHeight: 36,
     paddingHorizontal: 14,
@@ -708,7 +666,6 @@ const st = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: "rgba(0,0,0,0.48)",
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
@@ -739,13 +696,5 @@ const st = StyleSheet.create({
     gap: 10,
     width: "100%",
     marginTop: 6,
-  },
-  footer: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
   },
 });

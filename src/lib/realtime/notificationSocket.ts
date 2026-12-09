@@ -6,6 +6,7 @@ import type {
 } from "../api/notifications.api";
 import { normalizeNotificationItem } from "../api/notifications.api";
 import { tokenStorage } from "../storage/tokenStorage";
+import { getDeviceId } from "../e2ee/e2eeDevice";
 
 export type NotificationSocketHandlers = {
   onCallEvent?: (payload: { eventName: string; payload: any }) => void;
@@ -217,8 +218,19 @@ export type NotificationSocketHandlers = {
   onE2EEDeviceLinkApproved?: (payload: any) => void;
   onE2EEDeviceLinkCompleted?: (payload: { deviceId?: string; linkSessionId?: string }) => void;
   onE2EEDeviceLinkCancelled?: (payload: { linkSessionId?: string }) => void;
+  onDeviceLinkRequested?: (payload: any) => void;
+  onDeviceLinkApproved?: (payload: any) => void;
+  onDeviceLinkDenied?: (payload: any) => void;
+  onDeviceLinkExpired?: (payload: any) => void;
+  onDeviceLinkRequestResolved?: (payload: any) => void;
+  onDeviceRevoked?: (payload: { deviceId?: string }) => void;
+  onSessionRevoked?: (payload: { sessionId?: string }) => void;
   onE2EEBackupUpdated?: (payload: { backupVersion?: number; backupUpdatedAt?: string }) => void;
   onE2EEReset?: (payload: { resetAt?: string }) => void;
+  onE2EEMlsProposal?: (payload: any) => void;
+  onE2EEMlsCommit?: (payload: any) => void;
+  onE2EEMlsWelcome?: (payload: any) => void;
+  onE2EEMlsMessage?: (payload: any) => void;
   onStoryNew?: (payload: any) => void;
   onStoryViewed?: (payload: {
     storyId: string;
@@ -263,6 +275,7 @@ let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectAttempt = 0;
 let consecutiveHandshakeFailures = 0;
 let lastTokenSeen: string | null = null;
+let lastDeviceIdSeen: string | null = null;
 let activeSocketId: string | null = null;
 let nextAckId = 0;
 const pendingAcks = new Map<
@@ -1107,12 +1120,60 @@ const handleSocketIoEvent = (eventName: string, payload: any) => {
       emitToSubscribers((h) => h.onE2EEDeviceLinkCancelled?.(payload));
       break;
     }
+    case "device:link_requested": {
+      emitToSubscribers((h) => h.onDeviceLinkRequested?.(payload));
+      break;
+    }
+    case "device:link_approved": {
+      emitToSubscribers((h) => h.onDeviceLinkApproved?.(payload));
+      break;
+    }
+    case "device:link_denied": {
+      emitToSubscribers((h) => h.onDeviceLinkDenied?.(payload));
+      break;
+    }
+    case "device:link_expired": {
+      emitToSubscribers((h) => h.onDeviceLinkExpired?.(payload));
+      break;
+    }
+    case "device:link_request_resolved": {
+      emitToSubscribers((h) => h.onDeviceLinkRequestResolved?.(payload));
+      break;
+    }
+    case "device:revoked": {
+      emitToSubscribers((h) =>
+        h.onDeviceRevoked?.({ deviceId: payload?.deviceId }),
+      );
+      break;
+    }
+    case "session:revoked": {
+      emitToSubscribers((h) =>
+        h.onSessionRevoked?.({ sessionId: payload?.sessionId }),
+      );
+      break;
+    }
     case "e2ee:backup:updated": {
       emitToSubscribers((h) => h.onE2EEBackupUpdated?.(payload));
       break;
     }
     case "e2ee:reset": {
       emitToSubscribers((h) => h.onE2EEReset?.(payload));
+      break;
+    }
+    case "e2ee:mls:proposal": {
+      emitToSubscribers((h) => h.onE2EEMlsProposal?.(payload));
+      break;
+    }
+    case "e2ee:mls:commit": {
+      emitToSubscribers((h) => h.onE2EEMlsCommit?.(payload));
+      break;
+    }
+    case "e2ee:mls:welcome": {
+      emitToSubscribers((h) => h.onE2EEMlsWelcome?.(payload));
+      break;
+    }
+    case "e2ee:mls:message": {
+      emitToSubscribers((h) => h.onE2EEMlsMessage?.(payload));
       break;
     }
     case "story:new": {
@@ -1309,7 +1370,10 @@ async function openSocket(): Promise<void> {
   if (openPromise) return openPromise;
 
   openPromise = (async () => {
-    const token = await tokenStorage.get().catch(() => null);
+    const [token, deviceId] = await Promise.all([
+      tokenStorage.get().catch(() => null),
+      getDeviceId().catch(() => null),
+    ]);
     if (!token || !shouldStayConnected) return;
     if (
       ws &&
@@ -1319,6 +1383,7 @@ async function openSocket(): Promise<void> {
     }
 
     lastTokenSeen = token;
+    lastDeviceIdSeen = deviceId && deviceId !== "device-session-fallback" ? deviceId : null;
 
     try {
       let didOpen = false;
@@ -1367,6 +1432,13 @@ async function openSocket(): Promise<void> {
                 : null;
           } catch {
             activeSocketId = null;
+          }
+          if (lastDeviceIdSeen) {
+            try {
+              socket.send(
+                `42${JSON.stringify(["device:identify", { deviceId: lastDeviceIdSeen }])}`,
+              );
+            } catch {}
           }
           emitToSubscribers((h) => h.onConnected?.());
           return;
@@ -1458,6 +1530,7 @@ export const notificationSocket = {
     reconnectAttempt = 0;
     consecutiveHandshakeFailures = 0;
     lastTokenSeen = null;
+    lastDeviceIdSeen = null;
     activeSocketId = null;
     rejectPendingAcks("Socket disconnected");
     clearReconnectTimer();
@@ -1527,6 +1600,14 @@ export const notificationSocket = {
 
   emitChatClose(): boolean {
     return this.emitEvent("chat:close");
+  },
+
+  emitGroupOpen(groupId: string): boolean {
+    return this.emitEvent("group:open", groupId);
+  },
+
+  emitGroupClose(): boolean {
+    return this.emitEvent("group:close");
   },
 
   emitTyping(to: string, isTyping: boolean): boolean {

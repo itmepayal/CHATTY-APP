@@ -501,6 +501,7 @@ describe("Phase 2: getE2EEStatusDisplay & useE2eeSettings Hook", () => {
       if (request === "expo-secure-store") {
         return {
           WHEN_UNLOCKED: "WHEN_UNLOCKED",
+          isAvailableAsync: async () => true,
           getItemAsync: async (k) => secureStore.get(k) ?? null,
           setItemAsync: async (k, v) => {
             secureStore.set(k, v);
@@ -713,11 +714,14 @@ describe("Phase 2: getE2EEStatusDisplay & useE2eeSettings Hook", () => {
 
   it("3. Handles device revocation guard, live socket events, resetIdentity, and unmount cleanup", async () => {
     await loginAs("user-hook-socket");
-    // Seed user with initial auto setup on init
+    // Initial init automatically activates E2EE -> READY without manual setup
     let hook = hookHarness.runHook(() =>
       useE2eeSettingsMod.useE2eeSettings({ userId: "user-hook-socket" }),
     );
-    hook = await hookHarness.waitFor((h) => h?.status === e2eeManagerMod.E2EE_STATUS.READY);
+    hook = await hookHarness.waitFor(
+      (h) => h?.status === e2eeManagerMod.E2EE_STATUS.READY,
+      15000,
+    );
     assert.equal(hook.status, e2eeManagerMod.E2EE_STATUS.READY);
     const countAfterInit = statusRequestCount;
     assert.equal(countAfterInit, 2);

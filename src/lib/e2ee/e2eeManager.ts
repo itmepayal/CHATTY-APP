@@ -1,9 +1,15 @@
 import {
   approveDeviceLinkApi,
+  approveDeviceLinkRequestApi,
   cancelDeviceLinkApi,
+  cancelDeviceLinkRequestApi,
+  createDeviceLinkRequestApi,
+  denyDeviceLinkRequestApi,
+  getDeviceLinkRequestStatusApi,
   getDeviceLinkStatusApi,
   getE2EEBackupApi,
   getE2EEStatusApi,
+  getPendingDeviceLinkRequestsApi,
   getRegisteredDevicesApi,
   getUserPublicKeyApi,
   lookupPendingLinkSessionApi,
@@ -12,6 +18,8 @@ import {
   resetE2EEIdentityApi,
   rotateDeviceApi,
   updateE2EEBackupApi,
+  type DeviceLinkV2EncryptedPayload,
+  type DeviceLinkV2RequestPayload,
   type E2EEStatusResponse,
   type ResetE2EEIdentityResponse,
 } from "./e2ee.api";
@@ -22,19 +30,25 @@ import {
   aesGcmEncrypt,
   assertCryptoReady,
   b64ToBytes,
+  buildLinkAad,
   bytesToB64,
   bytesToUtf8,
   decryptPrivateKeyBackup,
+  decryptPrivateKeyBackupAsync,
+  deriveLinkAesKeyV2,
   deriveRawEcdhAesKey,
   deriveSharedAesKey,
   encryptPrivateKeyBackup,
+  encryptPrivateKeyBackupAsync,
   generateP256KeyPair,
+  getMobileCryptoDiagnostics,
   isCryptoRuntimeError,
   jwkToPublicPointBytes,
   publicKeysMatch,
   randomIv,
   resetCryptoSelfTestLogForRetry,
   utf8ToBytes,
+  verifyIdentityKeyUsable,
   type EcPrivateJwk,
   type EcPublicJwk,
 } from "./e2eeCrypto";
@@ -42,21 +56,33 @@ import {
   clearDeviceCache,
   getDeviceId,
   getDeviceName,
+  getDevicePlatform,
   registerCurrentDevice,
   resyncCurrentDeviceKey,
   type RegisterDeviceResult,
 } from "./e2eeDevice";
+import { ensurePersistentDeviceIdentity } from "./deviceIdentity";
+import {
+  decryptDeviceLinkPayloadV2,
+  encryptDeviceLinkPayloadV2,
+  generatePendingDeviceKeyPair,
+  isValidPublicJwkV2,
+} from "./keyTransferManager";
+import { clearDecryptedMediaCache } from "./e2eeMedia";
 import {
   clearPlaintextCache,
   assertSecureStorageAvailable,
   deleteKeyRecord,
+  deletePendingLinkSessionRecord,
   generateRecoveryKey,
   getKeyRecord,
   getKeysHealthyFlag,
+  getPendingLinkSessionRecord,
   getRecoveryKey,
   hasKeyRecord,
   rotateKeyRecord,
   saveKeyRecord,
+  savePendingLinkSessionRecord,
   saveRecoveryKey,
   setKeysHealthyFlag,
   type MobileE2EEKeyRecord,
@@ -67,6 +93,7 @@ export const E2EE_STATUS = {
   IDLE: "idle",
   LOADING: "loading",
   NOT_CONFIGURED: "not_configured",
+  SETUP_REQUIRED: "setup_required",
   SETTING_UP: "setting_up",
   RESTORE_REQUIRED: "restore_required",
   RESTORING: "restoring",
@@ -76,6 +103,90 @@ export const E2EE_STATUS = {
 } as const;
 
 export type MobileE2EEStatus = (typeof E2EE_STATUS)[keyof typeof E2EE_STATUS];
+
+export const E2EE_GATE_STATES = {
+  LOADING: "LOADING",
+  NOT_CONFIGURED: "NOT_CONFIGURED",
+  SETUP_REQUIRED: "SETUP_REQUIRED",
+  RECOVERY_REQUIRED: "RECOVERY_REQUIRED",
+  INITIALIZING: "INITIALIZING",
+  VERIFYING: "VERIFYING",
+  READY: "READY",
+  ERROR: "ERROR",
+} as const;
+
+export type E2EEGateState = (typeof E2EE_GATE_STATES)[keyof typeof E2EE_GATE_STATES];
+
+export const E2EE_LIFECYCLE_STATE = {
+  UNINITIALIZED: "uninitialized",
+  CHECKING_CRYPTO: "checking_crypto",
+  CHECKING_SECURE_STORAGE: "checking_secure_storage",
+  LOADING_KEYS: "loading_keys",
+  GENERATING_KEYS: "generating_keys",
+  REGISTERING_KEYS: "registering_keys",
+  VERIFYING_KEYS: "verifying_keys",
+  READY: "ready",
+  ERROR: "error",
+} as const;
+
+export type MobileE2EELifecycleState =
+  (typeof E2EE_LIFECYCLE_STATE)[keyof typeof E2EE_LIFECYCLE_STATE];
+
+export const SECURE_STORAGE_UNAVAILABLE_CODE = "E2EE_SECURE_STORAGE_UNAVAILABLE";
+export const SECURE_STORAGE_UNAVAILABLE_UI_MSG =
+  "Secure key storage is unavailable. Your encryption keys have not been created.";
+
+function isSecureStorageError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err || "");
+  return msg.includes(SECURE_STORAGE_UNAVAILABLE_CODE);
+}
+
+export type CryptoProviderDiagnosticState =
+  | "unchecked"
+  | "available"
+  | "unavailable"
+  | "initialization_failed";
+
+export type SecureStorageDiagnosticState =
+  | "unchecked"
+  | "available"
+  | "unavailable"
+  | "verification_failed";
+
+export type LocalKeyDiagnosticState =
+  | "unchecked"
+  | "generated"
+  | "restored"
+  | "missing"
+  | "invalid";
+
+export type ServerKeyDiagnosticState =
+  | "unchecked"
+  | "registered"
+  | "not_registered"
+  | "verification_failed";
+
+export const SECURE_STORAGE_VERIFICATION_FAILED_CODE =
+  "E2EE_SECURE_STORAGE_VERIFICATION_FAILED";
+
+function isSecureStorageVerificationError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err || "");
+  return msg.includes(SECURE_STORAGE_VERIFICATION_FAILED_CODE);
+}
+
+export const E2EE_INIT_STEP = {
+  IDLE: "idle",
+  INITIALIZING: "initializing",
+  VERIFYING_IDENTITY: "verifying_identity",
+  REGISTERING_DEVICE: "registering_device",
+  LOADING_KEYS: "loading_keys",
+  READY: "ready",
+  UNAVAILABLE: "unavailable",
+  VERIFICATION_REQUIRED: "verification_required",
+  RECOVERY_REQUIRED: "recovery_required",
+} as const;
+
+export type MobileE2EEInitStep = (typeof E2EE_INIT_STEP)[keyof typeof E2EE_INIT_STEP];
 
 export type E2EEStatusTone = "success" | "warn" | "danger" | "muted";
 
@@ -89,6 +200,7 @@ export function getE2EEStatusDisplay(status: MobileE2EEStatus | string): {
     case E2EE_STATUS.RESTORE_REQUIRED:
       return { label: "Restore needed", tone: "warn" };
     case E2EE_STATUS.NOT_CONFIGURED:
+    case E2EE_STATUS.SETUP_REQUIRED:
       return { label: "Setup required", tone: "warn" };
     case E2EE_STATUS.ERROR:
     case E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE:
@@ -99,6 +211,56 @@ export function getE2EEStatusDisplay(status: MobileE2EEStatus | string): {
     case E2EE_STATUS.RESTORING:
     default:
       return { label: "Setting up...", tone: "muted" };
+  }
+}
+
+export function resolveE2EEGateState(params: {
+  status: MobileE2EEStatus | string;
+  lifecycleState?: MobileE2EELifecycleState | string;
+  initStep?: MobileE2EEInitStep | string;
+}): E2EEGateState {
+  const { status, lifecycleState, initStep } = params;
+  switch (status) {
+    case E2EE_STATUS.READY:
+      return E2EE_GATE_STATES.READY;
+    case E2EE_STATUS.NOT_CONFIGURED:
+      return E2EE_GATE_STATES.NOT_CONFIGURED;
+    case E2EE_STATUS.SETUP_REQUIRED:
+      return E2EE_GATE_STATES.SETUP_REQUIRED;
+    case E2EE_STATUS.RESTORE_REQUIRED:
+      return E2EE_GATE_STATES.RECOVERY_REQUIRED;
+    case E2EE_STATUS.ERROR:
+    case E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE:
+      return E2EE_GATE_STATES.ERROR;
+    case E2EE_STATUS.SETTING_UP:
+    case E2EE_STATUS.RESTORING:
+      if (
+        lifecycleState === E2EE_LIFECYCLE_STATE.VERIFYING_KEYS ||
+        initStep === E2EE_INIT_STEP.VERIFYING_IDENTITY
+      ) {
+        return E2EE_GATE_STATES.VERIFYING;
+      }
+      return E2EE_GATE_STATES.INITIALIZING;
+    case E2EE_STATUS.LOADING:
+      if (
+        lifecycleState === E2EE_LIFECYCLE_STATE.VERIFYING_KEYS ||
+        initStep === E2EE_INIT_STEP.VERIFYING_IDENTITY
+      ) {
+        return E2EE_GATE_STATES.VERIFYING;
+      }
+      if (
+        lifecycleState === E2EE_LIFECYCLE_STATE.CHECKING_CRYPTO ||
+        lifecycleState === E2EE_LIFECYCLE_STATE.CHECKING_SECURE_STORAGE ||
+        lifecycleState === E2EE_LIFECYCLE_STATE.LOADING_KEYS ||
+        lifecycleState === E2EE_LIFECYCLE_STATE.GENERATING_KEYS ||
+        lifecycleState === E2EE_LIFECYCLE_STATE.REGISTERING_KEYS
+      ) {
+        return E2EE_GATE_STATES.INITIALIZING;
+      }
+      return E2EE_GATE_STATES.LOADING;
+    case E2EE_STATUS.IDLE:
+    default:
+      return E2EE_GATE_STATES.LOADING;
   }
 }
 
@@ -120,6 +282,12 @@ interface ActiveLinkSession {
 
 class MobileE2EEManager {
   status: MobileE2EEStatus = E2EE_STATUS.IDLE;
+  initStep: MobileE2EEInitStep = E2EE_INIT_STEP.IDLE;
+  lifecycleState: MobileE2EELifecycleState = E2EE_LIFECYCLE_STATE.UNINITIALIZED;
+  cryptoProviderState: CryptoProviderDiagnosticState = "unchecked";
+  secureStorageState: SecureStorageDiagnosticState = "unchecked";
+  localKeyState: LocalKeyDiagnosticState = "unchecked";
+  serverKeyState: ServerKeyDiagnosticState = "unchecked";
   currentUserId: string | null = null;
   me: LoadedE2EEIdentity | null = null;
   serverStatus: E2EEStatusResponse | null = null;
@@ -128,15 +296,35 @@ class MobileE2EEManager {
   lastErrorCode: string | null = null;
   retryable = false;
   lastSyncedAt: number | null = null;
+  newDeviceLinkState:
+    | "idle"
+    | "requesting"
+    | "pending"
+    | "approving"
+    | "approved"
+    | "denied"
+    | "expired"
+    | "error" = "idle";
+  newDeviceLinkRequest: DeviceLinkV2RequestPayload | null = null;
+  newDeviceLinkError: string | null = null;
+  newDeviceLinkErrorCode: string | null = null;
+  hasTrustedDevices: boolean | null = null;
+  pendingApprovalRequests: DeviceLinkV2RequestPayload[] = [];
+  linkDeniedNotice: string | null = null;
 
   private initInFlight: Promise<MobileE2EEStatus> | null = null;
+  private setupInFlight: Promise<MobileE2EEStatus> | null = null;
   private readyPromise: Promise<MobileE2EEStatus> = Promise.resolve(E2EE_STATUS.IDLE);
   private cryptoUnavailableCachedForUid: string | null = null;
   private activeLinkSession: ActiveLinkSession | null = null;
+  private newDeviceLinkInFlight: Promise<DeviceLinkV2RequestPayload | null> | null = null;
+  private consumeV2InFlight: Promise<LoadedE2EEIdentity | null> | null = null;
+  private consumedLinkRequestIds = new Set<string>();
   private resyncInFlight: Promise<RegisterDeviceResult> | null = null;
   private refreshInFlight: Promise<E2EEStatusResponse | null> | null = null;
   private consumeLinkInFlight: Promise<LoadedE2EEIdentity> | null = null;
   private listeners = new Set<(status: MobileE2EEStatus) => void>();
+  private deviceLinkListeners = new Set<() => void>();
 
   async hasLocalKey(userId?: string | null): Promise<boolean> {
     const uid = userId || this.currentUserId;
@@ -182,8 +370,24 @@ class MobileE2EEManager {
     };
   }
 
-  private setStatus(next: MobileE2EEStatus): MobileE2EEStatus {
-    this.status = next;
+  subscribeDeviceLink(fn: () => void): () => void {
+    this.deviceLinkListeners.add(fn);
+    return () => {
+      this.deviceLinkListeners.delete(fn);
+    };
+  }
+
+  private notifyDeviceLinkListeners() {
+    for (const fn of this.deviceLinkListeners) {
+      try {
+        fn();
+      } catch {
+        // ignore listener errors
+      }
+    }
+  }
+
+  private notifyListeners(next: MobileE2EEStatus): void {
     for (const fn of this.listeners) {
       try {
         fn(next);
@@ -191,20 +395,169 @@ class MobileE2EEManager {
         // ignore subscriber errors
       }
     }
+  }
+
+  getGateState(): E2EEGateState {
+    return resolveE2EEGateState({
+      status: this.status,
+      lifecycleState: this.lifecycleState,
+      initStep: this.initStep,
+    });
+  }
+
+  enterSetup(): MobileE2EEStatus {
+    if (
+      this.status === E2EE_STATUS.NOT_CONFIGURED ||
+      this.status === E2EE_STATUS.SETUP_REQUIRED
+    ) {
+      this.lastError = null;
+      this.lastErrorCode = null;
+      return this.setStatus(E2EE_STATUS.SETUP_REQUIRED);
+    }
+    return this.status;
+  }
+
+  exitSetup(): MobileE2EEStatus {
+    if (this.status === E2EE_STATUS.SETUP_REQUIRED) {
+      this.lastError = null;
+      this.lastErrorCode = null;
+      return this.setStatus(E2EE_STATUS.NOT_CONFIGURED);
+    }
+    return this.status;
+  }
+
+  failSessionResolution(
+    message = "Unable to verify your account session. Check your connection and try again.",
+  ): MobileE2EEStatus {
+    this.me = null;
+    this.lastError = message;
+    this.lastErrorCode = "SESSION_USER_UNRESOLVED";
+    this.retryable = true;
+    return this.setStatus(E2EE_STATUS.ERROR);
+  }
+
+  private setInitStep(step: MobileE2EEInitStep): void {
+    this.initStep = step;
+  }
+
+  private setLifecycleState(state: MobileE2EELifecycleState): void {
+    const changed = this.lifecycleState !== state;
+    this.lifecycleState = state;
+    if (
+      changed &&
+      (this.status === E2EE_STATUS.LOADING ||
+        this.status === E2EE_STATUS.SETTING_UP ||
+        this.status === E2EE_STATUS.RESTORING)
+    ) {
+      this.notifyListeners(this.status);
+    }
+  }
+
+  private async persistAndVerifyKeyRecord(
+    uid: string,
+    record: {
+      privateJwk: EcPrivateJwk;
+      publicJwk: EcPublicJwk;
+      version?: number;
+      history?: MobileE2EEKeyVersionEntry[];
+    },
+  ): Promise<MobileE2EEKeyRecord> {
+    if (!verifyIdentityKeyUsable(record.privateJwk, record.publicJwk)) {
+      this.localKeyState = "invalid";
+      throw new Error("E2EE_KEY_INVALID: Generated or restored keypair failed cryptographic self-check.");
+    }
+    const saved = await saveKeyRecord(uid, record);
+    const readback = await getKeyRecord(uid);
+    if (
+      !readback?.privateJwk?.d ||
+      !readback?.publicJwk?.x ||
+      !publicKeysMatch(readback.publicJwk, record.publicJwk) ||
+      !verifyIdentityKeyUsable(readback.privateJwk, readback.publicJwk)
+    ) {
+      this.secureStorageState = "verification_failed";
+      throw new Error(
+        `${SECURE_STORAGE_VERIFICATION_FAILED_CODE}: Secure storage readback verification failed after writing identity key.`,
+      );
+    }
+    this.secureStorageState = "available";
+    return saved;
+  }
+
+  private async verifyRegisteredServerPublicKey(
+    uid: string,
+    expectedPublicJwk: EcPublicJwk,
+  ): Promise<void> {
+    try {
+      const registered = await getUserPublicKeyApi(uid);
+      if (
+        !registered?.publicKey ||
+        !publicKeysMatch(expectedPublicJwk, registered.publicKey)
+      ) {
+        this.serverKeyState = "verification_failed";
+        throw new Error(
+          "SERVER_KEY_VERIFICATION_FAILED: Registered server public key fingerprint does not match local device key.",
+        );
+      }
+      this.serverKeyState = "registered";
+    } catch (err: unknown) {
+      this.serverKeyState = "verification_failed";
+      throw err;
+    }
+  }
+
+  private setStatus(next: MobileE2EEStatus): MobileE2EEStatus {
+    this.status = next;
+    switch (next) {
+      case E2EE_STATUS.READY:
+        this.initStep = E2EE_INIT_STEP.READY;
+        this.lifecycleState = E2EE_LIFECYCLE_STATE.READY;
+        break;
+      case E2EE_STATUS.RESTORE_REQUIRED:
+      case E2EE_STATUS.NOT_CONFIGURED:
+      case E2EE_STATUS.SETUP_REQUIRED:
+        this.initStep = E2EE_INIT_STEP.RECOVERY_REQUIRED;
+        break;
+      case E2EE_STATUS.ERROR:
+      case E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE:
+        this.initStep = E2EE_INIT_STEP.UNAVAILABLE;
+        this.lifecycleState = E2EE_LIFECYCLE_STATE.ERROR;
+        break;
+      case E2EE_STATUS.LOADING:
+      case E2EE_STATUS.SETTING_UP:
+      case E2EE_STATUS.RESTORING:
+        if (
+          this.initStep === E2EE_INIT_STEP.IDLE ||
+          this.initStep === E2EE_INIT_STEP.READY ||
+          this.initStep === E2EE_INIT_STEP.UNAVAILABLE
+        ) {
+          this.initStep = E2EE_INIT_STEP.INITIALIZING;
+        }
+        break;
+      default:
+        this.initStep = E2EE_INIT_STEP.IDLE;
+        this.lifecycleState = E2EE_LIFECYCLE_STATE.UNINITIALIZED;
+    }
+    this.notifyListeners(next);
     return next;
   }
 
   private requireSecureCrypto(uid?: string | null): void {
     try {
-      assertCryptoReady();
+      assertCryptoReady({ reprobe: true });
     } catch (err: unknown) {
       if (err instanceof CryptoRuntimeError || isCryptoRuntimeError(err)) {
+        const diag = getMobileCryptoDiagnostics();
+        this.cryptoProviderState =
+          (err instanceof CryptoRuntimeError && err.nativeModuleMissing) ||
+          diag.nativeModuleMissing
+            ? "unavailable"
+            : "initialization_failed";
         if (uid) this.cryptoUnavailableCachedForUid = uid;
         this.lastErrorCode = CRYPTO_RUNTIME_UNAVAILABLE_CODE;
         this.lastError =
           err instanceof Error
             ? err.message
-            : "Secure crypto module missing in this app build. Rebuild the app.";
+            : "Secure cryptography is unavailable in this app build. Install a compatible development build.";
         this.retryable = true;
         this.setStatus(E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE);
       }
@@ -273,19 +626,26 @@ class MobileE2EEManager {
     this.lastError = null;
     this.lastErrorCode = null;
     this.retryable = false;
+    this.setInitStep(E2EE_INIT_STEP.INITIALIZING);
     this.setStatus(E2EE_STATUS.LOADING);
 
+    let runSettled = false;
     const run = (async (): Promise<MobileE2EEStatus> => {
-      // Always load local key record FIRST before any runtime or server setup decision.
+      await Promise.resolve();
       let localRecord: MobileE2EEKeyRecord | null = null;
       try {
-        // Purge decrypted cache records from older releases before any E2EE
-        // startup path can read or recreate cached plaintext.
-        await clearPlaintextCache(uid);
-        localRecord = await getKeyRecord(uid);
+        // Step 1: Verify cryptographic runtime (re-probing native expo-crypto cleanly).
+        this.setLifecycleState(E2EE_LIFECYCLE_STATE.CHECKING_CRYPTO);
         try {
-          assertCryptoReady();
+          assertCryptoReady({ reprobe: true });
+          this.cryptoProviderState = "available";
         } catch (cryptoErr: unknown) {
+          const diag = getMobileCryptoDiagnostics();
+          this.cryptoProviderState =
+            (cryptoErr instanceof CryptoRuntimeError && cryptoErr.nativeModuleMissing) ||
+            diag.nativeModuleMissing
+              ? "unavailable"
+              : "initialization_failed";
           this.me = null;
           this.cryptoUnavailableCachedForUid = uid;
           this.lastErrorCode = CRYPTO_RUNTIME_UNAVAILABLE_CODE;
@@ -298,26 +658,61 @@ class MobileE2EEManager {
           return this.setStatus(E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE);
         }
 
-        const server = await getE2EEStatusApi();
+        // Step 2: Fail closed if hardware-backed / native SecureStore is unavailable.
+        this.setLifecycleState(E2EE_LIFECYCLE_STATE.CHECKING_SECURE_STORAGE);
+        await assertSecureStorageAvailable();
+        this.secureStorageState = "available";
+
+        // Step 3: Purge legacy plaintext caches and load stored identity keys.
+        this.setLifecycleState(E2EE_LIFECYCLE_STATE.LOADING_KEYS);
+        await clearPlaintextCache(uid);
+        this.setInitStep(E2EE_INIT_STEP.VERIFYING_IDENTITY);
+        localRecord = await getKeyRecord(uid);
+        if (!localRecord?.privateJwk?.d || !localRecord?.publicJwk?.x) {
+          this.localKeyState = "missing";
+        } else if (
+          !verifyIdentityKeyUsable(localRecord.privateJwk, localRecord.publicJwk)
+        ) {
+          this.localKeyState = "invalid";
+          this.me = null;
+          this.lastErrorCode = "IDENTITY_KEY_CORRUPTED";
+          this.lastError =
+            "Stored local encryption key pair is corrupted. Restore using your recovery key or link another device.";
+          this.retryable = false;
+          localRecord = null;
+          return this.setStatus(E2EE_STATUS.RESTORE_REQUIRED);
+        } else {
+          this.localKeyState = "restored";
+        }
+
+        this.setLifecycleState(E2EE_LIFECYCLE_STATE.VERIFYING_KEYS);
+        let server: E2EEStatusResponse;
+        try {
+          server = await getE2EEStatusApi();
+        } catch (statusErr) {
+          this.serverKeyState = "verification_failed";
+          throw statusErr;
+        }
         this.serverStatus = server;
         this.lastSyncedAt = Date.now();
 
         const hasServerKey = Boolean(server?.hasPublicKey || server?.hasKey);
         const hasServerBackup = Boolean(server?.hasBackup);
+        this.serverKeyState = hasServerKey ? "registered" : "not_registered";
 
         if (!hasServerKey) {
           if (!localRecord?.privateJwk?.d || !localRecord?.publicJwk?.x) {
             return await this.autoSetupIdentity();
           }
-          // Local key exists while server has no key: upload local public key instead of generating a new pair.
+          // Incomplete onboarding or existing local key while server has no key:
+          // upload the existing local public key without generating a second identity.
           return await this.uploadExistingLocalIdentity(uid, localRecord);
         }
 
         if (localRecord?.privateJwk?.d && localRecord?.publicJwk?.x) {
-          const [registered, devices, healthy] = await Promise.all([
+          const [registered, devices] = await Promise.all([
             getUserPublicKeyApi(uid).catch(() => null),
             getRegisteredDevicesApi().catch(() => null),
-            getKeysHealthyFlag(uid),
           ]);
           const serverKey = registered?.publicKey;
           const history = Array.isArray(localRecord.history)
@@ -354,9 +749,11 @@ class MobileE2EEManager {
               !publicKeysMatch(localRecord.publicJwk, mine.publicKey),
           );
 
-          // One-time migration: if local key and server key mismatch on startup, resync device key once,
-          // then mark the account as "keys healthy" in storage.
-          if (matched || !serverKey || !healthy || deviceKeyMismatch) {
+          // One-time migration: if local key matches server key (or device key needs resync),
+          // register/resync device key and mark the account as "keys healthy" in storage.
+          if (matched || !serverKey || deviceKeyMismatch) {
+            this.setInitStep(E2EE_INIT_STEP.REGISTERING_DEVICE);
+            this.setLifecycleState(E2EE_LIFECYCLE_STATE.REGISTERING_KEYS);
             const regRes = deviceKeyMismatch
               ? await resyncCurrentDeviceKey(uid, localRecord.publicJwk)
               : await registerCurrentDevice(uid, localRecord.publicJwk);
@@ -379,6 +776,7 @@ class MobileE2EEManager {
             }
 
             if (matched || !serverKey || (regRes && !("resyncFailed" in regRes))) {
+              this.setLifecycleState(E2EE_LIFECYCLE_STATE.VERIFYING_KEYS);
               this.me = {
                 userId: uid,
                 privateJwk: localRecord.privateJwk,
@@ -394,6 +792,11 @@ class MobileE2EEManager {
               await setKeysHealthyFlag(uid, true);
               return this.setStatus(E2EE_STATUS.READY);
             }
+          } else if (serverKey && !matched) {
+            this.serverKeyState = "verification_failed";
+            this.lastError =
+              "Local encryption key does not match your registered account key. Restore or link your active device.";
+            this.lastErrorCode = "IDENTITY_MISMATCH";
           }
         }
 
@@ -425,6 +828,12 @@ class MobileE2EEManager {
         return this.setStatus(E2EE_STATUS.RESTORE_REQUIRED);
       } catch (err: any) {
         if (isCryptoRuntimeError(err)) {
+          const diag = getMobileCryptoDiagnostics();
+          this.cryptoProviderState =
+            (err instanceof CryptoRuntimeError && err.nativeModuleMissing) ||
+            diag.nativeModuleMissing
+              ? "unavailable"
+              : "initialization_failed";
           this.me = null;
           this.cryptoUnavailableCachedForUid = uid;
           this.lastErrorCode = CRYPTO_RUNTIME_UNAVAILABLE_CODE;
@@ -433,8 +842,38 @@ class MobileE2EEManager {
           console.warn("[Mobile E2EE Manager] init crypto error:", this.lastError);
           return this.setStatus(E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE);
         }
-        // Offline / startup fallback: still unlock local stored private key so cached/local decrypt works!
-        if (localRecord?.privateJwk?.d && localRecord?.publicJwk?.x) {
+        if (isSecureStorageVerificationError(err)) {
+          this.secureStorageState = "verification_failed";
+          this.me = null;
+          this.lastErrorCode = SECURE_STORAGE_VERIFICATION_FAILED_CODE;
+          this.lastError =
+            err instanceof Error
+              ? err.message
+              : "Secure key storage verification failed.";
+          this.retryable = true;
+          return this.setStatus(E2EE_STATUS.ERROR);
+        }
+        if (isSecureStorageError(err)) {
+          this.secureStorageState = "unavailable";
+          this.me = null;
+          this.lastErrorCode = SECURE_STORAGE_UNAVAILABLE_CODE;
+          this.lastError = SECURE_STORAGE_UNAVAILABLE_UI_MSG;
+          this.retryable = true;
+          console.warn("[Mobile E2EE Manager] Secure storage unavailable during init.");
+          return this.setStatus(E2EE_STATUS.ERROR);
+        }
+        // Offline / startup fallback: unlock local stored key ONLY if previously verified healthy!
+        // Never bypass incomplete onboarding registration when offline.
+        const healthyOffline =
+          localRecord?.privateJwk?.d &&
+          localRecord?.publicJwk?.x &&
+          (await getKeysHealthyFlag(uid).catch(() => false));
+        if (
+          healthyOffline &&
+          localRecord?.privateJwk?.d &&
+          localRecord?.publicJwk?.x &&
+          verifyIdentityKeyUsable(localRecord.privateJwk, localRecord.publicJwk)
+        ) {
           this.me = {
             userId: uid,
             privateJwk: localRecord.privateJwk,
@@ -444,17 +883,24 @@ class MobileE2EEManager {
           };
           return this.setStatus(E2EE_STATUS.READY);
         }
-        this.lastError = err?.message || "E2EE initialization failed";
-        this.lastErrorCode = "INIT_FAILED";
+        const serverMsg =
+          err?.response?.data?.message || err?.message || "E2EE initialization failed";
+        this.lastError = serverMsg;
+        this.lastErrorCode = err?.response?.status
+          ? `INIT_HTTP_${err.response.status}`
+          : "INIT_FAILED";
         this.retryable = true;
-        console.warn("[Mobile E2EE Manager] init error:", err?.message);
+        console.warn("[Mobile E2EE Manager] init error:", serverMsg);
         return this.setStatus(E2EE_STATUS.ERROR);
       } finally {
+        runSettled = true;
         this.initInFlight = null;
       }
     })();
 
-    this.initInFlight = run;
+    if (!runSettled) {
+      this.initInFlight = run;
+    }
     this.readyPromise = run.catch(() => this.status);
     return run;
   }
@@ -465,17 +911,21 @@ class MobileE2EEManager {
   ): Promise<MobileE2EEStatus> {
     this.requireSecureCrypto(uid);
     this.setStatus(E2EE_STATUS.SETTING_UP);
+    this.setLifecycleState(E2EE_LIFECYCLE_STATE.REGISTERING_KEYS);
     try {
       let recoveryKey = await getRecoveryKey(uid);
       if (!recoveryKey) {
         recoveryKey = generateRecoveryKey();
         await saveRecoveryKey(uid, recoveryKey);
       }
-      const backup = encryptPrivateKeyBackup(localRecord.privateJwk, recoveryKey);
+      const backup = await encryptPrivateKeyBackupAsync(localRecord.privateJwk, recoveryKey);
       await registerE2EEKeysApi({
         publicKey: localRecord.publicJwk,
         encryptedPrivateKey: backup.serialized,
         backupVersion: localRecord.version || 1,
+        deviceId: await getDeviceId().catch(() => undefined),
+        deviceName: getDeviceName(),
+        platform: getDevicePlatform(),
       });
       const regRes = await registerCurrentDevice(uid, localRecord.publicJwk);
       if (regRes && "isRevoked" in regRes && regRes.isRevoked) {
@@ -486,8 +936,12 @@ class MobileE2EEManager {
       if (regRes && "resyncFailed" in regRes && regRes.resyncFailed) {
         this.me = null;
         this.lastError = regRes.reason;
+        this.lastErrorCode = "DEVICE_RESYNC_FAILED";
+        this.retryable = true;
         return this.setStatus(E2EE_STATUS.ERROR);
       }
+      this.setLifecycleState(E2EE_LIFECYCLE_STATE.VERIFYING_KEYS);
+      await this.verifyRegisteredServerPublicKey(uid, localRecord.publicJwk);
       this.me = {
         userId: uid,
         privateJwk: localRecord.privateJwk,
@@ -495,168 +949,261 @@ class MobileE2EEManager {
         version: localRecord.version || 1,
         history: Array.isArray(localRecord.history) ? localRecord.history : [],
       };
+      this.isDeviceRevoked = false;
+      this.lastError = null;
+      this.lastErrorCode = null;
+      this.retryable = false;
+      this.lastSyncedAt = Date.now();
       await setKeysHealthyFlag(uid, true);
       return this.setStatus(E2EE_STATUS.READY);
     } catch (err: any) {
       if (err?.response?.status === 409) {
         return this.setStatus(E2EE_STATUS.RESTORE_REQUIRED);
       }
-      this.lastError = err?.message || "Failed to upload existing local key";
+      this.lastError =
+        err?.response?.data?.message ||
+        err?.message ||
+        "Failed to complete encryption setup";
+      this.lastErrorCode = err?.response?.status
+        ? `SETUP_HTTP_${err.response.status}`
+        : "SETUP_FAILED";
+      this.retryable = true;
       return this.setStatus(E2EE_STATUS.ERROR);
     }
   }
 
   async autoSetupIdentity(): Promise<MobileE2EEStatus> {
     if (!this.currentUserId) return this.setStatus(E2EE_STATUS.NOT_CONFIGURED);
+    if (this.setupInFlight) return this.setupInFlight;
     const uid = this.currentUserId;
-    this.requireSecureCrypto(uid);
-    await assertSecureStorageAvailable();
-    this.setStatus(E2EE_STATUS.SETTING_UP);
 
-    try {
-      const { privateJwk, publicJwk } = generateP256KeyPair();
-      const recoveryKey = generateRecoveryKey();
-      const backup = encryptPrivateKeyBackup(privateJwk, recoveryKey);
+    const run = (async (): Promise<MobileE2EEStatus> => {
+      this.setLifecycleState(E2EE_LIFECYCLE_STATE.CHECKING_CRYPTO);
+      this.requireSecureCrypto(uid);
+      this.setLifecycleState(E2EE_LIFECYCLE_STATE.CHECKING_SECURE_STORAGE);
+      await assertSecureStorageAvailable();
+      this.lastError = null;
+      this.lastErrorCode = null;
+      this.retryable = false;
+      this.isDeviceRevoked = false;
+      this.setStatus(E2EE_STATUS.SETTING_UP);
+      this.setLifecycleState(E2EE_LIFECYCLE_STATE.GENERATING_KEYS);
 
-      // Commit the only private-key copy to protected local storage before publishing
-      // the public identity. A failed upload is recoverable by retrying this record.
-      const saved = await saveKeyRecord(uid, {
-        privateJwk,
-        publicJwk,
-        version: 1,
-      });
-      await saveRecoveryKey(uid, recoveryKey);
-
-      await registerE2EEKeysApi({
-        publicKey: publicJwk,
-        encryptedPrivateKey: backup.serialized,
-        backupVersion: 1,
-      });
-
-      this.me = {
-        userId: uid,
-        privateJwk,
-        publicJwk,
-        version: saved.version,
-        history: saved.history || [],
-      };
-      const regRes = await registerCurrentDevice(uid, publicJwk);
-      if (regRes && "isRevoked" in regRes && regRes.isRevoked) {
-        this.isDeviceRevoked = true;
-        this.me = null;
-        return this.setStatus(E2EE_STATUS.RESTORE_REQUIRED);
-      }
-      if (regRes && "resyncFailed" in regRes && regRes.resyncFailed) {
-        this.me = null;
-        this.lastError = regRes.reason;
-        return this.setStatus(E2EE_STATUS.ERROR);
-      }
-      await setKeysHealthyFlag(uid, true);
       try {
-        this.serverStatus = await getE2EEStatusApi();
-      } catch {
-        // non-fatal
+        const { privateJwk, publicJwk } = generateP256KeyPair();
+        const recoveryKey = generateRecoveryKey();
+        const backup = await encryptPrivateKeyBackupAsync(privateJwk, recoveryKey);
+
+        // Commit the only private-key copy to protected local storage + readback verify
+        // before publishing the public identity.
+        const saved = await this.persistAndVerifyKeyRecord(uid, {
+          privateJwk,
+          publicJwk,
+          version: 1,
+        });
+        this.localKeyState = "generated";
+        await saveRecoveryKey(uid, recoveryKey);
+
+        this.setLifecycleState(E2EE_LIFECYCLE_STATE.REGISTERING_KEYS);
+        this.setInitStep(E2EE_INIT_STEP.REGISTERING_DEVICE);
+        await registerE2EEKeysApi({
+          publicKey: publicJwk,
+          encryptedPrivateKey: backup.serialized,
+          backupVersion: 1,
+          deviceId: await getDeviceId().catch(() => undefined),
+          deviceName: getDeviceName(),
+          platform: getDevicePlatform(),
+        });
+
+        this.me = {
+          userId: uid,
+          privateJwk,
+          publicJwk,
+          version: saved.version,
+          history: saved.history || [],
+        };
+        const regRes = await registerCurrentDevice(uid, publicJwk);
+        if (regRes && "isRevoked" in regRes && regRes.isRevoked) {
+          this.isDeviceRevoked = true;
+          this.me = null;
+          return this.setStatus(E2EE_STATUS.RESTORE_REQUIRED);
+        }
+        if (regRes && "resyncFailed" in regRes && regRes.resyncFailed) {
+          this.me = null;
+          this.lastError = regRes.reason;
+          this.lastErrorCode = "DEVICE_REGISTRATION_FAILED";
+          this.retryable = true;
+          return this.setStatus(E2EE_STATUS.ERROR);
+        }
+        this.setLifecycleState(E2EE_LIFECYCLE_STATE.VERIFYING_KEYS);
+        this.setInitStep(E2EE_INIT_STEP.VERIFYING_IDENTITY);
+        await this.verifyRegisteredServerPublicKey(uid, publicJwk);
+        await setKeysHealthyFlag(uid, true);
+        try {
+          this.serverStatus = await getE2EEStatusApi();
+        } catch {
+          // non-fatal
+        }
+        this.lastSyncedAt = Date.now();
+        return this.setStatus(E2EE_STATUS.READY);
+      } catch (err: any) {
+        if (err?.response?.status === 409) {
+          await deleteKeyRecord(uid).catch(() => {});
+          await setKeysHealthyFlag(uid, false).catch(() => {});
+          this.me = null;
+          return this.setStatus(E2EE_STATUS.RESTORE_REQUIRED);
+        }
+        throw err;
+      } finally {
+        this.setupInFlight = null;
       }
-      this.lastSyncedAt = Date.now();
-      return this.setStatus(E2EE_STATUS.READY);
-    } catch (err: any) {
-      if (err?.response?.status === 409) {
-        return this.setStatus(E2EE_STATUS.RESTORE_REQUIRED);
-      }
-      throw err;
-    }
+    })();
+
+    this.setupInFlight = run;
+    this.readyPromise = run.catch(() => this.status);
+    return run;
   }
 
-  async setupIdentity(passphrase: string): Promise<MobileE2EEStatus> {
+  async setupIdentity(
+    passphrase: string,
+    options?: { recoveryKey?: string },
+  ): Promise<MobileE2EEStatus> {
     if (!this.currentUserId) return this.setStatus(E2EE_STATUS.NOT_CONFIGURED);
+    if (this.setupInFlight) return this.setupInFlight;
+
     const cleanPassphrase = String(passphrase || "").trim();
     if (cleanPassphrase.length < 6) {
       throw new Error("Recovery password must be at least 6 characters.");
     }
+    const cleanRecoveryKey = options?.recoveryKey?.trim() || undefined;
     const uid = this.currentUserId;
-    this.requireSecureCrypto(uid);
-    await assertSecureStorageAvailable();
-    this.lastError = null;
-    this.lastErrorCode = null;
-    this.retryable = false;
-    this.setStatus(E2EE_STATUS.SETTING_UP);
 
-    try {
-      const existingLocal = await getKeyRecord(uid);
-      const hasExistingPair = Boolean(
-        existingLocal?.privateJwk?.d && existingLocal?.publicJwk?.x,
-      );
-      const pair = hasExistingPair ? null : generateP256KeyPair();
-      const privateJwk = existingLocal?.privateJwk ?? pair!.privateJwk;
-      const publicJwk = existingLocal?.publicJwk ?? pair!.publicJwk;
-      const backup = encryptPrivateKeyBackup(privateJwk, cleanPassphrase);
-
-      const saved = await saveKeyRecord(uid, {
-        privateJwk,
-        publicJwk,
-        version: existingLocal?.version || 1,
-      });
-      await saveRecoveryKey(uid, cleanPassphrase);
-
-      await registerE2EEKeysApi({
-        publicKey: publicJwk,
-        encryptedPrivateKey: backup.serialized,
-        backupVersion: existingLocal?.version || 1,
-      });
-
-      this.me = {
-        userId: uid,
-        privateJwk,
-        publicJwk,
-        version: saved.version,
-        history: saved.history || [],
-      };
-      const regRes = await registerCurrentDevice(uid, publicJwk);
-      if (regRes && "isRevoked" in regRes && regRes.isRevoked) {
-        this.isDeviceRevoked = true;
-        this.me = null;
-        this.lastError = "This device has been revoked.";
-        this.lastErrorCode = "DEVICE_REVOKED";
-        this.setStatus(E2EE_STATUS.RESTORE_REQUIRED);
-        throw new Error("This device has been revoked.");
-      }
-      if (regRes && "resyncFailed" in regRes && regRes.resyncFailed) {
-        this.me = null;
-        this.lastError = regRes.reason;
-        this.lastErrorCode = "DEVICE_RESYNC_FAILED";
-        this.retryable = true;
-        this.setStatus(E2EE_STATUS.ERROR);
-        throw new Error(regRes.reason);
-      }
+    const run = (async (): Promise<MobileE2EEStatus> => {
+      this.setLifecycleState(E2EE_LIFECYCLE_STATE.CHECKING_CRYPTO);
+      this.requireSecureCrypto(uid);
+      this.setLifecycleState(E2EE_LIFECYCLE_STATE.CHECKING_SECURE_STORAGE);
+      await assertSecureStorageAvailable();
+      this.lastError = null;
+      this.lastErrorCode = null;
+      this.retryable = false;
+      this.setStatus(E2EE_STATUS.SETTING_UP);
+      this.setLifecycleState(E2EE_LIFECYCLE_STATE.GENERATING_KEYS);
 
       try {
-        this.serverStatus = await getE2EEStatusApi();
-      } catch {
-        // non-fatal
-      }
-      await setKeysHealthyFlag(uid, true);
-      clearDeviceCache(uid);
-      this.isDeviceRevoked = false;
-      this.lastSyncedAt = Date.now();
-      this.readyPromise = Promise.resolve(E2EE_STATUS.READY);
-      return this.setStatus(E2EE_STATUS.READY);
-    } catch (err: unknown) {
-      if (isCryptoRuntimeError(err)) {
-        this.cryptoUnavailableCachedForUid = uid;
-        this.lastErrorCode = CRYPTO_RUNTIME_UNAVAILABLE_CODE;
-        this.lastError = err instanceof Error ? err.message : "Crypto runtime unavailable.";
-        this.retryable = true;
-        this.setStatus(E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE);
-      } else {
-        const status = (err as { response?: { status?: number } })?.response?.status;
-        if (status === 409) {
+        const existingLocal = await getKeyRecord(uid);
+        const hasExistingPair = Boolean(
+          existingLocal?.privateJwk?.d && existingLocal?.publicJwk?.x,
+        );
+        const pair = hasExistingPair ? null : generateP256KeyPair();
+        const privateJwk = existingLocal?.privateJwk ?? pair!.privateJwk;
+        const publicJwk = existingLocal?.publicJwk ?? pair!.publicJwk;
+        const backup = await encryptPrivateKeyBackupAsync(privateJwk, cleanPassphrase, {
+          recoveryKey: cleanRecoveryKey,
+        });
+
+        const saved = await this.persistAndVerifyKeyRecord(uid, {
+          privateJwk,
+          publicJwk,
+          version: existingLocal?.version || 1,
+        });
+        this.localKeyState = hasExistingPair ? "restored" : "generated";
+        await saveRecoveryKey(uid, cleanRecoveryKey || cleanPassphrase);
+
+        this.setLifecycleState(E2EE_LIFECYCLE_STATE.REGISTERING_KEYS);
+        this.setInitStep(E2EE_INIT_STEP.REGISTERING_DEVICE);
+        await registerE2EEKeysApi({
+          publicKey: publicJwk,
+          encryptedPrivateKey: backup.serialized,
+          backupVersion: existingLocal?.version || 1,
+        });
+
+        const regRes = await registerCurrentDevice(uid, publicJwk);
+        if (regRes && "isRevoked" in regRes && regRes.isRevoked) {
+          this.isDeviceRevoked = true;
+          this.me = null;
+          this.lastError = "This device has been revoked.";
+          this.lastErrorCode = "DEVICE_REVOKED";
           this.setStatus(E2EE_STATUS.RESTORE_REQUIRED);
-        } else if (this.status === E2EE_STATUS.SETTING_UP) {
-          this.setStatus(E2EE_STATUS.NOT_CONFIGURED);
+          throw new Error("This device has been revoked.");
         }
+        if (regRes && "resyncFailed" in regRes && regRes.resyncFailed) {
+          this.me = null;
+          this.lastError = regRes.reason;
+          this.lastErrorCode = "DEVICE_RESYNC_FAILED";
+          this.retryable = true;
+          this.setStatus(E2EE_STATUS.ERROR);
+          throw new Error(regRes.reason);
+        }
+
+        this.setLifecycleState(E2EE_LIFECYCLE_STATE.VERIFYING_KEYS);
+        this.setInitStep(E2EE_INIT_STEP.VERIFYING_IDENTITY);
+        await this.verifyRegisteredServerPublicKey(uid, publicJwk);
+
+        this.me = {
+          userId: uid,
+          privateJwk,
+          publicJwk,
+          version: saved.version,
+          history: saved.history || [],
+        };
+
+        try {
+          this.serverStatus = await getE2EEStatusApi();
+        } catch {
+          // non-fatal
+        }
+        await setKeysHealthyFlag(uid, true);
+        clearDeviceCache(uid);
+        this.isDeviceRevoked = false;
+        this.lastSyncedAt = Date.now();
+        this.readyPromise = Promise.resolve(E2EE_STATUS.READY);
+        return this.setStatus(E2EE_STATUS.READY);
+      } catch (err: unknown) {
+        if (isCryptoRuntimeError(err)) {
+          this.cryptoUnavailableCachedForUid = uid;
+          this.lastErrorCode = CRYPTO_RUNTIME_UNAVAILABLE_CODE;
+          this.lastError = err instanceof Error ? err.message : "Crypto runtime unavailable.";
+          this.retryable = true;
+          this.setStatus(E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE);
+        } else if (isSecureStorageVerificationError(err)) {
+          this.secureStorageState = "verification_failed";
+          this.lastErrorCode = SECURE_STORAGE_VERIFICATION_FAILED_CODE;
+          this.lastError =
+            err instanceof Error
+              ? err.message
+              : "Secure key storage verification failed.";
+          this.retryable = true;
+          this.setStatus(E2EE_STATUS.ERROR);
+        } else if (isSecureStorageError(err)) {
+          this.secureStorageState = "unavailable";
+          this.lastErrorCode = SECURE_STORAGE_UNAVAILABLE_CODE;
+          this.lastError = SECURE_STORAGE_UNAVAILABLE_UI_MSG;
+          this.retryable = true;
+          this.setStatus(E2EE_STATUS.ERROR);
+        } else {
+          const status = (err as { response?: { status?: number } })?.response?.status;
+          if (status === 409) {
+            this.lastError = "An encryption identity already exists for this account. Please restore it.";
+            this.lastErrorCode = "IDENTITY_CONFLICT";
+            this.setStatus(E2EE_STATUS.RESTORE_REQUIRED);
+          } else if (this.status === E2EE_STATUS.SETTING_UP) {
+            const msg =
+              (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+              (err instanceof Error ? err.message : "Failed to enable encryption.");
+            this.lastError = msg;
+            this.lastErrorCode = status ? `SETUP_HTTP_${status}` : "SETUP_FAILED";
+            this.retryable = true;
+            this.setStatus(E2EE_STATUS.ERROR);
+          }
+        }
+        throw err;
+      } finally {
+        this.setupInFlight = null;
       }
-      throw err;
-    }
+    })();
+
+    this.setupInFlight = run;
+    return run;
   }
 
   async changePassphrase(
@@ -771,14 +1318,17 @@ class MobileE2EEManager {
     this.setStatus(E2EE_STATUS.RESTORING);
 
     try {
-      assertCryptoReady();
+      assertCryptoReady({ reprobe: true });
       const backup = await getE2EEBackupApi();
       if (!backup?.encryptedPrivateKey) {
         this.setStatus(E2EE_STATUS.RESTORE_REQUIRED);
         throw new Error("No encrypted backup found on server.");
       }
 
-      const rawPrivateJwk = decryptPrivateKeyBackup(backup.encryptedPrivateKey, cleanPassphrase);
+      const rawPrivateJwk = await decryptPrivateKeyBackupAsync(
+        backup.encryptedPrivateKey,
+        cleanPassphrase,
+      );
       const privateJwk: EcPrivateJwk = {
         kty: "EC",
         crv: "P-256",
@@ -796,14 +1346,19 @@ class MobileE2EEManager {
       // Verify restored key coordinates against the server public key before saving
       const registered = await getUserPublicKeyApi(uid).catch(() => null);
       if (registered?.publicKey && !publicKeysMatch(publicJwk, registered.publicKey)) {
+        this.serverKeyState = "verification_failed";
         throw new Error("Restored key does not match your account public key on the server.");
       }
+      if (registered?.publicKey) {
+        this.serverKeyState = "registered";
+      }
 
-      const saved = await saveKeyRecord(uid, {
+      const saved = await this.persistAndVerifyKeyRecord(uid, {
         privateJwk,
         publicJwk,
         version: backup.backupVersion || 1,
       });
+      this.localKeyState = "restored";
       await saveRecoveryKey(uid, cleanPassphrase);
 
       this.me = {
@@ -931,6 +1486,7 @@ class MobileE2EEManager {
     ephemeralPublicKey: EcPublicJwk;
     iv: string;
     ciphertext: string;
+    linkVersion?: number;
   }): Promise<LoadedE2EEIdentity> {
     if (this.consumeLinkInFlight) return this.consumeLinkInFlight;
     if (!this.currentUserId) throw new Error("No authenticated user.");
@@ -944,16 +1500,25 @@ class MobileE2EEManager {
       const peerEphemeralBytes = jwkToPublicPointBytes(encryptedPayload.ephemeralPublicKey);
       const ivBytes = b64ToBytes(encryptedPayload.iv);
       const cipherBytes = b64ToBytes(encryptedPayload.ciphertext);
+      const linkVersion = Number(encryptedPayload.linkVersion || 1);
 
-      // Web client (source of truth) derives raw ECDH AES-GCM key without HKDF;
-      // keep HKDF as a decrypt fallback only for older mobile approvers.
       let plainBytes: Uint8Array;
-      try {
-        const rawSharedKey = deriveRawEcdhAesKey(ephemeralPriv, peerEphemeralBytes);
-        plainBytes = aesGcmDecrypt(rawSharedKey, ivBytes, cipherBytes);
-      } catch {
-        const hkdfSharedKey = deriveSharedAesKey(ephemeralPriv, peerEphemeralBytes);
-        plainBytes = aesGcmDecrypt(hkdfSharedKey, ivBytes, cipherBytes);
+      if (linkVersion === 2) {
+        const v2Key = deriveLinkAesKeyV2(ephemeralPriv, peerEphemeralBytes);
+        try {
+          plainBytes = aesGcmDecrypt(v2Key, ivBytes, cipherBytes, buildLinkAad(uid));
+        } finally {
+          v2Key.fill(0);
+        }
+      } else {
+        // Legacy v1 fallback: raw ECDH or HKDF v1 without AAD
+        try {
+          const rawSharedKey = deriveRawEcdhAesKey(ephemeralPriv, peerEphemeralBytes);
+          plainBytes = aesGcmDecrypt(rawSharedKey, ivBytes, cipherBytes);
+        } catch {
+          const hkdfSharedKey = deriveSharedAesKey(ephemeralPriv, peerEphemeralBytes);
+          plainBytes = aesGcmDecrypt(hkdfSharedKey, ivBytes, cipherBytes);
+        }
       }
       const parsed = JSON.parse(bytesToUtf8(plainBytes)) as {
         privateJwk: EcPrivateJwk;
@@ -1103,23 +1668,30 @@ class MobileE2EEManager {
     }
 
     const eph = generateP256KeyPair();
-    const sharedKey = deriveRawEcdhAesKey(
+    const sharedKey = deriveLinkAesKeyV2(
       eph.privateKeyBytes,
       jwkToPublicPointBytes(targetKey),
     );
     const iv = randomIv();
-    const cipher = aesGcmEncrypt(
-      sharedKey,
-      iv,
-      utf8ToBytes(
-        JSON.stringify({
-          privateJwk,
-          recoveryKey,
-          keyVersion,
-          history,
-        }),
-      ),
-    );
+    let cipher: Uint8Array;
+    try {
+      cipher = aesGcmEncrypt(
+        sharedKey,
+        iv,
+        utf8ToBytes(
+          JSON.stringify({
+            privateJwk,
+            recoveryKey,
+            keyVersion,
+            history,
+          }),
+        ),
+        buildLinkAad(uid),
+      );
+    } finally {
+      sharedKey.fill(0);
+      eph.privateKeyBytes.fill(0);
+    }
 
     const cleanPin = params.linkingPin
       ? String(params.linkingPin).trim().replace(/[\s-]+/g, "")
@@ -1132,6 +1704,7 @@ class MobileE2EEManager {
         ephemeralPublicKey: eph.publicJwk,
         iv: bytesToB64(iv),
         ciphertext: bytesToB64(cipher),
+        linkVersion: 2,
       },
       approverDeviceId: await getDeviceId(),
     });
@@ -1180,6 +1753,7 @@ class MobileE2EEManager {
       this.lastSyncedAt = Date.now();
       return res;
     } catch (setupErr: unknown) {
+      await deleteKeyRecord(uid).catch(() => {});
       const msg =
         setupErr instanceof Error
           ? setupErr.message
@@ -1213,6 +1787,591 @@ class MobileE2EEManager {
     this.readyPromise = Promise.resolve(E2EE_STATUS.NOT_CONFIGURED);
   }
 
+  /* ------------------------------------------------------------------ */
+  /*  V2 One-Tap Device Linking & Revocation Lifecycle                  */
+  /* ------------------------------------------------------------------ */
+
+  clearLinkDeniedNotice() {
+    this.linkDeniedNotice = null;
+    if (this.newDeviceLinkState === "denied") {
+      this.newDeviceLinkState = "idle";
+      this.newDeviceLinkError = null;
+      this.newDeviceLinkErrorCode = null;
+    }
+    this.notifyDeviceLinkListeners();
+  }
+
+  async handleDeviceRevocation(revokedDeviceId?: string): Promise<boolean> {
+    clearDeviceCache();
+    const currentId = await getDeviceId().catch(() => null);
+    if (!revokedDeviceId || !currentId || revokedDeviceId !== currentId) {
+      return false;
+    }
+    const uid = this.currentUserId;
+    if (uid) {
+      await deletePendingLinkSessionRecord(uid).catch(() => {});
+      await deleteKeyRecord(uid).catch(() => {});
+      await setKeysHealthyFlag(uid, false).catch(() => {});
+      await clearPlaintextCache(uid).catch(() => {});
+    }
+    clearDecryptedMediaCache();
+    this.me = null;
+    this.isDeviceRevoked = true;
+    this.pendingApprovalRequests = [];
+    this.newDeviceLinkRequest = null;
+    this.newDeviceLinkState = "idle";
+    this.lastError = "This device's access was revoked.";
+    this.lastErrorCode = "DEVICE_REVOKED";
+    this.setStatus(E2EE_STATUS.RESTORE_REQUIRED);
+    this.notifyDeviceLinkListeners();
+    return true;
+  }
+
+  async initiateNewDeviceLinkRequest(opts?: {
+    force?: boolean;
+  }): Promise<DeviceLinkV2RequestPayload | null> {
+    if (!this.currentUserId) {
+      throw new Error("Please sign in again to approve this phone.");
+    }
+    if (this.status === E2EE_STATUS.READY && this.me?.privateJwk?.d) {
+      return null;
+    }
+    if (this.newDeviceLinkInFlight) {
+      return this.newDeviceLinkInFlight;
+    }
+
+    const uid = this.currentUserId;
+    const force = Boolean(opts?.force);
+
+    const run = (async (): Promise<DeviceLinkV2RequestPayload | null> => {
+      try {
+        this.requireSecureCrypto(uid);
+        await assertSecureStorageAvailable();
+        const identity = await ensurePersistentDeviceIdentity();
+
+        this.newDeviceLinkState = "requesting";
+        this.newDeviceLinkError = null;
+        this.newDeviceLinkErrorCode = null;
+        this.notifyDeviceLinkListeners();
+
+        if (!force) {
+          const existing = await getPendingLinkSessionRecord(uid).catch(() => null);
+          const expiresMs = existing?.expiresAt
+            ? new Date(existing.expiresAt).getTime()
+            : 0;
+          if (
+            existing?.requestId &&
+            existing?.privateJwk?.d &&
+            expiresMs > Date.now() + 5000
+          ) {
+            try {
+              const statusRes = await getDeviceLinkRequestStatusApi(
+                existing.requestId,
+                identity.deviceId,
+              );
+              if (
+                statusRes?.status === "approved" &&
+                statusRes?.encryptedPayload
+              ) {
+                await this.consumeNewDeviceApproval(
+                  existing.requestId,
+                  statusRes.encryptedPayload,
+                );
+                return this.newDeviceLinkRequest;
+              }
+              if (statusRes?.status === "denied") {
+                await this.handleNewDeviceLinkDenied();
+                return null;
+              }
+              if (statusRes?.status === "pending") {
+                const reused: DeviceLinkV2RequestPayload = {
+                  id: statusRes.id || existing.requestId,
+                  requestId: statusRes.requestId || existing.requestId,
+                  deviceId: identity.deviceId,
+                  deviceName: identity.deviceName,
+                  platform: identity.platform,
+                  status: "pending",
+                  expiresAt: statusRes.expiresAt || existing.expiresAt,
+                  hasTrustedDevices: existing.hasTrustedDevices,
+                  trustedDeviceCount: existing.trustedDeviceCount,
+                };
+                this.newDeviceLinkRequest = reused;
+                if (typeof existing.hasTrustedDevices === "boolean") {
+                  this.hasTrustedDevices = existing.hasTrustedDevices;
+                }
+                this.newDeviceLinkState = "pending";
+                this.notifyDeviceLinkListeners();
+                return reused;
+              }
+            } catch (statusErr: any) {
+              const httpStatus = statusErr?.response?.status;
+              if (httpStatus === 404 || httpStatus === 410) {
+                await deletePendingLinkSessionRecord(uid).catch(() => {});
+              } else {
+                throw statusErr;
+              }
+            }
+          }
+        } else {
+          await deletePendingLinkSessionRecord(uid).catch(() => {});
+        }
+
+        const pair = generatePendingDeviceKeyPair();
+        const created = await createDeviceLinkRequestApi({
+          deviceId: identity.deviceId,
+          newDevicePublicKey: pair.publicJwk,
+          deviceName: identity.deviceName,
+          platform: identity.platform,
+        });
+
+        const requestId = created?.requestId || created?.id;
+        if (!requestId) {
+          throw new Error("Could not create the device approval request.");
+        }
+
+        await savePendingLinkSessionRecord(uid, {
+          requestId,
+          userId: uid,
+          deviceId: identity.deviceId,
+          privateJwk: pair.privateJwk,
+          publicJwk: pair.publicJwk,
+          expiresAt: created.expiresAt,
+          hasTrustedDevices: created.hasTrustedDevices,
+          trustedDeviceCount: created.trustedDeviceCount,
+          createdAt: created.createdAt || new Date().toISOString(),
+        });
+
+        this.newDeviceLinkRequest = created;
+        this.hasTrustedDevices =
+          typeof created.hasTrustedDevices === "boolean"
+            ? created.hasTrustedDevices
+            : null;
+        this.newDeviceLinkState = "pending";
+        this.newDeviceLinkError = null;
+        this.newDeviceLinkErrorCode = null;
+        this.notifyDeviceLinkListeners();
+        return created;
+      } catch (err: any) {
+        const httpStatus = err?.response?.status;
+        if (httpStatus === 429) {
+          this.newDeviceLinkErrorCode = "RATE_LIMITED";
+          this.newDeviceLinkError =
+            err?.response?.data?.message ||
+            "Too many approval requests. Please wait a minute and try again.";
+        } else if (httpStatus === 401 || httpStatus === 403) {
+          this.newDeviceLinkErrorCode = "UNAUTHORIZED";
+          this.newDeviceLinkError =
+            err?.response?.data?.message ||
+            "Your session is no longer valid. Please sign in again.";
+        } else if (isSecureStorageError(err)) {
+          this.newDeviceLinkErrorCode = SECURE_STORAGE_UNAVAILABLE_CODE;
+          this.newDeviceLinkError = SECURE_STORAGE_UNAVAILABLE_UI_MSG;
+        } else {
+          this.newDeviceLinkErrorCode = "REQUEST_FAILED";
+          this.newDeviceLinkError =
+            err?.response?.data?.message ||
+            err?.message ||
+            "Unable to reach the server. Check your connection and try again.";
+        }
+        this.newDeviceLinkState = "error";
+        this.notifyDeviceLinkListeners();
+        throw err;
+      } finally {
+        this.newDeviceLinkInFlight = null;
+      }
+    })();
+
+    this.newDeviceLinkInFlight = run;
+    return run;
+  }
+
+  async pollNewDeviceLinkStatus(
+    requestIdOverride?: string,
+  ): Promise<DeviceLinkV2RequestPayload | { status: string } | null> {
+    if (!this.currentUserId) return null;
+    if (this.status === E2EE_STATUS.READY && this.me?.privateJwk?.d) {
+      return { status: "approved" };
+    }
+
+    const uid = this.currentUserId;
+    const deviceId = await getDeviceId().catch(() => undefined);
+    let requestId =
+      requestIdOverride ||
+      this.newDeviceLinkRequest?.requestId ||
+      this.newDeviceLinkRequest?.id;
+
+    if (!requestId) {
+      const stored = await getPendingLinkSessionRecord(uid).catch(() => null);
+      requestId = stored?.requestId;
+    }
+    if (!requestId) return null;
+
+    try {
+      const res = await getDeviceLinkRequestStatusApi(requestId, deviceId);
+      if (res?.status === "approved" && res?.encryptedPayload) {
+        await this.consumeNewDeviceApproval(requestId, res.encryptedPayload);
+      } else if (res?.status === "denied") {
+        await this.handleNewDeviceLinkDenied();
+      } else if (res?.status === "expired") {
+        await this.handleNewDeviceLinkExpired();
+      }
+      return res;
+    } catch (err: any) {
+      const httpStatus = err?.response?.status;
+      if (httpStatus === 410 || httpStatus === 404) {
+        await this.handleNewDeviceLinkExpired();
+        return { status: "expired" };
+      }
+      if (httpStatus === 401 || httpStatus === 403) {
+        this.newDeviceLinkErrorCode = "UNAUTHORIZED";
+        this.newDeviceLinkError =
+          err?.response?.data?.message ||
+          "This device is not authorized for that request.";
+        this.newDeviceLinkState = "error";
+        this.notifyDeviceLinkListeners();
+      }
+      throw err;
+    }
+  }
+
+  async consumeNewDeviceApproval(
+    requestId: string,
+    encryptedPayloadArg?: DeviceLinkV2EncryptedPayload | null,
+  ): Promise<LoadedE2EEIdentity | null> {
+    if (!this.currentUserId) {
+      throw new Error("No authenticated user.");
+    }
+    if (this.status === E2EE_STATUS.READY && this.me?.privateJwk?.d) {
+      return this.me;
+    }
+    if (this.consumeV2InFlight) {
+      return this.consumeV2InFlight;
+    }
+
+    const uid = this.currentUserId;
+
+    const run = (async (): Promise<LoadedE2EEIdentity | null> => {
+      try {
+        this.newDeviceLinkState = "approving";
+        this.newDeviceLinkError = null;
+        this.newDeviceLinkErrorCode = null;
+        this.notifyDeviceLinkListeners();
+
+        if (requestId && this.consumedLinkRequestIds.has(requestId)) {
+          throw new Error("This approval response has already been used.");
+        }
+
+        const pendingSession = await getPendingLinkSessionRecord(uid);
+        if (!pendingSession?.privateJwk?.d) {
+          throw new Error(
+            "Verification state on this phone expired. Please request approval again.",
+          );
+        }
+        if (requestId && pendingSession.requestId !== requestId) {
+          throw new Error("Approval did not match this phone's pending request.");
+        }
+
+        const deviceId = await getDeviceId();
+        if (pendingSession.deviceId && pendingSession.deviceId !== deviceId) {
+          throw new Error("Approval does not belong to this device.");
+        }
+        if (
+          pendingSession.expiresAt &&
+          new Date(pendingSession.expiresAt).getTime() <= Date.now()
+        ) {
+          await deletePendingLinkSessionRecord(uid).catch(() => {});
+          await this.handleNewDeviceLinkExpired();
+          return null;
+        }
+        let payload = encryptedPayloadArg ?? null;
+        if (!payload && requestId) {
+          const statusRes = await getDeviceLinkRequestStatusApi(
+            requestId,
+            deviceId,
+          );
+          if (statusRes?.status === "denied") {
+            await this.handleNewDeviceLinkDenied();
+            return null;
+          }
+          if (statusRes?.status === "expired") {
+            await this.handleNewDeviceLinkExpired();
+            return null;
+          }
+          payload = statusRes?.encryptedPayload ?? null;
+        }
+
+        if (!payload) {
+          throw new Error("Approval payload was missing or already used.");
+        }
+
+        const decrypted = decryptDeviceLinkPayloadV2({
+          encryptedPayload: payload,
+          recipientPrivateJwk: pendingSession.privateJwk,
+          userId: uid,
+        });
+
+        const registered = await getUserPublicKeyApi(uid).catch(() => null);
+        if (registered?.publicKey) {
+          const matchesActiveOrHistory =
+            publicKeysMatch(decrypted.publicJwk, registered.publicKey) ||
+            decrypted.history.some((h) =>
+              publicKeysMatch(h?.publicJwk, registered.publicKey),
+            );
+          if (!matchesActiveOrHistory) {
+            throw new Error(
+              "Transferred credentials did not match your account.",
+            );
+          }
+        }
+
+        const saved = await this.persistAndVerifyKeyRecord(uid, {
+          privateJwk: decrypted.privateJwk,
+          publicJwk: decrypted.publicJwk,
+          version: decrypted.keyVersion,
+          history: decrypted.history,
+        });
+
+        if (decrypted.recoveryKey) {
+          await saveRecoveryKey(uid, decrypted.recoveryKey);
+        }
+
+        const regRes = await registerCurrentDevice(uid, decrypted.publicJwk);
+        if (regRes && "isRevoked" in regRes && regRes.isRevoked) {
+          this.isDeviceRevoked = true;
+          this.me = null;
+          await deleteKeyRecord(uid).catch(() => {});
+          this.setStatus(E2EE_STATUS.RESTORE_REQUIRED);
+          throw new Error("This device has been revoked.");
+        }
+        if (regRes && "resyncFailed" in regRes && regRes.resyncFailed) {
+          this.me = null;
+          throw new Error(regRes.reason);
+        }
+
+        await deletePendingLinkSessionRecord(uid).catch(() => {});
+        if (requestId) {
+          this.consumedLinkRequestIds.add(requestId);
+        }
+        await setKeysHealthyFlag(uid, true);
+
+        this.me = {
+          userId: uid,
+          privateJwk: decrypted.privateJwk,
+          publicJwk: decrypted.publicJwk,
+          version: saved.version,
+          history: saved.history || [],
+        };
+        try {
+          this.serverStatus = await getE2EEStatusApi();
+        } catch {
+          // non-fatal
+        }
+
+        this.isDeviceRevoked = false;
+        this.lastError = null;
+        this.lastErrorCode = null;
+        this.retryable = false;
+        this.lastSyncedAt = Date.now();
+        this.newDeviceLinkRequest = null;
+        this.newDeviceLinkState = "approved";
+        this.newDeviceLinkError = null;
+        this.newDeviceLinkErrorCode = null;
+        this.linkDeniedNotice = null;
+        this.setStatus(E2EE_STATUS.READY);
+        this.readyPromise = Promise.resolve(E2EE_STATUS.READY);
+        clearDeviceCache();
+        this.notifyDeviceLinkListeners();
+        return this.me;
+      } catch (err: any) {
+        this.newDeviceLinkState = "error";
+        this.newDeviceLinkErrorCode = "CONSUME_FAILED";
+        this.newDeviceLinkError =
+          err?.message || "Could not finish setting up this device.";
+        this.notifyDeviceLinkListeners();
+        throw err;
+      } finally {
+        this.consumeV2InFlight = null;
+      }
+    })();
+
+    this.consumeV2InFlight = run;
+    return run;
+  }
+
+  async cancelNewDeviceLinkRequest(): Promise<void> {
+    const uid = this.currentUserId;
+    const deviceId = await getDeviceId().catch(() => undefined);
+    const stored = uid
+      ? await getPendingLinkSessionRecord(uid).catch(() => null)
+      : null;
+    const requestId =
+      this.newDeviceLinkRequest?.requestId ||
+      this.newDeviceLinkRequest?.id ||
+      stored?.requestId;
+
+    if (uid) {
+      await deletePendingLinkSessionRecord(uid).catch(() => {});
+    }
+    if (requestId) {
+      await cancelDeviceLinkRequestApi(requestId, deviceId).catch(() => {});
+    }
+    this.newDeviceLinkRequest = null;
+    this.newDeviceLinkState = "idle";
+    this.newDeviceLinkError = null;
+    this.newDeviceLinkErrorCode = null;
+    this.notifyDeviceLinkListeners();
+  }
+
+  async handleNewDeviceLinkDenied(message?: string): Promise<void> {
+    const uid = this.currentUserId;
+    if (uid) {
+      await deletePendingLinkSessionRecord(uid).catch(() => {});
+      await deleteKeyRecord(uid).catch(() => {});
+      await setKeysHealthyFlag(uid, false).catch(() => {});
+      await clearPlaintextCache(uid).catch(() => {});
+    }
+    clearDecryptedMediaCache();
+    this.me = null;
+    this.newDeviceLinkRequest = null;
+    this.newDeviceLinkState = "denied";
+    this.newDeviceLinkErrorCode = "DENIED";
+    const resolvedMsg =
+      message || "Request was denied from your other device.";
+    this.newDeviceLinkError = resolvedMsg;
+    this.linkDeniedNotice = resolvedMsg;
+    this.notifyDeviceLinkListeners();
+  }
+
+  async handleNewDeviceLinkExpired(): Promise<void> {
+    const uid = this.currentUserId;
+    if (uid) {
+      await deletePendingLinkSessionRecord(uid).catch(() => {});
+    }
+    this.newDeviceLinkRequest = null;
+    this.newDeviceLinkState = "expired";
+    this.newDeviceLinkErrorCode = "EXPIRED";
+    this.newDeviceLinkError = "This approval request timed out.";
+    this.notifyDeviceLinkListeners();
+  }
+
+  enqueuePendingApprovalRequest(request: DeviceLinkV2RequestPayload): void {
+    if (this.status !== E2EE_STATUS.READY || !this.me?.privateJwk?.d) {
+      return;
+    }
+    const requestId = request?.requestId || request?.id;
+    if (!requestId || !isValidPublicJwkV2(request?.newDevicePublicKey)) {
+      return;
+    }
+
+    const exists = this.pendingApprovalRequests.some(
+      (item) => (item.requestId || item.id) === requestId,
+    );
+    this.pendingApprovalRequests = exists
+      ? this.pendingApprovalRequests.map((item) =>
+          (item.requestId || item.id) === requestId
+            ? { ...item, ...request }
+            : item,
+        )
+      : [request, ...this.pendingApprovalRequests];
+    this.notifyDeviceLinkListeners();
+  }
+
+  removePendingApprovalRequest(requestId?: string | null): void {
+    if (!requestId) return;
+    const next = this.pendingApprovalRequests.filter(
+      (item) => (item.requestId || item.id) !== requestId,
+    );
+    if (next.length !== this.pendingApprovalRequests.length) {
+      this.pendingApprovalRequests = next;
+      this.notifyDeviceLinkListeners();
+    }
+  }
+
+  async refreshPendingApprovalRequests(): Promise<DeviceLinkV2RequestPayload[]> {
+    if (this.status !== E2EE_STATUS.READY || !this.me?.privateJwk?.d) {
+      return [];
+    }
+    try {
+      const currentDeviceId = await getDeviceId();
+      const requests = await getPendingDeviceLinkRequestsApi(currentDeviceId);
+      const valid = (Array.isArray(requests) ? requests : []).filter(
+        (req) =>
+          req &&
+          (req.requestId || req.id) &&
+          req.deviceId !== currentDeviceId &&
+          isValidPublicJwkV2(req.newDevicePublicKey),
+      );
+      this.pendingApprovalRequests = valid;
+      this.notifyDeviceLinkListeners();
+      return valid;
+    } catch {
+      return this.pendingApprovalRequests;
+    }
+  }
+
+  async approveNewDeviceRequest(request: DeviceLinkV2RequestPayload) {
+    if (
+      this.status !== E2EE_STATUS.READY ||
+      !this.me?.privateJwk?.d ||
+      !this.currentUserId
+    ) {
+      throw new Error("This device is not ready to approve new logins.");
+    }
+    const requestId = request?.requestId || request?.id;
+    if (!requestId) {
+      throw new Error("Missing request identifier.");
+    }
+    if (!isValidPublicJwkV2(request?.newDevicePublicKey)) {
+      throw new Error("The requesting device details are incomplete.");
+    }
+
+    const currentDeviceId = await getDeviceId();
+    if (request?.deviceId && request.deviceId === currentDeviceId) {
+      throw new Error("A device cannot approve itself.");
+    }
+
+    const uid = this.currentUserId;
+    const recoveryKey = await getRecoveryKey(uid);
+
+    const encryptedPayload = encryptDeviceLinkPayloadV2({
+      keyMaterial: {
+        privateJwk: this.me.privateJwk,
+        recoveryKey: recoveryKey ?? null,
+        keyVersion: this.me.version || 1,
+        history: this.me.history || [],
+      },
+      recipientPublicJwk: request.newDevicePublicKey!,
+      userId: uid,
+    });
+
+    const result = await approveDeviceLinkRequestApi(requestId, {
+      approverDeviceId: currentDeviceId,
+      encryptedPayload,
+    });
+
+    this.removePendingApprovalRequest(requestId);
+    return result;
+  }
+
+  async denyNewDeviceRequest(
+    requestOrId: DeviceLinkV2RequestPayload | string,
+  ) {
+    const requestId =
+      typeof requestOrId === "string"
+        ? requestOrId
+        : requestOrId?.requestId || requestOrId?.id;
+    if (!requestId) {
+      throw new Error("Missing request identifier.");
+    }
+
+    const currentDeviceId = await getDeviceId();
+    const result = await denyDeviceLinkRequestApi(requestId, {
+      approverDeviceId: currentDeviceId,
+    });
+    this.removePendingApprovalRequest(requestId);
+    return result;
+  }
+
   async resetLocalForUser(userId?: string) {
     const uid = userId || this.currentUserId;
     if (uid) {
@@ -1231,12 +2390,27 @@ class MobileE2EEManager {
       void clearPlaintextCache(previousUserId).catch(() => {});
     }
     this.status = E2EE_STATUS.IDLE;
+    this.initStep = E2EE_INIT_STEP.IDLE;
+    this.lifecycleState = E2EE_LIFECYCLE_STATE.UNINITIALIZED;
+    this.cryptoProviderState = "unchecked";
+    this.secureStorageState = "unchecked";
+    this.localKeyState = "unchecked";
+    this.serverKeyState = "unchecked";
     this.me = null;
     this.serverStatus = null;
     this.currentUserId = null;
     this.initInFlight = null;
+    this.setupInFlight = null;
     this.cryptoUnavailableCachedForUid = null;
     this.activeLinkSession = null;
+    this.newDeviceLinkRequest = null;
+    this.newDeviceLinkState = "idle";
+    this.newDeviceLinkError = null;
+    this.newDeviceLinkErrorCode = null;
+    this.hasTrustedDevices = null;
+    this.pendingApprovalRequests = [];
+    this.newDeviceLinkInFlight = null;
+    this.consumeV2InFlight = null;
     this.resyncInFlight = null;
     this.refreshInFlight = null;
     this.consumeLinkInFlight = null;
@@ -1247,6 +2421,9 @@ class MobileE2EEManager {
     this.lastSyncedAt = null;
     this.readyPromise = Promise.resolve(E2EE_STATUS.IDLE);
     clearDeviceCache();
+    clearDecryptedMediaCache();
+    this.notifyListeners(E2EE_STATUS.IDLE);
+    this.notifyDeviceLinkListeners();
   }
 }
 

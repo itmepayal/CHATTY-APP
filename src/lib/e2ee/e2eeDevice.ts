@@ -11,6 +11,7 @@ import {
   type DeviceRecord,
 } from "./e2ee.api";
 import { publicKeysMatch, type EcPublicJwk } from "./e2eeCrypto";
+import { getTrustedPeerIdentity, saveTrustedPeerIdentity } from "./e2eeKeyStore";
 
 const DEVICE_CACHE_TTL_MS = 60_000;
 const REGISTRATION_COOLDOWN_MS = 60_000;
@@ -38,6 +39,13 @@ export function getCachedDeviceId(): string | null {
   return cachedDeviceId;
 }
 
+export function getDevicePlatform(): "ios" | "android" | "web" | "unknown" {
+  if (Platform.OS === "ios") return "ios";
+  if (Platform.OS === "android") return "android";
+  if (Platform.OS === "web") return "web";
+  return "unknown";
+}
+
 export function getDeviceName(): string {
   if (Platform.OS === "ios") return "Chatty iOS";
   if (Platform.OS === "android") return "Chatty Android";
@@ -52,6 +60,7 @@ export function clearDeviceCache(userId?: string): void {
   } else {
     deviceCache.clear();
     deviceCacheTimes.clear();
+    cachedDeviceId = null;
   }
   lastRegisteredFingerprint = null;
   lastRegisteredAt = 0;
@@ -147,6 +156,7 @@ export async function registerCurrentDevice(
       deviceId,
       publicKey: publicJwk,
       deviceName,
+      platform: getDevicePlatform(),
     });
     lastRegisteredFingerprint = fingerprint;
     lastRegisteredAt = now;
@@ -292,4 +302,67 @@ export async function fetchActiveDevicesForUsers(
   }
 
   return allDevices;
+}
+
+export async function verifyPeerIdentityKey(
+  ownerUserId: string,
+  peerUserId: string,
+  currentPublicJwk?: Partial<EcPublicJwk> | null,
+): Promise<{
+  status: "unconfigured" | "pinned" | "verified" | "key_changed";
+  changed: boolean;
+  verified: boolean;
+  previousKey?: Partial<EcPublicJwk>;
+  currentKey?: Partial<EcPublicJwk>;
+}> {
+  if (!ownerUserId || !peerUserId || !currentPublicJwk?.x || !currentPublicJwk?.y) {
+    return { status: "unconfigured", changed: false, verified: false };
+  }
+  const existing = await getTrustedPeerIdentity(ownerUserId, peerUserId);
+  if (!existing?.publicJwk) {
+    await saveTrustedPeerIdentity(ownerUserId, peerUserId, {
+      publicJwk: currentPublicJwk as EcPublicJwk,
+      verified: false,
+    }).catch(() => {});
+    return { status: "pinned", changed: false, verified: false };
+  }
+  if (publicKeysMatch(existing.publicJwk, currentPublicJwk)) {
+    return {
+      status: existing.verified ? "verified" : "pinned",
+      changed: false,
+      verified: Boolean(existing.verified),
+    };
+  }
+  return {
+    status: "key_changed",
+    changed: true,
+    verified: false,
+    previousKey: existing.publicJwk,
+    currentKey: currentPublicJwk,
+  };
+}
+
+export async function markPeerVerified(
+  ownerUserId: string,
+  peerUserId: string,
+  publicJwk: Partial<EcPublicJwk>,
+) {
+  if (!ownerUserId || !peerUserId || !publicJwk?.x || !publicJwk?.y) return null;
+  return saveTrustedPeerIdentity(ownerUserId, peerUserId, {
+    publicJwk: publicJwk as EcPublicJwk,
+    verified: true,
+    verifiedAt: new Date().toISOString(),
+  });
+}
+
+export async function acceptPeerKeyChange(
+  ownerUserId: string,
+  peerUserId: string,
+  newPublicJwk: Partial<EcPublicJwk>,
+) {
+  if (!ownerUserId || !peerUserId || !newPublicJwk?.x || !newPublicJwk?.y) return null;
+  return saveTrustedPeerIdentity(ownerUserId, peerUserId, {
+    publicJwk: newPublicJwk as EcPublicJwk,
+    verified: false,
+  });
 }

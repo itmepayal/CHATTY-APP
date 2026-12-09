@@ -197,6 +197,10 @@ export async function decryptScheduledRecord(
           Number(item.groupKeyVersion),
           item.text,
           item.iv,
+          {
+            ...item,
+            senderId: item.senderId ?? resolvedUid,
+          },
         );
         return {
           ...item,
@@ -519,7 +523,7 @@ export const scheduledStore = {
                 "End-to-end encryption keys are not ready on this device.",
             );
           }
-          let enc: { text: string; iv: string; keyVersion: number };
+          let enc: Awaited<ReturnType<typeof encryptGroupText>>;
           try {
             enc = await encryptGroupText(gid, cleanText);
           } catch (err) {
@@ -539,6 +543,9 @@ export const scheduledStore = {
             text: enc.text,
             iv: enc.iv,
             groupKeyVersion: enc.keyVersion,
+            encryptionVersion: enc.encryptionVersion,
+            algorithm: enc.algorithm,
+            senderDeviceId: enc.senderDeviceId,
             encrypted: true,
             e2ee: true,
           };
@@ -660,6 +667,9 @@ export const scheduledStore = {
               text: enc.text,
               iv: enc.iv,
               groupKeyVersion: enc.keyVersion,
+              encryptionVersion: enc.encryptionVersion,
+              algorithm: enc.algorithm,
+              senderDeviceId: enc.senderDeviceId,
               encrypted: true,
               e2ee: true,
             };

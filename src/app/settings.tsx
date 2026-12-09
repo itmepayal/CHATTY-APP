@@ -49,7 +49,6 @@ type Group =
   | "Account"
   | "Personalization"
   | "Messaging"
-  | "Social"
   | "Support";
 
 type SettingItem = {
@@ -90,24 +89,6 @@ const ITEMS: SettingItem[] = [
     icon: "lock-closed-outline",
     route: "/settings/privacy",
     keywords: "last seen online profile photo block",
-  },
-  {
-    id: "sessions",
-    label: "Active sessions",
-    sub: "Review devices signed in to your account",
-    group: "Account",
-    icon: "phone-portrait-outline",
-    route: "/settings/sessions",
-    keywords: "devices sessions logged in activity",
-  },
-  {
-    id: "blocked",
-    label: "Blocked contacts",
-    sub: "Manage people you have blocked",
-    group: "Account",
-    icon: "person-remove-outline",
-    route: "/settings/privacy",
-    keywords: "block blocked contacts people",
   },
   {
     id: "badges",
@@ -178,7 +159,7 @@ const ITEMS: SettingItem[] = [
     id: "message-preview",
     label: "Message previews",
     sub: "Choose what appears in notification previews",
-    group: "Messaging",
+    group: "Personalization",
     icon: "eye-outline",
     route: "/settings/notifications-settings",
     keywords: "message preview notification privacy hide",
@@ -191,24 +172,6 @@ const ITEMS: SettingItem[] = [
     icon: "calendar-outline",
     route: "/scheduled",
     keywords: "scheduled messages queue timer reminder send later",
-  },
-  {
-    id: "groups",
-    label: "Groups & communities",
-    sub: "Your group conversations",
-    group: "Social",
-    icon: "people-outline",
-    route: "/groups",
-    keywords: "groups communities members",
-  },
-  {
-    id: "calls",
-    label: "Calls",
-    sub: "Recent call history",
-    group: "Social",
-    icon: "call-outline",
-    route: "/calls",
-    keywords: "calls audio video history missed incoming outgoing",
   },
   {
     id: "saved",
@@ -243,7 +206,6 @@ const GROUPS: Group[] = [
   "Account",
   "Personalization",
   "Messaging",
-  "Social",
   "Support",
 ];
 

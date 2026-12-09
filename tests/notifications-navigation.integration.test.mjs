@@ -12,6 +12,13 @@ const SRC_APP_DIR = path.join(APP_DIR, "src", "app");
 const OUT_DIR = path.join(os.tmpdir(), `chatty-notif-nav-test-${process.pid}`);
 const requireFromApp = createRequire(path.join(APP_DIR, "package.json"));
 const axiosMod = requireFromApp("axios");
+const preloadedModules = {
+  "@noble/curves/nist.js": requireFromApp("@noble/curves/nist.js"),
+  "@noble/ciphers/aes.js": requireFromApp("@noble/ciphers/aes.js"),
+  "@noble/hashes/hkdf.js": requireFromApp("@noble/hashes/hkdf.js"),
+  "@noble/hashes/pbkdf2.js": requireFromApp("@noble/hashes/pbkdf2.js"),
+  "@noble/hashes/sha2.js": requireFromApp("@noble/hashes/sha2.js"),
+};
 const { getRoutes } = requireFromApp("expo-router/build/getRoutes");
 const { getLinkingConfig } = requireFromApp(
   "expo-router/build/getLinkingConfig",
@@ -69,6 +76,18 @@ function createHookHarness() {
     },
     Fragment: Symbol.for("react.fragment"),
     memo: (Comp) => Comp,
+    forwardRef: (Comp) => Comp,
+    createContext(defaultValue) {
+      return {
+        _currentValue: defaultValue,
+        Provider: ({ value, children }) => children ?? value ?? null,
+        Consumer: ({ children }) =>
+          typeof children === "function" ? children(defaultValue) : null,
+      };
+    },
+    useContext(ctx) {
+      return ctx?._currentValue;
+    },
     useSyncExternalStore(_subscribe, getSnapshot) {
       return getSnapshot();
     },
@@ -791,6 +810,16 @@ describe("Settings -> Notifications Navigation & Complete Notification Settings 
       if (request === "expo-status-bar") {
         return { StatusBar: NamedBox("StatusBar") };
       }
+      if (request === "react-native-safe-area-context") {
+        return {
+          SafeAreaView: NamedBox("SafeAreaView"),
+          SafeAreaProvider: NamedBox("SafeAreaProvider"),
+          useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+        };
+      }
+      if (preloadedModules[request]) {
+        return preloadedModules[request];
+      }
       if (request === "@expo/vector-icons") {
         return { Ionicons: NamedBox("Ionicons") };
       }
@@ -835,6 +864,12 @@ describe("Settings -> Notifications Navigation & Complete Notification Settings 
             semiBold: "semi",
             bold: "bold",
           },
+          secondaryFonts: {
+            regular: "reg",
+            medium: "med",
+            semiBold: "semi",
+            bold: "bold",
+          },
           listContentStyle: {},
           space: { screen: 16 },
           usePalette: () => ({
@@ -853,6 +888,12 @@ describe("Settings -> Notifications Navigation & Complete Notification Settings 
           }),
         };
       }
+      if (request.endsWith("components/ui/SairaText")) {
+        return {
+          SairaText: NamedBox("SairaText"),
+          SairaTextInput: NamedBox("SairaTextInput"),
+        };
+      }
       if (request.endsWith("components/settings/SettingHeader")) {
         return { SettingsHeader: NamedBox("SettingsHeader") };
       }
@@ -868,7 +909,9 @@ describe("Settings -> Notifications Navigation & Complete Notification Settings 
           IntroCard: NamedBox("IntroCard"),
           NavRow: NamedBox("NavRow"),
           Page: NamedBox("Page"),
+          ScreenHeader: NamedBox("ScreenHeader"),
           SectionTitle: NamedBox("SectionTitle"),
+          Setting: NamedBox("Setting"),
           SettingsGroup: NamedBox("SettingsGroup"),
           ToggleRow: NamedBox("ToggleRow"),
           DANGER: "#DC2626",
@@ -1132,7 +1175,7 @@ describe("Settings -> Notifications Navigation & Complete Notification Settings 
 
     const notifRow = buttons.find((b) =>
       String(b.props?.accessibilityLabel || "").includes(
-        "Notifications. Messages, groups, calls",
+        "Notifications & sounds. Messages, groups, calls",
       ),
     );
     assert.ok(notifRow);
@@ -1142,8 +1185,8 @@ describe("Settings -> Notifications Navigation & Complete Notification Settings 
     for (const [label, expected] of [
       ["Account & Security", "/settings/security"],
       ["Privacy", "/settings/privacy"],
-      ["Appearance", "/settings/appearance"],
-      ["Chat settings", "/settings/chat-settings"],
+      ["Appearance & themes", "/settings/appearance"],
+      ["Chat preferences", "/settings/chat-settings"],
       ["Help & support", "/settings/help"],
     ]) {
       const row = buttons.find((b) =>
@@ -1203,7 +1246,7 @@ describe("Settings -> Notifications Navigation & Complete Notification Settings 
 
     // Re-enable via Enable all
     const treePaused = hookHarness.render(NotificationsSettingsScreen);
-    assert.ok(textContent(treePaused).includes("Paused"));
+    assert.ok(textContent(treePaused).toLowerCase().includes("paused"));
     const enableAllBtn = collectNodes(
       treePaused,
       (n) => n.type === "ActionButton" && n.props?.label === "Enable all",

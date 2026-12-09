@@ -229,6 +229,7 @@ describe("Groups API, Group E2EE, Groups Store & Socket Sync", () => {
       }
       if (request === "expo-secure-store") {
         return {
+          isAvailableAsync: async () => true,
           getItemAsync: async (k) => secureStoreMap.get(k) ?? null,
           setItemAsync: async (k, v) => {
             secureStoreMap.set(k, v);
@@ -663,11 +664,15 @@ describe("Groups API, Group E2EE, Groups Store & Socket Sync", () => {
           data: {
             _id: "gs1",
             groupId: "g1",
+            senderId: "u1",
             messageType: "group",
             text: body.text,
             iv: body.iv,
             e2ee: body.e2ee,
             groupKeyVersion: body.groupKeyVersion,
+            encryptionVersion: body.encryptionVersion,
+            algorithm: body.algorithm,
+            senderDeviceId: body.senderDeviceId,
             scheduledFor: body.scheduledFor,
             status: "pending",
           },
@@ -683,11 +688,15 @@ describe("Groups API, Group E2EE, Groups Store & Socket Sync", () => {
             {
               _id: "gs1",
               groupId: "g1",
+              senderId: "u1",
               messageType: "group",
               text: lastSchedReq.body.text,
               iv: lastSchedReq.body.iv,
               e2ee: true,
               groupKeyVersion: lastSchedReq.body.groupKeyVersion,
+              encryptionVersion: lastSchedReq.body.encryptionVersion,
+              algorithm: lastSchedReq.body.algorithm,
+              senderDeviceId: lastSchedReq.body.senderDeviceId,
               scheduledFor: lastSchedReq.body.scheduledFor,
               status: "pending",
             },
@@ -711,8 +720,13 @@ describe("Groups API, Group E2EE, Groups Store & Socket Sync", () => {
 
     const enc = await e2eeGroupMod.encryptGroupText("g1", "Secret Group Message");
     assert.equal(enc.keyVersion, 1);
+    assert.equal(enc.encryptionVersion, 2);
     assert.notEqual(enc.text, "Secret Group Message");
-    const plain = await e2eeGroupMod.decryptGroupText("g1", enc.keyVersion, enc.text, enc.iv);
+    const plain = await e2eeGroupMod.decryptGroupText("g1", enc.keyVersion, enc.text, enc.iv, {
+      senderId: "u1",
+      encryptionVersion: enc.encryptionVersion,
+      algorithm: enc.algorithm,
+    });
     assert.equal(plain, "Secret Group Message");
 
     // Store lifecycle & E2EE message send
@@ -739,12 +753,14 @@ describe("Groups API, Group E2EE, Groups Store & Socket Sync", () => {
     socketMod.notificationSocket._dispatchTestEvent("group:newMessage", {
       id: "gm2",
       groupId: "g1",
-      senderId: "u2",
+      senderId: "u1",
       text: incomingEnc.text,
       encrypted: true,
       e2ee: true,
       iv: incomingEnc.iv,
       keyVersion: 1,
+      encryptionVersion: incomingEnc.encryptionVersion,
+      algorithm: incomingEnc.algorithm,
       poll: {
         question: "Deploy?",
         type: "single",

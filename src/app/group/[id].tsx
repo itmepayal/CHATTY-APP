@@ -63,6 +63,7 @@ import { getDeviceCoordinates } from "../../lib/location/deviceLocation";
 import { getAvatarTint } from "../../lib/contacts/contactHelpers";
 import type { GroupChatMessage } from "../../lib/groups/groupsStore";
 import { chatLockManager } from "../../lib/messages/chatLockManager";
+import { E2EE_STATUS, mobileE2EEManager } from "../../lib/e2ee/e2eeManager";
 import { alpha } from "../../theme/theme";
 import { fonts, secondaryFonts } from "../../theme/themes";
 
@@ -73,6 +74,27 @@ export default function GroupConversationScreen() {
   const insets = useSafeAreaInsets();
   const tokens = useChatTokens();
   const toast = useToast();
+  const [e2eeStatus, setE2eeStatus] = useState(mobileE2EEManager.status);
+
+  useEffect(() => {
+    setE2eeStatus(mobileE2EEManager.status);
+    return mobileE2EEManager.subscribe((next) => setE2eeStatus(next));
+  }, []);
+
+  const isE2EEBlocked =
+    e2eeStatus === E2EE_STATUS.LOADING ||
+    e2eeStatus === E2EE_STATUS.SETTING_UP ||
+    e2eeStatus === E2EE_STATUS.RESTORING ||
+    e2eeStatus === E2EE_STATUS.RESTORE_REQUIRED ||
+    e2eeStatus === E2EE_STATUS.ERROR ||
+    e2eeStatus === E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE;
+  const e2eeBlockReason =
+    e2eeStatus === E2EE_STATUS.RESTORE_REQUIRED
+      ? "Restore your encryption key in Settings → Security"
+      : e2eeStatus === E2EE_STATUS.ERROR ||
+          e2eeStatus === E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE
+        ? "Encryption unavailable on this device"
+        : "Initializing end-to-end encryption…";
 
   const {
     currentUserId,
@@ -1078,13 +1100,15 @@ export default function GroupConversationScreen() {
           }
           editingMessage={editingMessage}
           scheduledCount={scheduled.length}
-          disabled={locked || !canSend}
+          disabled={locked || !canSend || isE2EEBlocked}
           disabledReason={
             locked
               ? "Unlock group to send messages"
               : !canSend
                 ? "Only admins can send messages in this group"
-                : undefined
+                : isE2EEBlocked
+                  ? e2eeBlockReason
+                  : undefined
           }
           bottomInset={insets.bottom}
           onClearReply={() => setReplyingTo(null)}

@@ -260,7 +260,7 @@ function CardGroup({ children }: { children: React.ReactNode }) {
   const p = usePalette();
   const items = React.Children.toArray(children).filter(Boolean);
   return (
-    <SettingsGroup>
+    <SettingsGroup compact>
       {items.map((child, i) => (
         <React.Fragment key={i}>
           {i > 0 ? <View style={[st.divider, { backgroundColor: p.line }]} /> : null}
@@ -444,7 +444,7 @@ function ToggleRow({
             disabled={disabled}
             onValueChange={onChange}
             trackColor={{ false: p.line, true: p.primary }}
-            thumbColor="#FFFFFF"
+            thumbColor={p.onPrimary}
             ios_backgroundColor={p.line}
             accessibilityRole="switch"
             accessibilityLabel={label}
@@ -507,7 +507,7 @@ function OptionSheet({
     >
       <View style={st.sheetRoot}>
         <Pressable
-          style={st.backdrop}
+          style={[st.backdrop, { backgroundColor: p.backdrop }]}
           onPress={onClose}
           accessibilityRole="button"
           accessibilityLabel="Close options"
@@ -921,7 +921,7 @@ export default function Privacy() {
     <Page
         icon="shield-checkmark"
         title="Privacy"
-        subtitle="Visibility, messaging and security"
+        subtitle="Control your privacy and visibility"
         onBack={handleBack}
         refreshControl={
           <RefreshControl
@@ -1155,6 +1155,22 @@ export default function Privacy() {
         />
       </Section>
 
+      {/* Contacts and blocking */}
+      <Section title="Contacts & Blocking" icon="people-outline">
+        <Row
+          icon="ban-outline"
+          label="Blocked contacts"
+          sub="Blocked people can't message, call, or view updates"
+          tone="danger"
+          badge={{
+            label: blockedCount > 0 ? `${blockedCount} blocked` : "None",
+            tone: blockedCount > 0 ? "danger" : "neutral",
+          }}
+          accessibilityLabel={`Blocked contacts, ${blockedCount} blocked`}
+          onPress={() => setBlockedOpen(true)}
+        />
+      </Section>
+
       {/* Security */}
       <View style={st.section}>
         <SectionHeader
@@ -1164,18 +1180,6 @@ export default function Privacy() {
         />
 
         <CardGroup>
-          <Row
-            icon="ban-outline"
-            label="Blocked contacts"
-            sub="Blocked people can't message, call, or view updates"
-            tone="danger"
-            badge={{
-              label: blockedCount > 0 ? `${blockedCount} blocked` : "None",
-              tone: blockedCount > 0 ? "danger" : "neutral",
-            }}
-            accessibilityLabel={`Blocked contacts, ${blockedCount} blocked`}
-            onPress={() => setBlockedOpen(true)}
-          />
           <Row
             icon="lock-closed-outline"
             label="Locked chats"
@@ -1252,6 +1256,13 @@ export default function Privacy() {
               onPress={() => setAppLockModalMode("DISABLE")}
             />
           ) : null}
+
+          <Row
+            icon="phone-portrait-outline"
+            label="Trusted devices"
+            sub="See and manage approved phones and browsers"
+            onPress={() => router.push("/settings/trusted-devices" as never)}
+          />
         </CardGroup>
 
         <SairaText style={[st.sectionFooter, { color: p.muted }]}>
@@ -1525,7 +1536,6 @@ const st = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(0,0,0,0.48)",
   },
   sheet: {
     borderTopLeftRadius: RADIUS.global,

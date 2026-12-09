@@ -319,6 +319,7 @@ describe("E2EE Multi-Device Persistence, Envelopes & Regression Suite", () => {
       if (request === "expo-secure-store") {
         return {
           WHEN_UNLOCKED: "WHEN_UNLOCKED",
+          isAvailableAsync: async () => true,
           getItemAsync: async (k) => secureStoreMap.get(k) ?? null,
           setItemAsync: async (k, v) => {
             if (failSecureStoreWrites) {
@@ -411,7 +412,8 @@ describe("E2EE Multi-Device Persistence, Envelopes & Regression Suite", () => {
     const aOrigPub = e2eeManagerMod.mobileE2EEManager.me.publicJwk;
 
     const enc = await e2eeMessagesMod.encryptForPeer("user-b", "Hello Bob from A!");
-    assert.equal(enc.encryptionVersion, 1);
+    assert.equal(enc.encryptionVersion, 2);
+    assert.equal(enc.algorithm, "ECDH-P256-HKDF-AES-256-GCM-V2");
     assert.ok(enc.keyEnvelopes.some((e) => e.userId === "user-a" && e.deviceId === devAId));
     assert.ok(enc.keyEnvelopes.some((e) => e.userId === "user-b" && e.deviceId === "dev-b1"));
 
@@ -468,6 +470,10 @@ describe("E2EE Multi-Device Persistence, Envelopes & Regression Suite", () => {
         iv: encForB.iv,
         encrypted: true,
         keyEnvelopes: encForB.keyEnvelopes,
+        senderDeviceId: encForB.senderDeviceId,
+        keyVersion: encForB.keyVersion,
+        encryptionVersion: encForB.encryptionVersion,
+        algorithm: encForB.algorithm,
       },
       "user-b",
       "user-a",
@@ -553,6 +559,9 @@ describe("E2EE Multi-Device Persistence, Envelopes & Regression Suite", () => {
         encrypted: true,
         keyEnvelopes: oldEnc.keyEnvelopes,
         keyVersion: oldEnc.keyVersion,
+        senderDeviceId: oldEnc.senderDeviceId,
+        encryptionVersion: oldEnc.encryptionVersion,
+        algorithm: oldEnc.algorithm,
       },
       "user-a",
       "user-b",
@@ -569,6 +578,9 @@ describe("E2EE Multi-Device Persistence, Envelopes & Regression Suite", () => {
         encrypted: true,
         keyEnvelopes: newEnc.keyEnvelopes,
         keyVersion: newEnc.keyVersion,
+        senderDeviceId: newEnc.senderDeviceId,
+        encryptionVersion: newEnc.encryptionVersion,
+        algorithm: newEnc.algorithm,
       },
       "user-a",
       "user-b",
@@ -645,29 +657,42 @@ describe("E2EE Multi-Device Persistence, Envelopes & Regression Suite", () => {
         iv: enc.iv,
         encrypted: true,
         keyEnvelopes: enc.keyEnvelopes,
+        senderDeviceId: enc.senderDeviceId,
+        keyVersion: enc.keyVersion,
+        encryptionVersion: enc.encryptionVersion,
+        algorithm: enc.algorithm,
       },
       "user-a",
       "user-b",
     );
     assert.equal(dec.text, "Self-decrypt despite server mismatch");
 
-    // Regression 8: Envelope with deviceId "default" decrypts on UUID device
-    const rewrittenEnvelopes = enc.keyEnvelopes.map((e) =>
-      e.userId === "user-a" ? { ...e, deviceId: "default" } : e,
-    );
-    await e2eeKeyStoreMod.clearPlaintextCache("user-a");
+    // Regression 8: Envelope genuinely wrapped for deviceId "default" decrypts on UUID device
+    serverDevices.delete("user-b");
+    const encForDefault = await e2eeMessagesMod.encryptForPeer("user-b", "Self-decrypt despite server mismatch");
+    await e2eeKeyStoreMod.saveKeyRecord("user-b", {
+      privateJwk: bPair.privateJwk,
+      publicJwk: bPair.publicJwk,
+      version: 1,
+    });
+    await loginAs("user-b", devId);
+    await e2eeManagerMod.mobileE2EEManager.init("user-b");
     const decDefault = await e2eeMessagesMod.decryptDmMessage(
       {
         id: "msg-default-env",
-        senderId: "user-b",
-        receiverId: "user-a",
-        text: enc.text,
-        iv: enc.iv,
+        senderId: "user-a",
+        receiverId: "user-b",
+        text: encForDefault.text,
+        iv: encForDefault.iv,
         encrypted: true,
-        keyEnvelopes: rewrittenEnvelopes,
+        keyEnvelopes: encForDefault.keyEnvelopes,
+        senderDeviceId: encForDefault.senderDeviceId,
+        keyVersion: encForDefault.keyVersion,
+        encryptionVersion: encForDefault.encryptionVersion,
+        algorithm: encForDefault.algorithm,
       },
-      "user-a",
       "user-b",
+      "user-a",
     );
     assert.equal(decDefault.text, "Self-decrypt despite server mismatch");
   });
@@ -693,6 +718,10 @@ describe("E2EE Multi-Device Persistence, Envelopes & Regression Suite", () => {
         iv: enc.iv,
         encrypted: true,
         keyEnvelopes: enc.keyEnvelopes,
+        senderDeviceId: enc.senderDeviceId,
+        keyVersion: enc.keyVersion,
+        encryptionVersion: enc.encryptionVersion,
+        algorithm: enc.algorithm,
       });
     }
 
@@ -700,39 +729,33 @@ describe("E2EE Multi-Device Persistence, Envelopes & Regression Suite", () => {
     const decList = await e2eeMessagesMod.decryptDmList(msgs, "user-a", "user-b");
     assert.equal(decList.length, 50);
 
-    // Ensure raw AsyncStorage cache blobs are encrypted (plaintext is NOT present in AsyncStorage values)
-    for (const [k, v] of asyncStoreMap.entries()) {
-      if (k.startsWith("chatty_e2ee_pt_m_")) {
-        assert.ok(!String(v).includes("Concurrent message #"), "Plaintext must not be stored unencrypted");
-      }
+    // Ensure decrypted message caches are strictly memory-only (never persisted to AsyncStorage)
+    for (const [k] of asyncStoreMap.entries()) {
+      assert.ok(!k.startsWith("chatty_e2ee_pt_"), "Plaintext cache must never be written to AsyncStorage");
     }
-
-    // Clear in-memory cache and verify ALL 50 decrypt from encrypted AsyncStorage cache
-    // We simulate cold memory by calling getCachedPlaintext after deleting memory? Let's clear memory via key rotation test or verify all 50 index entries exist:
     const idxRaw = asyncStoreMap.get("chatty_e2ee_pt_idx_user-a");
-    assert.ok(idxRaw);
-    const idx = JSON.parse(idxRaw);
-    assert.equal(idx.length, 50, "All 50 message IDs must be in cache index with zero lost writes");
+    assert.equal(idxRaw, undefined);
     for (let i = 0; i < 50; i++) {
-      const cached = await e2eeKeyStoreMod.getCachedPlaintext("user-a", `cmsg-${i}`);
+      const cached = await e2eeKeyStoreMod.getCachedPlaintext("user-a", `cmsg-${i}:${msgs[i].text.slice(0, 24)}`);
       assert.equal(cached, `Concurrent message #${i}`);
     }
   });
 
-  it("10 & 11. Regression: SecureStore write failure falls back cleanly; init() with local key & no server key uploads local key instead of regenerating", async () => {
-    // 10. SecureStore write fails -> still readable from AsyncStorage fallback when SecureStore.getItemAsync returns null
+  it("10 & 11. Regression: SecureStore write failure fails closed without AsyncStorage fallback; init() with local key & no server key uploads local key instead of regenerating", async () => {
+    // 10. SecureStore write fails -> fail closed with E2EE_SECURE_STORAGE_UNAVAILABLE (never fall back to AsyncStorage)
     failSecureStoreWrites = true;
     const pair = e2eeCryptoMod.generateP256KeyPair();
-    await e2eeKeyStoreMod.saveKeyRecord("user-fallback", {
-      privateJwk: pair.privateJwk,
-      publicJwk: pair.publicJwk,
-      version: 1,
-    });
+    await assert.rejects(
+      () =>
+        e2eeKeyStoreMod.saveKeyRecord("user-fallback", {
+          privateJwk: pair.privateJwk,
+          publicJwk: pair.publicJwk,
+          version: 1,
+        }),
+      /E2EE_SECURE_STORAGE_UNAVAILABLE/,
+    );
     assert.equal(secureStoreMap.get("chatty_e2ee_key_user-fallback"), undefined);
-    const loaded = await e2eeKeyStoreMod.getKeyRecord("user-fallback");
-    assert.ok(loaded, "Key must still be readable from AsyncStorage fallback");
-    assert.equal(loaded.publicJwk.x, pair.publicJwk.x);
-    assert.equal(loaded.privateJwk.d, pair.privateJwk.d);
+    assert.equal(asyncStoreMap.get("chatty_e2ee_key_user-fallback"), undefined);
 
     // 11. init() on device with local key & no server key -> does NOT generate a new key
     failSecureStoreWrites = false;

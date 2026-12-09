@@ -479,6 +479,63 @@ export const notificationStore = {
     }
   },
 
+  async markOpened(id: string): Promise<void> {
+    if (!id) return;
+    void notificationStore.markAsRead(id);
+    try {
+      await notificationsApi.markNotificationOpened(id);
+    } catch {
+      // Analytics open tracking is best-effort
+    }
+  },
+
+  async bulkMarkRead(ids: string[]): Promise<boolean> {
+    if (state.mutatingBulk || ids.length === 0) return false;
+    setState({ mutatingBulk: true, actionError: undefined });
+    try {
+      const res = await notificationsApi.bulkMarkRead(ids);
+      setState((prev) => ({
+        ...prev,
+        mutatingBulk: false,
+        unreadCount: res.unreadCount,
+        categoryCounts: res.categoryCounts,
+        items: prev.items
+          .map((item) => (ids.includes(item.id) ? { ...item, isRead: true } : item))
+          .filter((item) => !(prev.unreadOnly && ids.includes(item.id))),
+      }));
+      return true;
+    } catch (e: unknown) {
+      setState({
+        mutatingBulk: false,
+        actionError: apiErrorMessage(e, "Could not update selected notifications."),
+      });
+      return false;
+    }
+  },
+
+  async bulkDelete(ids: string[]): Promise<boolean> {
+    if (state.mutatingBulk || ids.length === 0) return false;
+    setState({ mutatingBulk: true, actionError: undefined });
+    try {
+      const res = await notificationsApi.bulkDeleteNotifications(ids);
+      setState((prev) => ({
+        ...prev,
+        mutatingBulk: false,
+        unreadCount: res.unreadCount,
+        categoryCounts: res.categoryCounts,
+        items: prev.items.filter((item) => !ids.includes(item.id)),
+        total: Math.max(0, prev.total - ids.length),
+      }));
+      return true;
+    } catch (e: unknown) {
+      setState({
+        mutatingBulk: false,
+        actionError: apiErrorMessage(e, "Could not delete selected notifications."),
+      });
+      return false;
+    }
+  },
+
   async clearAll(category = state.selectedCategory): Promise<boolean> {
     if (state.mutatingBulk) return false;
     setState({ mutatingBulk: true, actionError: undefined });

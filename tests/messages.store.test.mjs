@@ -108,6 +108,7 @@ describe("Messages Store & Hooks (Phase 2)", () => {
 
   const asyncStoreMap = new Map();
   const secureStoreMap = new Map();
+  const registeredUserKeys = new Map();
   let appStateValue = "active";
   const appStateListeners = new Set();
   const recordedRequests = [];
@@ -178,6 +179,33 @@ describe("Messages Store & Hooks (Phase 2)", () => {
         res.writeHead(status, { "Content-Type": "application/json" });
         res.end(JSON.stringify(data));
       };
+      const extractUserId = () => {
+        try {
+          const auth = String(req.headers.authorization || "");
+          const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+          const payloadPart = token.split(".")[1];
+          if (!payloadPart) return "self";
+          const decoded = JSON.parse(Buffer.from(payloadPart, "base64url").toString("utf8"));
+          return decoded?.userId || decoded?.id || "self";
+        } catch {
+          return "self";
+        }
+      };
+      if (req.method === "POST" && url.pathname === "/api/v1/e2ee/keys" && body?.publicKey) {
+        registeredUserKeys.set(extractUserId(), body.publicKey);
+      }
+      if (req.method === "GET" && url.pathname.startsWith("/api/v1/messages/e2ee/public-key/")) {
+        const targetId = decodeURIComponent(
+          url.pathname.slice("/api/v1/messages/e2ee/public-key/".length),
+        );
+        if (registeredUserKeys.has(targetId)) {
+          send(200, {
+            success: true,
+            data: { userId: targetId, publicKey: registeredUserKeys.get(targetId) },
+          });
+          return;
+        }
+      }
       if (routeHandler) {
         await routeHandler(req, url, body, rawText, send);
         return;
@@ -213,6 +241,7 @@ describe("Messages Store & Hooks (Phase 2)", () => {
       if (request === "expo-device") return { isDevice: true };
       if (request === "expo-secure-store") {
         return {
+          isAvailableAsync: async () => true,
           getItemAsync: async (k) => secureStoreMap.get(k) ?? null,
           setItemAsync: async (k, v) => {
             secureStoreMap.set(k, v);
@@ -260,6 +289,7 @@ describe("Messages Store & Hooks (Phase 2)", () => {
     routeHandler = null;
     asyncStoreMap.clear();
     secureStoreMap.clear();
+    registeredUserKeys.clear();
     reactHarness.reset();
     appStateValue = "active";
     appStateListeners.clear();
@@ -742,5 +772,75 @@ describe("Messages Store & Hooks (Phase 2)", () => {
       storeMod.messagesStore.getState().conversationMeta.uNotContact.error,
       "You must become contacts before sending messages.",
     );
+  });
+
+  it("fails closed on sendMessage, sendThreadReply, and sendScheduledMessage when E2EE is not READY", async () => {
+    const reqOut = createRequire(path.join(OUT_DIR, "package.json"));
+    const e2eeMgrMod = reqOut("./lib/e2ee/e2eeManager.js");
+    const origInit = e2eeMgrMod.mobileE2EEManager.init;
+    const origHasLocalKey = e2eeMgrMod.mobileE2EEManager.hasLocalKey;
+    e2eeMgrMod.mobileE2EEManager.clear();
+    e2eeMgrMod.mobileE2EEManager.init = async () => e2eeMgrMod.E2EE_STATUS.NOT_CONFIGURED;
+    e2eeMgrMod.mobileE2EEManager.hasLocalKey = async () => false;
+
+    try {
+      const reqCountBefore = recordedRequests.length;
+      await assert.rejects(
+        () => storeMod.messagesStore.sendMessage("u2", { text: "never plaintext", clientId: "cid-blocked" }),
+        /not ready/i,
+      );
+
+      // Prepare active thread for thread-reply fail-closed test (valid 24-hex ObjectId required by messages.api.ts)
+      const parentObjId = "507f1f77bcf86cd799439011";
+      routeHandler = async (req, url, _body, _raw, send) => {
+        if (req.method === "GET" && url.pathname === `/api/v1/messages/${parentObjId}/thread`) {
+          return send(200, {
+            success: true,
+            data: { parentMessage: { id: parentObjId, senderId: "user-1", receiverId: "u2", text: "p", createdAt: new Date().toISOString() }, replies: [] },
+          });
+        }
+        return send(200, { success: true, data: {} });
+      };
+      await storeMod.messagesStore.openThread("u2", {
+        id: parentObjId,
+        senderId: "user-1",
+        receiverId: "u2",
+        text: "p",
+        createdAt: new Date().toISOString(),
+      });
+
+      const countBeforeReplyAndSched = recordedRequests.length;
+      await assert.rejects(
+        () => storeMod.messagesStore.sendThreadReply(parentObjId, { text: "never plaintext reply" }),
+        /not ready/i,
+      );
+      await assert.rejects(
+        () =>
+          storeMod.messagesStore.scheduleMessage("u2", {
+            text: "never plaintext sched",
+            scheduledFor: new Date(Date.now() + 60_000).toISOString(),
+          }),
+        /not ready/i,
+      );
+
+      const postAttempts = recordedRequests
+        .slice(reqCountBefore)
+        .filter((r) =>
+          r.method === "POST" &&
+          (r.pathname.includes("/messages/send/") ||
+            r.pathname.includes("/thread") ||
+            r.pathname.includes("/schedule")),
+        );
+      assert.equal(postAttempts.length, 0, "Must never transmit plaintext over HTTP when E2EE is not READY");
+      assert.equal(
+        recordedRequests
+          .slice(countBeforeReplyAndSched)
+          .filter((r) => r.method === "POST").length,
+        0,
+      );
+    } finally {
+      e2eeMgrMod.mobileE2EEManager.init = origInit;
+      e2eeMgrMod.mobileE2EEManager.hasLocalKey = origHasLocalKey;
+    }
   });
 });

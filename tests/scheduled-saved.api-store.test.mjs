@@ -111,6 +111,7 @@ describe("Scheduled Messages & Saved Messages Modules", () => {
 
   const asyncStoreMap = new Map();
   const secureStoreMap = new Map();
+  const registeredUserKeys = new Map();
   const recordedRequests = [];
   let routeHandler = null;
 
@@ -201,6 +202,33 @@ describe("Scheduled Messages & Saved Messages Modules", () => {
         res.writeHead(status, { "Content-Type": "application/json" });
         res.end(JSON.stringify(data));
       };
+      const extractUserId = () => {
+        try {
+          const auth = String(req.headers.authorization || "");
+          const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+          const payloadPart = token.split(".")[1];
+          if (!payloadPart) return "self";
+          const decoded = JSON.parse(Buffer.from(payloadPart, "base64url").toString("utf8"));
+          return decoded?.userId || decoded?.id || "self";
+        } catch {
+          return "self";
+        }
+      };
+      if (req.method === "POST" && url.pathname === "/api/v1/e2ee/keys" && body?.publicKey) {
+        registeredUserKeys.set(extractUserId(), body.publicKey);
+      }
+      if (req.method === "GET" && url.pathname.startsWith("/api/v1/messages/e2ee/public-key/")) {
+        const targetId = decodeURIComponent(
+          url.pathname.slice("/api/v1/messages/e2ee/public-key/".length),
+        );
+        if (registeredUserKeys.has(targetId)) {
+          send(200, {
+            success: true,
+            data: { userId: targetId, publicKey: registeredUserKeys.get(targetId) },
+          });
+          return;
+        }
+      }
       if (routeHandler) {
         await routeHandler(req, url, body, send);
         return;
@@ -241,6 +269,7 @@ describe("Scheduled Messages & Saved Messages Modules", () => {
       }
       if (request === "expo-secure-store") {
         return {
+          isAvailableAsync: async () => true,
           getItemAsync: async (k) => secureStoreMap.get(k) ?? null,
           setItemAsync: async (k, v) => {
             secureStoreMap.set(k, v);
@@ -295,6 +324,7 @@ describe("Scheduled Messages & Saved Messages Modules", () => {
     recordedRequests.length = 0;
     asyncStoreMap.clear();
     secureStoreMap.clear();
+    registeredUserKeys.clear();
     reactHarness.reset();
     routeHandler = null;
     scheduledStoreMod.scheduledStore.reset();

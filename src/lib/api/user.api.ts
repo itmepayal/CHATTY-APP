@@ -21,6 +21,7 @@ export type UserProfile = {
   location?: string;
   website?: string;
   bio?: string;
+  customStatus?: string;
   timezone?: string;
   avatar?: UserAvatar | null;
   blockedUsers?: string[];
@@ -41,6 +42,7 @@ export type UpdateProfilePayload = {
   location?: string;
   website?: string;
   bio?: string;
+  customStatus?: string;
   timezone?: string;
 };
 
@@ -96,7 +98,7 @@ const firstOf = (o: any, keys: string[]): string | undefined => {
 };
 
 /** Backend ke alag key names ko hamare standard keys me map karta hai */
-const normalizeUser = (raw: any): UserProfile | null => {
+export const normalizeUser = (raw: any): UserProfile | null => {
   if (!raw || typeof raw !== "object") return null;
 
   // kuch backends details ko nested "profile" me bhejte hain
@@ -123,13 +125,24 @@ const normalizeUser = (raw: any): UserProfile | null => {
     dob: ["dob", "dateOfBirth", "date_of_birth", "birthDate", "birthday"],
     location: ["location", "address", "city"],
     website: ["website", "portfolio", "url", "link"],
-    bio: ["bio", "about", "description", "status"],
+    // Strict separation: never alias account status ("active") or customStatus into About/bio.
+    bio: ["bio", "about", "description"],
+    customStatus: ["customStatus", "custom_status"],
     timezone: ["timezone", "timeZone", "tz"],
   };
 
   for (const target of Object.keys(map)) {
     const v = firstOf(src, map[target]);
-    if (v !== undefined) out[target] = v;
+    if (v !== undefined) {
+      out[target] = v;
+    } else if (
+      map[target].some(
+        (key) =>
+          Object.prototype.hasOwnProperty.call(src, key) && src[key] === "",
+      )
+    ) {
+      out[target] = "";
+    }
   }
 
   // avatar: object ya direct string dono handle
@@ -146,11 +159,16 @@ const normalizeUser = (raw: any): UserProfile | null => {
   return out as UserProfile;
 };
 
-/** a ke upar b merge, lekin b ki khaali values a ko overwrite nahi karengi */
-const mergeDefined = (a: any, b: any) => {
+/** a ke upar b merge; authoritative endpoints can explicitly clear string fields with "" or null */
+const mergeDefined = (a: any, b: any, allowExplicitClear = false) => {
   const out = { ...(a ?? {}) };
   for (const k of Object.keys(b ?? {})) {
-    if (!isEmpty(b[k])) out[k] = b[k];
+    if (
+      !isEmpty(b[k]) ||
+      (allowExplicitClear && (b[k] === "" || b[k] === null))
+    ) {
+      out[k] = b[k];
+    }
   }
   return out;
 };
@@ -166,6 +184,7 @@ const FIELDS: (keyof UpdateProfilePayload)[] = [
   "location",
   "website",
   "bio",
+  "customStatus",
   "timezone",
 ];
 
@@ -174,15 +193,15 @@ const PROFILE_ENDPOINTS = ["/users/profile", "/users/me"];
 
 export const userApi = {
   async getProfile(): Promise<UserProfile | null> {
-    let merged: any = null;
+    let fullProfile: any = null;
 
-    // 1) Poore profile wale endpoints
+    // 1) Poore profile wale endpoints (authoritative, including cleared "" values)
     for (const url of PROFILE_ENDPOINTS) {
       try {
         const res = await api.get(url);
         dbg(`RAW GET ${url} (${res.status}):`, res.data);
         const u = normalizeUser(extractUser(res.data));
-        if (u) merged = mergeDefined(merged, u);
+        if (u) fullProfile = mergeDefined(fullProfile, u, true);
       } catch (error: any) {
         const s = error?.response?.status;
         console.log(
@@ -198,16 +217,16 @@ export const userApi = {
       const res = await api.get("/auth/check");
       dbg("RAW GET /auth/check:", res.data);
       const u = normalizeUser(extractUser(res.data));
-      // yahan base pehle rakho, phir full data upar
-      if (u) merged = mergeDefined(u, merged ?? {});
+      if (u && fullProfile) return mergeDefined(u, fullProfile, true) as UserProfile;
+      if (u && !fullProfile) return u;
     } catch (error: any) {
-      if (!merged) {
+      if (!fullProfile) {
         logError("Get profile error", error);
         throw error;
       }
     }
 
-    return merged as UserProfile | null;
+    return fullProfile as UserProfile | null;
   },
 
   async updateProfile(

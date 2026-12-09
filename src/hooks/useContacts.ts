@@ -23,6 +23,7 @@ import {
   contactsStore,
 } from "../lib/contacts/contactsStore";
 import { usePrivacyStore } from "../lib/privacy/privacyStore";
+import { notificationSocket } from "../lib/realtime/notificationSocket";
 
 export function useContactsStore(): ContactsStoreState {
   return useSyncExternalStore(
@@ -268,6 +269,18 @@ export function useContactSearch({ debounceMs = 300 }: { debounceMs?: number } =
     },
     [],
   );
+
+  useEffect(() => {
+    const purgeResult = (targetId?: string) => {
+      if (!targetId) return;
+      setResults((prev) => prev.filter((u) => u.id !== targetId));
+    };
+    return notificationSocket.subscribe({
+      onContactBlocked: ({ userId }) => purgeResult(userId),
+      onContactRemoved: ({ contactId }) => purgeResult(contactId),
+      onRelationshipInvalidated: ({ userId }) => purgeResult(userId),
+    });
+  }, []);
 
   return {
     query,

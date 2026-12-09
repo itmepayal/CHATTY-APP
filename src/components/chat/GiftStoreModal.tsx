@@ -50,7 +50,25 @@ export default function GiftStoreModal({ visible, onClose, recipientId, recipien
       .catch((error:any) => { if(alive && requestId === catalogRequestId.current) setLoadError(error?.response?.data?.message || "Could not load the gift store."); })
       .finally(() => { if(alive && requestId === catalogRequestId.current) setLoading(false); });
     const unsubscribe = notificationSocket.subscribe({
+      onConnected: () => {
+        if (alive) {
+          void giftsApi.wallet().then((wallet) => {
+            setWalletBalance(wallet.balance);
+            setCanClaimBonus(wallet.canClaimDailyBonus);
+          }).catch(() => {});
+        }
+      },
       onGiftWalletUpdated: (payload) => { if (alive && typeof payload.balance === "number") setWalletBalance(payload.balance); },
+      onWalletTransactionCreated: (payload) => {
+        if (alive && typeof payload?.wallet?.balance === "number") {
+          setWalletBalance(payload.wallet.balance);
+        }
+      },
+      onGiftSent: (payload) => {
+        if (alive && typeof payload?.wallet?.balance === "number") {
+          setWalletBalance(payload.wallet.balance);
+        }
+      },
       onGiftReceived: () => { if (alive) void giftsApi.wallet().then((wallet) => setWalletBalance(wallet.balance)).catch(() => {}); },
     });
     return () => { alive = false; unsubscribe(); };

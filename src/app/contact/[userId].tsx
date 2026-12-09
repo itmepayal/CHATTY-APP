@@ -501,6 +501,9 @@ export default function ContactProfileScreen() {
     ? (person?.avatar?.url ?? null)
     : null;
   const bio = !person?.isAboutRestricted ? person?.bio || "" : "";
+  const customStatus = !person?.isAboutRestricted
+    ? (person as any)?.customStatus || ""
+    : "";
   const tint = getAvatarTint(userId || displayName);
   const presenceLabel = formatLastSeenLabel(
     isOnline,
@@ -1013,6 +1016,24 @@ export default function ContactProfileScreen() {
                     </SairaText>
                   </Pressable>
                 )}
+              </SettingsGroup>
+            </>
+          )}
+
+          {/* Custom Status (independent from About) */}
+          {(customStatus || person?.isAboutRestricted) && (
+            <>
+              <ContactSectionTitle title="Status" />
+              <SettingsGroup>
+                <Setting
+                  icon="sparkles-outline"
+                  label={
+                    person?.isAboutRestricted
+                      ? "Hidden by user’s privacy settings."
+                      : customStatus
+                  }
+                  last
+                />
               </SettingsGroup>
             </>
           )}

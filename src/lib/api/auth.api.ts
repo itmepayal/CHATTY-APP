@@ -87,6 +87,10 @@ export type SessionItem = {
   ip?: string | null;
   ipAddress?: string | null;
   location?: string | null;
+  locationSource?: "gps" | "browser" | "ip" | "unavailable" | null;
+  locationAccuracy?: number | null;
+  locationCapturedAt?: string | null;
+  locationPermissionStatus?: "granted" | null;
   lastActivity?: string;
   createdAt?: string;
   lastActiveLabel?: string;
@@ -98,6 +102,15 @@ export type SecurityStatus = {
   loginAlerts: boolean | null;
   accountType?: "admin" | "user" | null;
   failed?: boolean;
+};
+
+export type CurrentSessionLocationPayload = {
+  latitude: number;
+  longitude: number;
+  accuracy?: number;
+  capturedAt: string;
+  source: "gps" | "browser";
+  permissionStatus: "granted";
 };
 
 let pendingAdminMfa: AdminMfaChallenge | null = null;
@@ -264,6 +277,8 @@ const normalizeSessionItem = (raw: any): SessionItem | null => {
   const deviceType = normalizeOptionalStr(raw.deviceType);
   const ip = normalizeOptionalStr(raw.ipAddress ?? raw.ip);
   const location = normalizeOptionalStr(raw.location);
+  const locationSource = normalizeOptionalStr(raw.locationSource);
+  const locationCapturedAt = normalizeOptionalStr(raw.locationCapturedAt);
   const lastActivity = normalizeOptionalStr(raw.lastActivity);
   const createdAt = normalizeOptionalStr(raw.createdAt);
   const lastActiveLabel = normalizeOptionalStr(raw.lastActiveLabel);
@@ -286,6 +301,21 @@ const normalizeSessionItem = (raw: any): SessionItem | null => {
     ip: ip ?? null,
     ipAddress: ip ?? null,
     location: location ?? null,
+    locationSource:
+      locationSource === "gps" ||
+      locationSource === "browser" ||
+      locationSource === "ip" ||
+      locationSource === "unavailable"
+        ? locationSource
+        : null,
+    locationAccuracy:
+      typeof raw.locationAccuracy === "number" &&
+      Number.isFinite(raw.locationAccuracy)
+        ? raw.locationAccuracy
+        : null,
+    locationCapturedAt: locationCapturedAt ?? null,
+    locationPermissionStatus:
+      raw.locationPermissionStatus === "granted" ? "granted" : null,
     ...(lastActivity ? { lastActivity } : {}),
     ...(createdAt ? { createdAt } : {}),
     ...(lastActiveLabel ? { lastActiveLabel } : {}),
@@ -716,6 +746,17 @@ export const authApi = {
     })();
 
     return activeSessionsPromise;
+  },
+
+  async updateCurrentSessionLocation(
+    payload: CurrentSessionLocationPayload,
+  ): Promise<void> {
+    try {
+      await api.post("/auth/sessions/location", payload);
+    } catch (error: any) {
+      logError("Update session location error", error);
+      throw error;
+    }
   },
 
   async revokeSession(sessionId: string, opts?: { isCurrent?: boolean }) {

@@ -104,6 +104,7 @@ export type ChatListUser = {
   username: string;
   avatar: ContactAvatar | null;
   bio?: string;
+  customStatus?: string;
   lastSeen?: string | null;
   showOnlineStatus?: boolean;
   isOnline?: boolean;
@@ -155,6 +156,7 @@ export type RequestPeerUser = {
   username: string;
   avatar: ContactAvatar | null;
   bio?: string;
+  customStatus?: string;
   lastSeen?: string | null;
   showOnlineStatus?: boolean;
   isPhotoRestricted?: boolean;
@@ -670,6 +672,10 @@ function normalizeChatItem(raw: any): ChatListItem | null {
         typeof raw.user.username === "string" ? raw.user.username.trim() : "",
       avatar: normalizeAvatar(raw.user.avatar ?? raw.user.profilePic),
       bio: typeof raw.user.bio === "string" ? raw.user.bio : undefined,
+      customStatus:
+        typeof raw.user.customStatus === "string"
+          ? raw.user.customStatus
+          : undefined,
       lastSeen: raw.user.lastSeen ?? null,
       showOnlineStatus:
         typeof raw.user.showOnlineStatus === "boolean"

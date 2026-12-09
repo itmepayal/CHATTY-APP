@@ -6,6 +6,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EmptyState, HeaderButton, PrimaryButton, Screen } from "../../components/ui";
+import { chatLockManager, useChatLock } from "../../lib/messages/chatLockManager";
+import { useScreenPrivacyProtection } from "../../lib/security/screenPrivacy";
 import { Composer } from "../../components/chat/Composer";
 import { MessageBubble } from "../../components/chat/MessageBubble";
 import { ReactionDetailsSheet } from "../../components/chat/ReactionDetailsSheet";
@@ -33,6 +35,11 @@ export default function GroupThreadScreen() {
   const { activeThread, openThread, loadMoreReplies, closeThread, sendReply } =
     useGroupThread();
   const currentUserId = groupsState.activeUserId;
+  const { unlockedInSession } = useChatLock();
+  const threadLocked = Boolean(
+    gid && !unlockedInSession[gid] && chatLockManager.isChatLocked(gid),
+  );
+  useScreenPrivacyProtection(chatLockManager.isChatLockConfigured(gid), `gthread-${gid}`);
 
   const [loadError, setLoadError] = useState<string | null>(null);
   const [expandedMessageIds, setExpandedMessageIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -69,7 +76,7 @@ export default function GroupThreadScreen() {
   );
 
   const load = useCallback(async () => {
-    if (!mid || !gid) return;
+    if (!mid || !gid || threadLocked) return;
     setLoadError(null);
     const localList = groupsState.messagesByGroup[gid] || [];
     const existing =
@@ -156,6 +163,46 @@ export default function GroupThreadScreen() {
   const hasMorePages = Boolean(
     activeThread && activeThread.page < activeThread.totalPages,
   );
+
+  if (threadLocked) {
+    return (
+      <Screen>
+        <View
+          style={[
+            s.header,
+            {
+              backgroundColor: tokens.card,
+              borderBottomColor: tokens.border,
+            },
+          ]}
+        >
+          <HeaderButton
+            icon="chevron-back"
+            label="Back"
+            onPress={() => router.back()}
+          />
+          <View style={s.headerBody}>
+            <SairaText style={[s.headerTitle, { color: tokens.text }]}>Locked Thread</SairaText>
+          </View>
+          <View style={{ width: 40 }} />
+        </View>
+        <View style={{ flex: 1, justifyContent: "center", paddingHorizontal: 24 }}>
+          <EmptyState
+            icon="lock-closed"
+            title="Group is Locked"
+            subtitle="Enter your PIN to view group thread replies."
+            action={
+              <PrimaryButton
+                label="Unlock Group"
+                icon="lock-open-outline"
+                onPress={() => chatLockManager.openUnlockModal(gid)}
+              />
+            }
+          />
+        </View>
+      </Screen>
+    );
+  }
 
   return (
     <Screen>

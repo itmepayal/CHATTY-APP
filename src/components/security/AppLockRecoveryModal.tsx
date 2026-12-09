@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { View, Pressable, Modal, TextInput, ActivityIndicator, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { fonts, secondaryFonts, usePalette } from "../ui";
+import { DANGER } from "../settings/settings";
 
 type Props = {
   visible: boolean;
@@ -73,7 +74,11 @@ export function AppLockRecoveryModal({ visible, onClose, onSubmit }: Props) {
             </Pressable>
           </View>
 
-          {error && <SairaText style={styles.modalError}>{error}</SairaText>}
+          {error && (
+            <SairaText style={[styles.modalError, { color: DANGER }]}>
+              {error}
+            </SairaText>
+          )}
 
           <View style={styles.modalActions}>
             <Pressable

@@ -39,6 +39,9 @@ import {
 import { alpha } from "../../theme/theme";
 import { fonts, secondaryFonts } from "../../theme/themes";
 import { privacyStore, usePrivacyStore } from "../../lib/privacy/privacyStore";
+import { chatLockManager, useChatLock } from "../../lib/messages/chatLockManager";
+import { useScreenPrivacyProtection } from "../../lib/security/screenPrivacy";
+import { EmptyState, PrimaryButton } from "../../components/ui";
 
 /** App-style circular quick action (icon on top, label below). */
 function QuickAction({
@@ -135,6 +138,10 @@ export default function ChatInfoScreen() {
       (!contact?.isAboutRestricted && contact?.bio) ||
       (!sb?.isAboutRestricted && sb?.bio) ||
       "";
+    const customStatus =
+      (!contact?.isAboutRestricted && contact?.customStatus) ||
+      (!sb?.isAboutRestricted && (sb as any)?.customStatus) ||
+      "";
     const username = contact?.username || "";
     const isOnline =
       Boolean(contactsState.onlineUserIds[userId]) ||
@@ -150,6 +157,7 @@ export default function ChatInfoScreen() {
       name,
       avatar,
       bio,
+      customStatus,
       username,
       isOnline,
       lastSeen,
@@ -220,6 +228,39 @@ export default function ChatInfoScreen() {
 
   const openProfile = () =>
     router.push(`/contact/${encodeURIComponent(userId)}` as never);
+
+  const { unlockedInSession } = useChatLock();
+  const chatLocked = Boolean(
+    userId && !unlockedInSession[userId] && chatLockManager.isChatLocked(userId),
+  );
+  useScreenPrivacyProtection(chatLockManager.isChatLockConfigured(userId), `chat-info-${userId}`);
+
+  if (chatLocked) {
+    return (
+      <Screen>
+        <ScreenHeader
+          icon="lock-closed-outline"
+          title="Locked Chat"
+          subtitle="Unlock conversation to view info and shared media"
+          onBack={() => router.back()}
+        />
+        <View style={{ flex: 1, justifyContent: "center", paddingHorizontal: 24 }}>
+          <EmptyState
+            icon="lock-closed"
+            title="Conversation is Locked"
+            subtitle="Enter your PIN to view chat info and privacy settings."
+            action={
+              <PrimaryButton
+                label="Unlock Conversation"
+                icon="lock-open-outline"
+                onPress={() => chatLockManager.openUnlockModal(userId)}
+              />
+            }
+          />
+        </View>
+      </Screen>
+    );
+  }
 
   return (
     <Screen>
@@ -307,6 +348,14 @@ export default function ChatInfoScreen() {
                 numberOfLines={3}
               >
                 {peer.bio}
+              </SairaText>
+            )}
+            {!!peer.customStatus && (
+              <SairaText
+                style={[s.heroBio, { color: tokens.primary }]}
+                numberOfLines={2}
+              >
+                {peer.customStatus}
               </SairaText>
             )}
           </View>

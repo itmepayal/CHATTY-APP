@@ -597,7 +597,32 @@ describe("Frontend Device Metadata & Session Location Rendering", () => {
     const mappedLegacy = sessionHelpersMod.mapSessionItem(mockSessions[2]);
     assert.equal(mappedLegacy.title, "Device information unavailable");
     assert.equal(mappedLegacy.location, "Location unavailable");
+    assert.equal(mappedLegacy.locationSource, "unavailable");
     assert.equal(mappedLegacy.kind, "");
+
+    const mappedApproximate = sessionHelpersMod.mapSessionItem(mockSessions[0]);
+    assert.equal(mappedApproximate.locationSource, "ip");
+    assert.equal(mappedApproximate.hasApproximateLocation, true);
+    const mappedGps = sessionHelpersMod.mapSessionItem({
+      ...mockSessions[0],
+      location: "Vapi, Gujarat, India",
+      locationSource: "gps",
+      locationCapturedAt: "2026-12-01T10:00:00.000Z",
+    });
+    assert.equal(mappedGps.locationSource, "gps");
+    assert.equal(mappedGps.location, "Vapi, Gujarat, India");
+    assert.equal(mappedGps.hasApproximateLocation, false);
+    const mappedAttributionOnly = sessionHelpersMod.mapSessionItem({
+      ...mockSessions[0],
+      location: "Place name by OpenStreetMap contributors",
+      locationSource: "gps",
+    });
+    assert.equal(mappedAttributionOnly.location, "Location unavailable");
+    assert.equal(mappedAttributionOnly.locationSource, "unavailable");
+    assert.equal(
+      sessionHelpersMod.mapSessionItem({ ...mockSessions[0], location: null }).location,
+      "Location unavailable",
+    );
 
     assert.equal(
       sessionCardMod.resolveSessionIcon(sessionHelpersMod.mapSessionItem(mockSessions[0])),
@@ -656,6 +681,7 @@ describe("Frontend Device Metadata & Session Location Rendering", () => {
     assert.ok(txt.includes("Android 15 · v1.2.3"));
     assert.ok(txt.includes("Chandigarh, India"));
     assert.ok(txt.includes("103.21.12.x"));
+    assert.ok(!txt.includes("Place name by OpenStreetMap contributors"));
 
     assert.ok(txt.includes("Apple iPhone 15"));
     assert.ok(txt.includes("iOS 18.1 · v1.2.3"));
@@ -666,6 +692,23 @@ describe("Frontend Device Metadata & Session Location Rendering", () => {
     assert.ok(!/unknown\s+location/i.test(txt), "Must not display Unknown Location");
     assert.ok(!/unknown\s+browser/i.test(txt), "Must not display Unknown browser");
     assert.ok(!/unknown\s+os/i.test(txt), "Must not display Unknown OS");
+
+    mockSessions = [
+      {
+        ...mockSessions[0],
+        location: "Vapi, Gujarat, India",
+        locationSource: "gps",
+        locationCapturedAt: "2026-12-01T10:00:00.000Z",
+      },
+      ...mockSessions.slice(1),
+    ];
+    hookHarness.reset();
+    hookHarness.render(SessionsComponent, { triggerFocus: true });
+    await waitTick();
+    const gpsText = textContent(hookHarness.render(SessionsComponent));
+    assert.ok(gpsText.includes("Vapi, Gujarat, India"));
+    assert.ok(gpsText.includes("Map data © OpenStreetMap contributors"));
+    assert.ok(!gpsText.includes("Place name by OpenStreetMap contributors"));
 
     // Single-session empty state for Other devices
     mockSessions = [mockSessions[0]];

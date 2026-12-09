@@ -51,7 +51,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Allow Chatty to access your location when you choose to view or share it."
+          "locationWhenInUsePermission": "Allow Chatty to use your location while you are using the app to label this device's active session or when you choose to share your location."
         }
       ],
       "@maplibre/maplibre-react-native",

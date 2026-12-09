@@ -31,6 +31,7 @@ import {
 import { alpha, makeUseStyles, useTheme } from "../../theme/theme";
 import { apiErrorMessage } from "../../lib/api/auth.api";
 import { userApi, UserProfile } from "../../lib/api/user.api";
+import { notificationSocket } from "../../lib/realtime/notificationSocket";
 import { ProfileBadgesPreview } from "../../components/badges/ProfileBadgesPreview";
 import { ProfilePhotoActionSheet } from "../../components/profile/ProfilePhotoActionSheet";
 
@@ -45,6 +46,7 @@ type Form = {
   location: string;
   website: string;
   bio: string;
+  customStatus: string;
 };
 type FieldKey = keyof Form;
 type Errors = Partial<Record<FieldKey, string>>;
@@ -58,6 +60,7 @@ const KEYS: FieldKey[] = [
   "location",
   "website",
   "bio",
+  "customStatus",
 ];
 
 // Backend jo values accept karta hai wahi rakho (Swagger example: "Female")
@@ -65,6 +68,7 @@ const KEYS: FieldKey[] = [
 const GENDERS = ["Female", "Male", "Other", "Prefer not to say"];
 
 const BIO_MAX = 160;
+const STATUS_MAX = 120;
 const AVATAR = 72;
 /** Avatar ke peeche halka glow. Chahiye to true kar do. */
 const SHOW_HALO = false;
@@ -92,6 +96,7 @@ const toForm = (u: UserProfile | null): Form => ({
   location: u?.location ?? "",
   website: u?.website ?? "",
   bio: u?.bio ?? "",
+  customStatus: u?.customStatus ?? "",
 });
 
 /** "20261103" -> "2026-11-03" (typing ke saath auto format) */
@@ -126,6 +131,9 @@ const validate = (f: Form): Errors => {
     e.phone = "Enter a valid phone number";
   if (f.website.trim() && !/^https?:\/\/\S+\.\S+/i.test(f.website.trim()))
     e.website = "Start with http:// or https://";
+  if (f.bio.length > BIO_MAX) e.bio = `Max ${BIO_MAX} characters`;
+  if (f.customStatus.length > STATUS_MAX)
+    e.customStatus = `Max ${STATUS_MAX} characters`;
   return e;
 };
 
@@ -566,6 +574,25 @@ export default function Profile() {
   const base = useMemo(() => toForm(profile), [profile]);
   const changed = KEYS.filter((k) => form[k].trim() !== base[k]);
   const dirty = changed.length > 0;
+
+  useEffect(() => {
+    const unsub = notificationSocket.subscribe({
+      onUserProfileUpdated: ({ userId }) => {
+        const myId = profile?.id ?? profile?._id;
+        if (myId && String(myId) !== String(userId)) return;
+        if (dirty || saving) return;
+        void userApi
+          .getProfile()
+          .then((u) => {
+            if (!u) return;
+            setProfile(u);
+            setForm(toForm(u));
+          })
+          .catch(() => {});
+      },
+    });
+    return unsub;
+  }, [profile?.id, profile?._id, dirty, saving]);
   const completion = useMemo(
     () => getCompletion(form, profile),
     [form, profile],
@@ -1080,6 +1107,30 @@ export default function Profile() {
                     />
                   </View>
                 </View>
+              </View>
+            </SettingsGroup>
+          </View>
+
+          {/* ── Status (independent from About) ── */}
+          <View style={st.section}>
+            <SectionTitle title="Status" icon="sparkles-outline" />
+            <SettingsGroup>
+              <View style={st.fieldWrap}>
+                <Field
+                  icon="sparkles-outline"
+                  label="Custom status"
+                  value={form.customStatus}
+                  onChangeText={(value) =>
+                    set("customStatus")(value.slice(0, STATUS_MAX))
+                  }
+                  error={shown("customStatus")}
+                  maxLength={STATUS_MAX}
+                  editable={!saving}
+                  selectionColor={palette.primary}
+                  placeholder="e.g. Available, In a meeting"
+                  hint={`${form.customStatus.length}/${STATUS_MAX} characters`}
+                  accessibilityLabel="Custom status"
+                />
               </View>
             </SettingsGroup>
           </View>

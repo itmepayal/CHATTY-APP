@@ -10,6 +10,7 @@ import { Text, fonts, usePalette, secondaryFonts} from "../ui";
 import { DANGER } from "../settings/settings";
 import { useAppLock } from "../../hooks/useAppLock";
 import { privacyApi } from "../../lib/api/privacy.api";
+import { privacyStore } from "../../lib/privacy/privacyStore";
 
 export type PinModalMode = "SETUP" | "CHAT_SETUP" | "CHANGE" | "DISABLE";
 
@@ -77,7 +78,15 @@ export function AppLockSetupModal({ mode, onClose, onSuccess }: Props) {
           } else {
             setBusy(true);
             const ok = mode === "CHAT_SETUP"
-              ? await privacyApi.setupLockPin({ pin: next, scope: "chat" }).then(() => true).catch(() => false)
+              ? await privacyApi
+                  .setupLockPin({ pin: next, scope: "chat" })
+                  .then(() => {
+                    privacyStore.applyExternalPrivacyPatch({
+                      chatLockEnabled: true,
+                    });
+                    return true;
+                  })
+                  .catch(() => false)
               : await setupPin(next, autoLockDuration);
             setBusy(false);
             if (ok) {

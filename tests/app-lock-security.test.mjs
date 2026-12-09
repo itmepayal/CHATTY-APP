@@ -11,6 +11,15 @@ import { execFileSync } from "node:child_process";
 const APP_DIR = path.resolve(import.meta.dirname, "..");
 const reqFromApp = createRequire(path.join(APP_DIR, "package.json"));
 const axiosMod = reqFromApp("axios");
+const preloadedModules = {
+  axios: axiosMod,
+  "@noble/curves/nist.js": reqFromApp("@noble/curves/nist.js"),
+  "@noble/ciphers/aes.js": reqFromApp("@noble/ciphers/aes.js"),
+  "@noble/hashes/hkdf.js": reqFromApp("@noble/hashes/hkdf.js"),
+  "@noble/hashes/pbkdf2.js": reqFromApp("@noble/hashes/pbkdf2.js"),
+  "@noble/hashes/sha2.js": reqFromApp("@noble/hashes/sha2.js"),
+  "expo-constants": { expoConfig: {} },
+};
 const OUT_DIR = "/tmp/chatty-applock-sec-test-out";
 
 test("React Native App Lock PBKDF2 Crypto, Leading-Zero PINs, Restart Persistence & Cross-Platform Isolation", async (t) => {
@@ -51,6 +60,8 @@ test("React Native App Lock PBKDF2 Crypto, Leading-Zero PINs, Restart Persistenc
   // Mock SecureStore & AsyncStorage backing maps
   const secureMap = new Map();
   const asyncMap = new Map();
+  let throwSecureStore = false;
+  let bioMockMode = "cancelled";
 
   // In-process real multi-device backend state
   const devicePins = new Map();
@@ -155,9 +166,26 @@ test("React Native App Lock PBKDF2 Crypto, Leading-Zero PINs, Restart Persistenc
     if (request === "expo-constants") return { expoConfig: {} };
     if (request === "expo-secure-store") {
       return {
-        getItemAsync: async (k) => secureMap.get(k) ?? null,
-        setItemAsync: async (k, v) => { secureMap.set(k, v); },
+        getItemAsync: async (k) => {
+          if (throwSecureStore) throw new Error("Keystore unavailable");
+          return secureMap.get(k) ?? null;
+        },
+        setItemAsync: async (k, v) => {
+          if (throwSecureStore) throw new Error("Keystore unavailable");
+          secureMap.set(k, v);
+        },
         deleteItemAsync: async (k) => { secureMap.delete(k); },
+      };
+    }
+    if (request === "expo-local-authentication") {
+      return {
+        hasHardwareAsync: async () => bioMockMode !== "no_hardware",
+        isEnrolledAsync: async () => bioMockMode !== "not_enrolled",
+        authenticateAsync: async () => {
+          if (bioMockMode === "success") return { success: true };
+          if (bioMockMode === "lockout") return { success: false, error: "lockout" };
+          return { success: false, error: "user_cancel" };
+        },
       };
     }
     if (request === "@react-native-async-storage/async-storage") {
@@ -169,11 +197,14 @@ test("React Native App Lock PBKDF2 Crypto, Leading-Zero PINs, Restart Persistenc
         },
       };
     }
-    if (request === "axios") return axiosMod;
+    if (preloadedModules[request]) return preloadedModules[request];
     return origLoad.call(this, request, parent, isMain);
   };
 
   t.after(async () => {
+    try {
+      await resetAppLock({ clearStorage: false });
+    } catch {}
     Module._load = origLoad;
     await new Promise((r) => server.close(r));
     fs.rmSync(OUT_DIR, { recursive: true, force: true });
@@ -293,5 +324,72 @@ test("React Native App Lock PBKDF2 Crypto, Leading-Zero PINs, Restart Persistenc
     const devId = await appLockStorage.getOrCreateDeviceId();
     devicePins.delete(devId);
     assert.equal(await useAppLock().unlock("0123"), true);
+  });
+
+  await t.test("4. 30s timeout, SecureStore fail-closed enforcement, LocalAuthentication error states & chat isolation + Saira-only UI audit", async () => {
+    // a) Verify TIMEOUT_MS includes 30s
+    const { TIMEOUT_MS } = reqFromApp(path.join(OUT_DIR, "lib/storage/appLockStorage.js"));
+    assert.equal(TIMEOUT_MS["30s"], 30_000);
+
+    // b) Fail closed on native when SecureStore throws: MUST NOT fall back to AsyncStorage
+    const prevSet = asyncMap.size;
+    throwSecureStore = true;
+    await assert.rejects(
+      () =>
+        appLockStorage.setConfig(
+          {
+            enabled: true,
+            verifier: "pbkdf2:10000:aa:bb",
+            timeout: "30s",
+            biometricsEnabled: false,
+          },
+          "user_failclosed",
+        ),
+      /Secure storage is unavailable/,
+    );
+    assert.equal(asyncMap.size, prevSet, "Native secrets must never fall back to AsyncStorage");
+    assert.equal(await appLockStorage.getConfig("user_failclosed"), null);
+    throwSecureStore = false;
+
+    const storageWithBio = appLockStorage;
+
+    bioMockMode = "cancelled";
+    const cancelRes = await storageWithBio.authenticateBiometricsDetailed("Unlock");
+    assert.equal(cancelRes.success, false);
+    assert.equal(cancelRes.status, "cancelled");
+
+    bioMockMode = "lockout";
+    const lockRes = await storageWithBio.authenticateBiometricsDetailed("Unlock");
+    assert.equal(lockRes.success, false);
+    assert.equal(lockRes.status, "lockout");
+
+    bioMockMode = "not_enrolled";
+    const notEnrolledRes = await storageWithBio.authenticateBiometricsDetailed("Unlock");
+    assert.equal(notEnrolledRes.success, false);
+    assert.equal(notEnrolledRes.status, "not_enrolled");
+
+    bioMockMode = "success";
+    const okRes = await storageWithBio.authenticateBiometricsDetailed("Unlock");
+    assert.equal(okRes.success, true);
+    assert.equal(okRes.status, "success");
+
+    // Verify Saira-only fonts (zero Poppins) across all mobile lock/privacy UI files + 30s option present
+    const uiFiles = [
+      "src/app/settings/app-lock.tsx",
+      "src/app/settings/privacy.tsx",
+      "src/components/security/AppLockScreen.tsx",
+      "src/components/security/AppLockSetupModal.tsx",
+      "src/components/security/AppLockRecoveryModal.tsx",
+      "src/components/chat/ChatUnlockModal.tsx",
+    ];
+    for (const rel of uiFiles) {
+      const src = fs.readFileSync(path.join(APP_DIR, rel), "utf8");
+      assert.equal(/Poppins/i.test(src), false, `${rel} must not reference Poppins font`);
+      assert.ok(src.includes("Saira"), `${rel} must use Saira typography`);
+    }
+    const appLockScreenPageSrc = fs.readFileSync(path.join(APP_DIR, "src/app/settings/app-lock.tsx"), "utf8");
+    assert.ok(appLockScreenPageSrc.includes('"30s"'), "app-lock.tsx must expose 30s timeout option");
+    const screenCaptureSrc = fs.readFileSync(path.join(APP_DIR, "src/lib/security/screenPrivacy.ts"), "utf8");
+    assert.ok(screenCaptureSrc.includes("expo-screen-capture"), "screenPrivacy helper must wire expo-screen-capture");
   });
 });

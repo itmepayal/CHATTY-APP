@@ -8,7 +8,7 @@ import type { AppColors } from "../../theme/themes";
 import { RADIUS } from "../../theme/radius";
 
 export interface DeviceLinkErrorStateProps {
-  variant: "denied" | "expired" | "error";
+  variant: "denied" | "expired" | "revoked" | "error";
   message?: string | null;
   retrying?: boolean;
   onRetry?: () => void;
@@ -27,27 +27,32 @@ export function DeviceLinkErrorState({
   const styles = useMemo(() => makeStyles(p, colors), [p, colors]);
 
   const isDenied = variant === "denied";
+  const isRevoked = variant === "revoked";
   const isExpired = variant === "expired";
   const accent = isExpired ? colors.warning : p.danger;
-  const iconName = isDenied
+  const iconName = isDenied || isRevoked
     ? "shield-outline"
     : isExpired
       ? "time-outline"
       : "alert-circle-outline";
 
-  const title = isDenied
-    ? "Request was denied"
-    : isExpired
-      ? "Approval timed out"
-      : "Could not approve this device";
+  const title = isRevoked
+    ? "Device removed from trusted list"
+    : isDenied
+      ? "Request was denied"
+      : isExpired
+        ? "Approval timed out"
+        : "Could not approve this device";
 
   const description =
     message ||
-    (isDenied
-      ? "Your other device blocked this login attempt. Sign back in or check your trusted devices."
-      : isExpired
-        ? "No response arrived within 5 minutes. You can send a new approval request."
-        : "Something went wrong while checking approval on this phone. Please try again.");
+    (isRevoked
+      ? "This device was removed from your trusted devices. Sign back in to continue."
+      : isDenied
+        ? "Your other device blocked this login attempt. Sign back in or check your trusted devices."
+        : isExpired
+          ? "No response arrived within 5 minutes. You can send a new approval request."
+          : "Something went wrong while checking approval on this phone. Please try again.");
 
   return (
     <View style={styles.wrap} accessibilityRole="alert">
@@ -66,7 +71,7 @@ export function DeviceLinkErrorState({
       </View>
 
       <View style={styles.btnStack}>
-        {!isDenied && onRetry ? (
+        {!isDenied && !isRevoked && onRetry ? (
           <Pressable
             onPress={onRetry}
             disabled={retrying}
@@ -94,17 +99,21 @@ export function DeviceLinkErrorState({
           accessibilityRole="button"
           accessibilityLabel="Back to login"
           style={({ pressed }) => [
-            isDenied ? styles.primaryBtn : styles.secondaryBtn,
+            isDenied || isRevoked ? styles.primaryBtn : styles.secondaryBtn,
             pressed && styles.pressed,
           ]}
         >
           <Ionicons
             name="log-out-outline"
             size={18}
-            color={isDenied ? colors.surface : p.text}
+            color={isDenied || isRevoked ? colors.surface : p.text}
           />
           <SairaText
-            style={isDenied ? styles.primaryBtnText : styles.secondaryBtnText}
+            style={
+              isDenied || isRevoked
+                ? styles.primaryBtnText
+                : styles.secondaryBtnText
+            }
           >
             Back to login
           </SairaText>

@@ -172,6 +172,18 @@ export const chatLockManager = {
       delete next[cid];
       return { ...prev, unlockedInSession: next };
     });
+    try {
+      import("./messagesStore")
+        .then(({ messagesStore }) => {
+          messagesStore.purgeLockedConversations([cid]);
+        })
+        .catch(() => {});
+      import("../groups/groupsStore")
+        .then(({ groupsStore }) => {
+          groupsStore.purgeLockedGroups([cid]);
+        })
+        .catch(() => {});
+    } catch {}
   },
 
   lockAll() {
@@ -185,6 +197,21 @@ export const chatLockManager = {
       verifying: false,
       error: null,
     });
+    try {
+      const lockedIds = (privacyStore.getState().privacy.lockedChats || []).map(String);
+      if (lockedIds.length > 0) {
+        import("./messagesStore")
+          .then(({ messagesStore }) => {
+            messagesStore.purgeLockedConversations(lockedIds);
+          })
+          .catch(() => {});
+        import("../groups/groupsStore")
+          .then(({ groupsStore }) => {
+            groupsStore.purgeLockedGroups(lockedIds);
+          })
+          .catch(() => {});
+      }
+    } catch {}
   },
 
   reset() {

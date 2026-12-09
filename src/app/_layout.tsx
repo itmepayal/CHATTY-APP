@@ -40,8 +40,9 @@ import { notificationSettingsStore } from "../lib/notifications/notificationSett
 import { privacyStore } from "../lib/privacy/privacyStore";
 import { contactsStore } from "../lib/contacts/contactsStore";
 import { useContactChats, useContactRequests } from "../hooks/useContacts";
-import { initAppLockForUser, resetAppLock } from "../hooks/useAppLock";
+import { initAppLockForUser, resetAppLock, useAppLock } from "../hooks/useAppLock";
 import { AppLockScreen } from "../components/security/AppLockScreen";
+import { useScreenPrivacyProtection } from "../lib/security/screenPrivacy";
 import { E2EEGateScreen } from "../components/security/E2EEGateScreen";
 import { DeviceLinkApprovalModal } from "../components/security/DeviceLinkApprovalModal";
 import { ChatUnlockModal } from "../components/chat/ChatUnlockModal";
@@ -62,8 +63,10 @@ import { savedMessagesStore } from "../lib/saved/savedMessagesStore";
 import { scheduledStore } from "../lib/scheduled/scheduledStore";
 import { twoFactorStore } from "../lib/security/twoFactorStore";
 import { badgesStore } from "../lib/badges/badgesStore";
+import { AchievementUnlockModal } from "../components/badges/AchievementUnlockModal";
 import { stickersStore } from "../lib/stickers/stickersStore";
 import { authState } from "../lib/storage/authState";
+import { recoverCurrentSessionLocation } from "../lib/sessions/sessionLocation";
 import { tokenStorage } from "../lib/storage/tokenStorage";
 import { ToastProvider, toast, toastService } from "../components/toast";
 
@@ -174,6 +177,20 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const handledUrlRef = useRef<string | null>(null);
   const pendingProtectedRouteRef = useRef<string | null>(null);
   const realtimeStartedForUidRef = useRef<string | null>(null);
+  const {
+    isConfigured: appLockConfigured,
+    isLocked: appLockLocked,
+    inBackgroundShield: appLockShield,
+  } = useAppLock();
+  const appLockLockedRef = useRef(appLockLocked);
+  useEffect(() => {
+    appLockLockedRef.current = appLockLocked;
+  }, [appLockLocked]);
+
+  useScreenPrivacyProtection(
+    Boolean(authed === true && appLockConfigured && (appLockLocked || appLockShield)),
+    "app-lock",
+  );
 
   useEffect(() => {
     let alive = true;
@@ -223,7 +240,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         handledUrlRef.current = url;
         if (
           authState.get() === true &&
-          mobileE2EEManager.status === E2EE_STATUS.READY
+          mobileE2EEManager.status === E2EE_STATUS.READY &&
+          !appLockLockedRef.current
         ) {
           router.replace(protectedRoute as never);
         } else {
@@ -286,6 +304,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     if (authed === true) {
+      void recoverCurrentSessionLocation().catch(() => {
+        console.warn("Current session location recovery was unavailable.");
+      });
       mobileE2EEManager.clearLinkDeniedNotice();
       notificationSocket.connect();
       void Promise.resolve()
@@ -343,6 +364,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     void registerDevicePushIfPermitted(activeUserId);
     privacyStore.startRealtime();
     stickersStore.startRealtime();
+    badgesStore.startRealtime(activeUserId);
     void privacyStore.fetchPrivacy({ refresh: false });
   }, [authed, isE2EEReady, activeUserId]);
 
@@ -369,7 +391,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    if (authed && isE2EEReady && !isMfaEnrollmentScreen) {
+    if (authed && isE2EEReady && !isMfaEnrollmentScreen && !appLockLocked) {
       const queuedRoute = pendingProtectedRouteRef.current;
       if (queuedRoute) {
         pendingProtectedRouteRef.current = null;
@@ -380,7 +402,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         router.replace("/chats" as never);
       }
     }
-  }, [authed, isE2EEReady, isMfaEnrollmentScreen, isPublic, linkDeniedNotice, path, router]);
+  }, [authed, isE2EEReady, isMfaEnrollmentScreen, isPublic, linkDeniedNotice, appLockLocked, path, router]);
 
   // Full Application Gate:
   // - Checking auth -> BrandedLoadingScreen (never mount <AppTabs /> prematurely)
@@ -437,6 +459,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       {authed === true ? <DeviceLinkApprovalModal /> : null}
       {authed === true ? <ChatUnlockModal /> : null}
       {authed === true ? <LiveLocationTrackingBridge /> : null}
+      {authed === true ? <AchievementUnlockModal /> : null}
     </View>
   );
 }
@@ -777,6 +800,10 @@ function AppTabs() {
       <Tabs.Screen name="settings/profile" options={{ title: "Profile" }} />
       <Tabs.Screen name="settings/sessions" options={{ title: "Sessions" }} />
       <Tabs.Screen
+        name="settings/trusted-devices"
+        options={{ title: "TrustedDevices" }}
+      />
+      <Tabs.Screen
         name="settings/change-password"
         options={{ title: "ChangePassword" }}
       />
@@ -843,7 +870,8 @@ function AppTabs() {
       />
       <Tabs.Screen name="scheduled" options={{ title: "ScheduledMessages" }} />
       <Tabs.Screen name="saved" options={{ title: "SavedMessages" }} />
-      <Tabs.Screen name="gifts" options={{ title: "GiftStore", href: null }} />
+      <Tabs.Screen name="gifts" options={{ title: "GiftStore" }} />
+      <Tabs.Screen name="wallet" options={{ title: "Wallets" }} />
       <Tabs.Screen
         name="stickers"
         options={{ title: "StickerMarketplace" }}

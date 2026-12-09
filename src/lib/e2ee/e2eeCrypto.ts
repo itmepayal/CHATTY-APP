@@ -1100,6 +1100,57 @@ export function assertCryptoReady(opts?: { reprobe?: boolean }): void {
   }
 }
 
+function hmacSha256(key: Uint8Array, message: Uint8Array): Uint8Array {
+  const blockSize = 64;
+  const k = key.length > blockSize ? sha256(key) : key;
+  const padded = new Uint8Array(blockSize);
+  padded.set(k);
+  const innerBuf = new Uint8Array(blockSize + message.length);
+  const outerBuf = new Uint8Array(blockSize + 32);
+  for (let i = 0; i < blockSize; i++) {
+    innerBuf[i] = padded[i] ^ 0x36;
+    outerBuf[i] = padded[i] ^ 0x5c;
+  }
+  innerBuf.set(message, blockSize);
+  outerBuf.set(sha256(innerBuf), blockSize);
+  return sha256(outerBuf);
+}
+
+export function computeDevicePopProofMacNoble(params: {
+  privateJwk: EcPrivateJwk;
+  serverEphemeralPublicKey: EcPublicJwk;
+  nonce: string;
+  userId: string;
+  deviceId: string;
+  sessionId?: string;
+  challengeId: string;
+  purpose?: string;
+  requestId?: string;
+}): string {
+  const privBytes = pad32(b64ToBytes(params.privateJwk.d));
+  const peerX = pad32(b64ToBytes(params.serverEphemeralPublicKey.x));
+  const peerY = pad32(b64ToBytes(params.serverEphemeralPublicKey.y));
+  const peerPoint = new Uint8Array(65);
+  peerPoint[0] = 0x04;
+  peerPoint.set(peerX, 1);
+  peerPoint.set(peerY, 33);
+
+  const sharedPoint = p256.getSharedSecret(privBytes, peerPoint, true);
+  const sharedX = sharedPoint.slice(1, 33);
+
+  const hkdfKey = hkdf(
+    sha256,
+    sharedX,
+    b64ToBytes(params.nonce),
+    utf8ToBytes("chatty-device-pop-v1"),
+    32,
+  );
+  const purpose = params.purpose || "device_verify";
+  const canonical = `chatty:device-pop:v1|${purpose}|${String(params.userId)}|${String(params.deviceId)}|${String(params.challengeId)}|${String(params.requestId || "")}`;
+  const macBytes = hmacSha256(hkdfKey, utf8ToBytes(canonical));
+  return bytesToB64Url(macBytes);
+}
+
 let testSelfTestRunCounterForUnitTests: number | null = null;
 export function _getSelfTestBootLogged(): boolean {
   return selfTestBootLogged;

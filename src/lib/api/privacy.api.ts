@@ -40,7 +40,13 @@ export type StatusVisibilityLevel =
   | "contacts_except"
   | "only_share_with";
 
-export type AppLockTimeout = "immediately" | "1m" | "5m" | "15m" | "1h";
+export type AppLockTimeout =
+  | "immediately"
+  | "30s"
+  | "1m"
+  | "5m"
+  | "15m"
+  | "1h";
 
 export type PrivacySettings = {
   showOnlineStatus: boolean;
@@ -57,6 +63,9 @@ export type PrivacySettings = {
   aboutVisibility: VisibilityLevel;
   statusVisibility: StatusVisibilityLevel;
   groupAddPermission: VisibilityLevel;
+  badgeVisibility?: "public" | "contacts" | "private";
+  version?: number;
+  updatedAt?: string | null;
   lastSeenExceptions: string[];
   profilePhotoExceptions: string[];
   aboutExceptions: string[];
@@ -155,6 +164,7 @@ const VALID_STATUS = new Set<StatusVisibilityLevel>([
 
 const VALID_TIMEOUTS = new Set<AppLockTimeout>([
   "immediately",
+  "30s",
   "1m",
   "5m",
   "15m",
@@ -221,6 +231,24 @@ export const normalizePrivacySettings = (raw: any = {}): PrivacySettings => {
       : VALID_VIS.has(src.whoCanAddMeToGroups)
         ? src.whoCanAddMeToGroups
         : "everyone",
+    badgeVisibility:
+      src.badgeVisibility === "public" ||
+      src.badgeVisibility === "contacts" ||
+      src.badgeVisibility === "private"
+        ? src.badgeVisibility
+        : undefined,
+    version:
+      typeof src.version === "number"
+        ? src.version
+        : typeof src.privacyVersion === "number"
+          ? src.privacyVersion
+          : undefined,
+    updatedAt:
+      typeof src.updatedAt === "string"
+        ? src.updatedAt
+        : typeof src.privacyUpdatedAt === "string"
+          ? src.privacyUpdatedAt
+          : undefined,
     lastSeenExceptions: toIdList(src.lastSeenExceptions),
     profilePhotoExceptions: toIdList(src.profilePhotoExceptions),
     aboutExceptions: toIdList(src.aboutExceptions),

@@ -128,6 +128,7 @@ export function ProfileBadgesPreview() {
         : "—",
     },
     { label: "Streak", value: statsLoaded ? `${state.stats.streak}d` : "—" },
+    { label: "Points", value: earnedLoaded ? state.totalPoints.toLocaleString() : "—" },
   ];
 
   return (
@@ -217,7 +218,7 @@ export function ProfileBadgesPreview() {
             pressed && { opacity: 0.75 },
           ]}
         >
-          <BadgeArtwork badge={featured} size={54} />
+          <BadgeArtwork badge={featured} size={54} isFeatured />
           <View style={styles.featuredContent}>
             <SairaText style={[styles.eyebrow, { color: p.primary }]}>FEATURED</SairaText>
             <SairaText style={[styles.featuredName, { color: p.text }]} numberOfLines={1}>

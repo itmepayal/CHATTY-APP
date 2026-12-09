@@ -41,7 +41,30 @@ export type BadgesState = {
   errors: { catalog?: string; mine?: string; achievements?: string };
   error?: string;
   loadedAt: { catalog: number; mine: number; achievements: number };
+  totalPoints: number;
+  unlockedCelebration: { badge: BadgeItem; rewardCoins: number; points: number } | null;
 };
+
+const RARITY_POINTS_FALLBACK: Record<string, number> = {
+  common: 10,
+  uncommon: 25,
+  rare: 50,
+  epic: 100,
+  legendary: 250,
+  mythic: 500,
+};
+
+const computePointsFromAwards = (awards: EarnedBadge[]): number =>
+  awards.reduce((sum, entry) => {
+    const b = (entry.badge ?? entry) as Partial<BadgeItem>;
+    const pts =
+      typeof b.points === "number"
+        ? b.points
+        : typeof b.achievementPoints === "number"
+          ? b.achievementPoints
+          : RARITY_POINTS_FALLBACK[String(b.rarity || "common").toLowerCase()] ?? 10;
+    return sum + (Number.isFinite(pts) ? pts : 0);
+  }, 0);
 
 const createInitialState = (): BadgesState => ({
   catalog: [],
@@ -72,13 +95,33 @@ const createInitialState = (): BadgesState => ({
   updatingVisibility: false,
   errors: {},
   loadedAt: { catalog: 0, mine: 0, achievements: 0 },
+  totalPoints: 0,
+  unlockedCelebration: null,
 });
 
 let state: BadgesState = createInitialState();
 let storeEpoch = 0;
+let activeOwnerId: string | null = null;
 const listeners = new Set<() => void>();
 const inFlight = new Map<string, Promise<unknown>>();
 let socketUnsubscribe: (() => void) | null = null;
+
+const refreshUserIfTracked = (userId?: string | null) => {
+  const cleanId = typeof userId === "string" ? userId.trim() : "";
+  if (!cleanId) return;
+  const isTracked =
+    Boolean(state.users[cleanId]) ||
+    Boolean(state.userLoadedAt[cleanId]) ||
+    Boolean(state.loadingUsers[cleanId]);
+  const nextLoadedAt = { ...state.userLoadedAt };
+  delete nextLoadedAt[cleanId];
+  patchState({ userLoadedAt: nextLoadedAt });
+  if (isTracked) {
+    void badgesStore.loadUser(cleanId, true).catch(() => {});
+  } else {
+    badgesStore.clearUserBadges(cleanId);
+  }
+};
 
 const emit = () => listeners.forEach((listener) => listener());
 const patchState = (patch: Partial<BadgesState>) => {
@@ -128,11 +171,92 @@ const attachBadgeRealtime = () => {
           .loadAchievements(true, { background: true })
           .catch(() => {});
       }
+      for (const uid of Object.keys(state.users)) {
+        void badgesStore.loadUser(uid, true).catch(() => {});
+      }
     },
-    onBadgeUnlocked() {
-      patchState({
-        loadedAt: { ...state.loadedAt, mine: 0, achievements: 0 },
-      });
+    onBadgeUnlocked(payload) {
+      const unlockedBadge = payload?.badge;
+      const slug = unlockedBadge?.slug || payload?.badgeSlug;
+      const unlockedAt = payload?.unlockedAt || new Date().toISOString();
+      if (slug) {
+        const existsInMine = state.myBadges.some((item) =>
+          matchesBadgeRef(item, slug) ||
+          (unlockedBadge?._id ? matchesBadgeRef(item, String(unlockedBadge._id)) : false),
+        );
+        const nextMyBadges =
+          !existsInMine && unlockedBadge
+            ? [
+                {
+                  _id: payload.userBadge?._id || `ub-${Date.now()}`,
+                  badgeId: unlockedBadge._id,
+                  badgeSlug: slug,
+                  slug,
+                  name: unlockedBadge.name,
+                  description: unlockedBadge.description,
+                  icon: unlockedBadge.icon,
+                  imageUrl: unlockedBadge.imageUrl || "",
+                  category: unlockedBadge.category,
+                  rarity: unlockedBadge.rarity,
+                  points: unlockedBadge.points,
+                  achievementPoints: unlockedBadge.achievementPoints,
+                  color: unlockedBadge.color,
+                  rewards: unlockedBadge.rewards,
+                  unlockedAt,
+                  isFeatured: false,
+                  badge: unlockedBadge,
+                } as EarnedBadge,
+                ...state.myBadges,
+              ]
+            : state.myBadges;
+        const nextAchievements = state.achievements.map((a) =>
+          a.slug === slug
+            ? {
+                ...a,
+                isUnlocked: true,
+                unlockedAt,
+                percentage: 100,
+                currentProgress: a.targetProgress || 1,
+              }
+            : a,
+        );
+        const achieved = nextAchievements.filter((a) => a.isUnlocked);
+        const inProgress = nextAchievements.filter((a) => !a.isUnlocked);
+        const total = state.stats.totalBadges || nextAchievements.length || state.catalog.length;
+        const unlockedCount = Math.max(nextMyBadges.length, achieved.length, state.stats.unlockedCount);
+        const celebrationPts =
+          Number(payload?.points ?? unlockedBadge?.points ?? unlockedBadge?.achievementPoints) ||
+          RARITY_POINTS_FALLBACK[String(unlockedBadge?.rarity || "common").toLowerCase()] ||
+          10;
+        patchState({
+          myBadges: nextMyBadges,
+          achievements: nextAchievements,
+          achieved,
+          inProgress,
+          totalPoints: computePointsFromAwards(nextMyBadges),
+          stats: {
+            ...state.stats,
+            unlockedCount,
+            inProgressCount: inProgress.filter((a) => a.currentProgress > 0).length,
+            completionPercentage:
+              total > 0 ? Math.min(100, Math.round((unlockedCount / total) * 100)) : 0,
+          },
+          loadedAt: { ...state.loadedAt, mine: 0, achievements: 0 },
+          ...(unlockedBadge && !existsInMine
+            ? {
+                unlockedCelebration: {
+                  badge: unlockedBadge,
+                  rewardCoins: Number(payload?.rewardCoins || 0),
+                  points: celebrationPts,
+                },
+              }
+            : {}),
+        });
+      } else {
+        patchState({
+          loadedAt: { ...state.loadedAt, mine: 0, achievements: 0 },
+        });
+      }
       void badgesStore.loadMine(true, { background: true }).catch(() => {});
       void badgesStore
         .loadAchievements(true, { background: true })
@@ -157,8 +281,51 @@ const attachBadgeRealtime = () => {
         inProgress: nextAchievements.filter((a) => !a.isUnlocked),
       });
     },
-    onBadgeRevoked() {
+    onBadgeRevoked(payload) {
+      const targetId = payload?.badgeId ? String(payload.badgeId) : null;
+      const targetSlug = payload?.badgeSlug ? String(payload.badgeSlug) : null;
+      const matchesBadge = (entry: { _id?: string; badgeId?: string; slug?: string; badgeSlug?: string; badge?: { _id?: string; slug?: string } }) =>
+        (targetId &&
+          (String(entry.badge?._id || "") === targetId ||
+            String(entry.badgeId || "") === targetId ||
+            String(entry._id || "") === targetId)) ||
+        (targetSlug &&
+          (entry.badge?.slug === targetSlug ||
+            entry.badgeSlug === targetSlug ||
+            entry.slug === targetSlug));
+
+      const nextMyBadges =
+        targetId || targetSlug
+          ? state.myBadges.filter((item) => !matchesBadge(item))
+          : state.myBadges;
+      const nextFeatured =
+        state.featuredBadge &&
+        ((targetId && String(state.featuredBadge._id || "") === targetId) ||
+          (targetSlug && state.featuredBadge.slug === targetSlug))
+          ? null
+          : state.featuredBadge;
+      const nextAchievements = state.achievements.map((a) =>
+        (targetId && String(a._id || "") === targetId) ||
+        (targetSlug && a.slug === targetSlug)
+          ? { ...a, isUnlocked: false, isFeatured: false, unlockedAt: null }
+          : a,
+      );
+      const achieved = nextAchievements.filter((a) => a.isUnlocked);
+      const inProgress = nextAchievements.filter((a) => !a.isUnlocked);
+      const total = state.stats.totalBadges || nextAchievements.length;
       patchState({
+        myBadges: nextMyBadges,
+        featuredBadge: nextFeatured,
+        achievements: nextAchievements,
+        achieved,
+        inProgress,
+        stats: {
+          ...state.stats,
+          unlockedCount: nextMyBadges.length,
+          inProgressCount: inProgress.filter((a) => a.currentProgress > 0).length,
+          completionPercentage:
+            total > 0 ? Math.min(100, Math.round((nextMyBadges.length / total) * 100)) : 0,
+        },
         loadedAt: { ...state.loadedAt, mine: 0, achievements: 0 },
       });
       void badgesStore.loadMine(true, { background: true }).catch(() => {});
@@ -174,6 +341,70 @@ const attachBadgeRealtime = () => {
       void badgesStore
         .loadAchievements(true, { background: true })
         .catch(() => {});
+    },
+    onBadgeVisibilityUpdated({ userId, badgeVisibility }) {
+      const eventUserId = userId ? String(userId).trim() : "";
+      const isSelf =
+        !eventUserId ||
+        (activeOwnerId ? eventUserId === activeOwnerId : Boolean(badgeVisibility));
+
+      if (isSelf) {
+        if (badgeVisibility && badgeVisibility !== state.visibility) {
+          patchState({ visibility: badgeVisibility });
+        }
+        return;
+      }
+
+      refreshUserIfTracked(eventUserId);
+    },
+    onBadgeFeaturedUpdated({ userId, featuredBadge, hasFeaturedBadge }) {
+      const eventUserId = userId ? String(userId).trim() : "";
+      const isSelf =
+        !eventUserId ||
+        (activeOwnerId ? eventUserId === activeOwnerId : Boolean(hasFeaturedBadge));
+
+      if (!isSelf) {
+        refreshUserIfTracked(eventUserId);
+        return;
+      }
+
+      const nextFeatured = featuredBadge ?? null;
+      patchState({
+        featuredBadge: nextFeatured,
+        myBadges: syncFeaturedFlag(state.myBadges, nextFeatured),
+      });
+    },
+    onUserProfileUpdated({ userId }) {
+      if (userId && (!activeOwnerId || String(userId) !== activeOwnerId)) {
+        const uid = String(userId).trim();
+        if (state.users[uid]) {
+          refreshUserIfTracked(uid);
+        }
+      }
+    },
+    onPrivacyUpdated(incoming) {
+      if (!incoming || typeof incoming !== "object") return;
+      const obj = incoming as Record<string, unknown>;
+      const data =
+        obj.settings && typeof obj.settings === "object"
+          ? (obj.settings as Record<string, unknown>)
+          : obj;
+      const vis = data.badgeVisibility;
+      if (
+        (vis === "public" || vis === "contacts" || vis === "private") &&
+        vis !== state.visibility
+      ) {
+        patchState({ visibility: vis });
+      }
+    },
+    onContactBlocked({ userId }) {
+      if (userId) badgesStore.clearUserBadges(userId);
+    },
+    onContactRemoved({ contactId }) {
+      if (contactId) badgesStore.clearUserBadges(contactId);
+    },
+    onRelationshipInvalidated({ userId }) {
+      if (userId) badgesStore.clearUserBadges(userId);
     },
   });
 };
@@ -197,8 +428,22 @@ export const badgesStore = {
   },
   getState: () => state,
 
+  startRealtime(userId?: string | null) {
+    if (userId && String(userId).trim()) {
+      activeOwnerId = String(userId).trim();
+    }
+    attachBadgeRealtime();
+  },
+
+  dismissCelebration() {
+    if (state.unlockedCelebration) {
+      patchState({ unlockedCelebration: null });
+    }
+  },
+
   reset() {
     storeEpoch += 1;
+    activeOwnerId = null;
     inFlight.clear();
     if (socketUnsubscribe) {
       socketUnsubscribe();
@@ -256,10 +501,12 @@ export const badgesStore = {
         const data = await badgesApi.getMine();
         if (epoch !== storeEpoch) return state.myBadges;
         const featuredBadge = data.featuredBadge ?? null;
+        const synced = syncFeaturedFlag(data.badges ?? [], featuredBadge);
         patchState({
-          myBadges: syncFeaturedFlag(data.badges ?? [], featuredBadge),
+          myBadges: synced,
           featuredBadge,
           visibility: data.badgeVisibility ?? "public",
+          totalPoints: computePointsFromAwards(synced),
           errors: { ...state.errors, mine: undefined },
           loadedAt: { ...state.loadedAt, mine: Date.now() },
         });
@@ -458,6 +705,22 @@ export const badgesStore = {
     });
   },
 
+  clearUserBadges(userId: string) {
+    const cleanId = userId.trim();
+    if (!cleanId) return;
+    const nextUsers = { ...state.users };
+    const nextLoadedAt = { ...state.userLoadedAt };
+    const nextErrors = { ...state.userErrors };
+    delete nextUsers[cleanId];
+    delete nextLoadedAt[cleanId];
+    delete nextErrors[cleanId];
+    patchState({
+      users: nextUsers,
+      userLoadedAt: nextLoadedAt,
+      userErrors: nextErrors,
+    });
+  },
+
   async setVisibility(visibility: BadgeVisibility) {
     const epoch = storeEpoch;
     return dedupe("visibility", async () => {
@@ -470,6 +733,13 @@ export const badgesStore = {
           visibility: result.visibility,
           userLoadedAt: {},
         });
+        import("../privacy/privacyStore")
+          .then(({ privacyStore }) => {
+            privacyStore.applyExternalPrivacyPatch({
+              badgeVisibility: result.visibility,
+            });
+          })
+          .catch(() => {});
         void this.loadMine(true, { background: true }).catch(() => {});
         return result.visibility;
       } catch (error) {

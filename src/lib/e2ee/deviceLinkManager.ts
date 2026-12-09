@@ -62,7 +62,11 @@ export function startDeviceLinkRealtimeBridge(): () => void {
       const requestId = payload?.requestId || payload?.id;
       if (requestId) {
         void mobileE2EEManager
-          .consumeNewDeviceApproval(requestId, payload?.encryptedPayload)
+          .consumeNewDeviceApproval(
+            requestId,
+            payload?.encryptedPayload,
+            payload?.challengeNonce || null,
+          )
           .catch(() => {});
       }
     },

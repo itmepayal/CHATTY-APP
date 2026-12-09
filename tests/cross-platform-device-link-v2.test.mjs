@@ -573,6 +573,25 @@ describe("PHASE 4 Cross-Platform E2EE Device-Link Compatibility & Security Audit
           201,
         );
       }
+      if (method === "POST" && url === "/devices/challenge") {
+        const eph = e2eeCryptoMod.generateP256KeyPair();
+        return ok({
+          challengeId: "ch-xplat-1",
+          nonce: Buffer.from(nodeCrypto.randomBytes(32)).toString("base64url"),
+          serverEphemeralPublicKey: eph.publicJwk,
+          expiresAt: new Date(Date.now() + 120000).toISOString(),
+        });
+      }
+      if (method === "POST" && url === "/devices/link-request/req-lc-1/complete") {
+        assert.ok(body.challengeId);
+        assert.ok(body.proofMac);
+        return ok({
+          verified: true,
+          trustStatus: "verified",
+          requestId: "req-lc-1",
+          device: { deviceId: body.deviceId, trustStatus: "verified", trusted: true },
+        });
+      }
       throw new Error(`Unexpected HTTP call: ${method} ${url}`);
     };
 

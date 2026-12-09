@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { AppState, type AppStateStatus } from "react-native";
 import { useSyncExternalStore } from "react";
 import { apiErrorMessage } from "../api/auth.api";
 import {
@@ -13,9 +14,14 @@ import {
 } from "../api/privacy.api";
 import { notificationSocket } from "../realtime/notificationSocket";
 import { toast } from "../../components/toast/toastService";
+import { contactsStore } from "../contacts/contactsStore";
+import { storiesStore } from "../stories/storiesStore";
+import { badgesStore } from "../badges/badgesStore";
 
 export type PrivacyStoreState = {
   privacy: PrivacySettings;
+  privacyVersion: number;
+  lastUpdatedAtMs: number;
   blockedUsers: BlockedUserItem[];
   favoriteUserIds: string[];
   favoriteContacts: PrivacyFavoriteItem[];
@@ -48,6 +54,8 @@ const DEFAULT_PRIVACY = normalizePrivacySettings({});
 
 const INITIAL_STATE: PrivacyStoreState = {
   privacy: DEFAULT_PRIVACY,
+  privacyVersion: 0,
+  lastUpdatedAtMs: 0,
   blockedUsers: [],
   favoriteUserIds: [],
   favoriteContacts: [],
@@ -85,6 +93,49 @@ let contactsSeq = 0;
 let groupsSeq = 0;
 let favoritesSeq = 0;
 let socketUnsubscribe: (() => void) | null = null;
+let appStateSub: { remove?: () => void } | null = null;
+let lastAppState: AppStateStatus =
+  (AppState?.currentState as AppStateStatus) || "active";
+
+const unwrapPrivacyPayload = (raw: unknown): {
+  data: Record<string, unknown> | null;
+  version: number;
+  updatedAtMs: number;
+} => {
+  if (!raw || typeof raw !== "object") {
+    return { data: null, version: 0, updatedAtMs: 0 };
+  }
+  const obj = raw as Record<string, unknown>;
+  const data =
+    obj.settings && typeof obj.settings === "object"
+      ? (obj.settings as Record<string, unknown>)
+      : obj;
+  const version =
+    Number(obj.version ?? data.version ?? data.privacyVersion ?? 0) || 0;
+  const rawTs = obj.updatedAt ?? data.updatedAt ?? data.privacyUpdatedAt;
+  const parsedTs = rawTs ? Date.parse(String(rawTs)) : 0;
+  return {
+    data,
+    version,
+    updatedAtMs: Number.isFinite(parsedTs) ? parsedTs : 0,
+  };
+};
+
+const shouldAcceptVersion = (version: number, updatedAtMs: number): boolean => {
+  const curVersion = state.privacyVersion || 0;
+  const curTs = state.lastUpdatedAtMs || 0;
+  if (version > 0 && curVersion > 0) {
+    if (version < curVersion) return false;
+    if (version === curVersion && updatedAtMs > 0 && curTs > 0 && updatedAtMs < curTs) {
+      return false;
+    }
+    return true;
+  }
+  if (updatedAtMs > 0 && curTs > 0 && updatedAtMs < curTs) {
+    return false;
+  }
+  return true;
+};
 
 const emit = () => {
   for (const listener of listeners) {
@@ -192,26 +243,74 @@ async function clearPrivacyCache(): Promise<void> {
 }
 
 const attachRealtimeListeners = () => {
+  if (!appStateSub && typeof AppState?.addEventListener === "function") {
+    appStateSub = AppState.addEventListener("change", (nextState) => {
+      const wasBg = lastAppState !== "active";
+      lastAppState = nextState;
+      if (wasBg && nextState === "active" && state.isLoaded && state.savingCount === 0) {
+        void privacyStore.fetchPrivacy({ refresh: true });
+        void privacyStore.fetchBlockedUsers();
+      }
+    });
+  }
   if (socketUnsubscribe) return;
   socketUnsubscribe = notificationSocket.subscribe({
     onConnected() {
       if (state.isLoaded && state.savingCount === 0) {
         void privacyStore.fetchPrivacy({ refresh: true });
+        void privacyStore.fetchBlockedUsers();
       }
     },
     onPrivacyUpdated(incoming) {
-      if (!incoming || typeof incoming !== "object") return;
+      const { data, version, updatedAtMs } = unwrapPrivacyPayload(incoming);
+      if (!data || !shouldAcceptVersion(version, updatedAtMs)) return;
+
+      // App Lock is strictly device-local; never allow remote socket broadcasts to overwrite it
       const normalized = normalizePrivacySettings({
         ...state.privacy,
-        ...(incoming as Record<string, unknown>),
+        ...data,
+        appLockEnabled: state.privacy.appLockEnabled,
+        appLockTimeout: state.privacy.appLockTimeout,
       });
-      setState({ privacy: normalized });
+      setState({
+        privacy: normalized,
+        privacyVersion: Math.max(state.privacyVersion || 0, version),
+        lastUpdatedAtMs: Math.max(state.lastUpdatedAtMs || 0, updatedAtMs),
+      });
+      void savePrivacyCache(normalized);
+      emitPrivacySync(normalized);
+    },
+    onBadgeVisibilityUpdated({ badgeVisibility, version, updatedAt }) {
+      if (
+        badgeVisibility !== "public" &&
+        badgeVisibility !== "contacts" &&
+        badgeVisibility !== "private"
+      ) {
+        return;
+      }
+      const v = Number(version || 0) || 0;
+      const ts = updatedAt ? Date.parse(updatedAt) || 0 : 0;
+      if (!shouldAcceptVersion(v, ts)) return;
+      const normalized = normalizePrivacySettings({
+        ...state.privacy,
+        badgeVisibility,
+      });
+      setState({
+        privacy: normalized,
+        privacyVersion: Math.max(state.privacyVersion || 0, v),
+        lastUpdatedAtMs: Math.max(state.lastUpdatedAtMs || 0, ts),
+      });
       void savePrivacyCache(normalized);
       emitPrivacySync(normalized);
     },
     onRelationsUpdated({ blockedUsers, favorites }) {
       relationSeq += 1;
       if (Array.isArray(blockedUsers)) {
+        for (const uid of blockedUsers) {
+          contactsStore.purgeRelationshipCache(uid, { isBlockedByMe: true });
+          storiesStore.removeUserFromFeed(uid);
+          badgesStore.clearUserBadges(uid);
+        }
         void privacyStore.fetchBlockedUsers();
       }
       if (Array.isArray(favorites)) {
@@ -226,6 +325,10 @@ const detachRealtimeListeners = () => {
   if (socketUnsubscribe) {
     socketUnsubscribe();
     socketUnsubscribe = null;
+  }
+  if (appStateSub) {
+    appStateSub.remove?.();
+    appStateSub = null;
   }
 };
 
@@ -288,10 +391,18 @@ export const privacyStore = {
     try {
       const next = await privacyApi.getPrivacy();
       if (seq !== loadSeq) return null;
+      const nextVersion = Number(next.version || 0) || 0;
+      const nextTs = next.updatedAt ? Date.parse(next.updatedAt) || 0 : 0;
+      if (nextVersion > 0 && state.privacyVersion > 0 && nextVersion < state.privacyVersion) {
+        setState({ loading: false, refreshing: false, offline: false, error: undefined });
+        return state.privacy;
+      }
 
       await savePrivacyCache(next);
       setState({
         privacy: next,
+        privacyVersion: Math.max(state.privacyVersion || 0, nextVersion),
+        lastUpdatedAtMs: Math.max(state.lastUpdatedAtMs || 0, nextTs),
         loading: false,
         refreshing: false,
         isLoaded: true,
@@ -490,18 +601,21 @@ export const privacyStore = {
           merged.onlineStatusVisibility = saved.onlineStatusVisibility;
         }
         const finalPrivacy = normalizePrivacySettings(merged);
+        const savedVersion = Number(saved.version || 0) || 0;
+        const savedTs = saved.updatedAt ? Date.parse(saved.updatedAt) || 0 : 0;
         void savePrivacyCache(finalPrivacy);
         emitPrivacySync(finalPrivacy);
         return {
           ...prev,
           privacy: finalPrivacy,
+          privacyVersion: Math.max(prev.privacyVersion || 0, savedVersion),
+          lastUpdatedAtMs: Math.max(prev.lastUpdatedAtMs || 0, savedTs),
           savingCount: Math.max(0, prev.savingCount - 1),
           lastSavedAt: Date.now(),
           offline: false,
           saveError: undefined,
         };
       });
-      notificationSocket.emitPrivacyUpdate();
       if (keys.length === 1 && keys[0] === "readReceipts") {
         toast.success(
           patch.readReceipts ? "Read receipts enabled" : "Read receipts turned off",
@@ -609,6 +723,9 @@ export const privacyStore = {
       }));
       void privacyStore.fetchBlockedUsers();
       void privacyStore.fetchContacts(true);
+      contactsStore.purgeRelationshipCache(cleanId, { isBlockedByMe: true });
+      storiesStore.removeUserFromFeed(cleanId);
+      badgesStore.clearUserBadges(cleanId);
       toast.success(
         candidate?.fullName
           ? `${candidate.fullName} blocked`
@@ -650,6 +767,10 @@ export const privacyStore = {
         savingCount: Math.max(0, prev.savingCount - 1),
         lastSavedAt: Date.now(),
       }));
+      if (contactsStore.getState().contactDetails[cleanId]) {
+        void contactsStore.fetchContactDetail(cleanId, { refresh: true });
+      }
+      void storiesStore.fetchFeed({ silent: true }).catch(() => {});
       toast.success("Contact unblocked successfully");
       return true;
     } catch (e: unknown) {

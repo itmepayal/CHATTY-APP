@@ -2,10 +2,17 @@ import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-export type AppLockTimeout = "immediately" | "1m" | "5m" | "15m" | "1h";
+export type AppLockTimeout =
+  | "immediately"
+  | "30s"
+  | "1m"
+  | "5m"
+  | "15m"
+  | "1h";
 
 export const TIMEOUT_MS: Record<AppLockTimeout, number> = {
   immediately: 0,
+  "30s": 30 * 1000,
   "1m": 60 * 1000,
   "5m": 5 * 60 * 1000,
   "15m": 15 * 60 * 1000,
@@ -65,8 +72,11 @@ async function secureGet(key: string): Promise<string | null> {
       if (val !== null && val !== undefined) {
         return val;
       }
-    } catch {
-      // Fall through to AsyncStorage fallback
+      return null;
+    } catch (err) {
+      console.warn(`[appLockStorage] SecureStore read failed for ${key}:`, err);
+      // Fail closed on native platforms: never read sensitive PIN/lockout secrets from AsyncStorage.
+      return null;
     }
   }
   try {
@@ -85,7 +95,9 @@ async function secureSet(key: string, value: string): Promise<void> {
       } catch {}
       return;
     } catch (err) {
-      console.warn(`[appLockStorage] set failed for ${key}:`, err);
+      console.warn(`[appLockStorage] SecureStore write failed for ${key}:`, err);
+      // Fail closed on native platforms: never downgrade PIN verifiers/lockout secrets to AsyncStorage.
+      throw new Error("Secure storage is unavailable on this device.");
     }
   }
   try {
@@ -116,10 +128,17 @@ function generateSecureRandomBytes(length: number): Uint8Array {
     cryptoObj.getRandomValues(out);
     return out;
   }
-  for (let i = 0; i < length; i++) {
-    out[i] = Math.floor(Math.random() * 256);
+  try {
+    const mod = "expo-crypto";
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ExpoCrypto = require(mod);
+    if (typeof ExpoCrypto?.getRandomBytes === "function") {
+      return ExpoCrypto.getRandomBytes(length);
+    }
+  } catch {
+    // Fall through to fail-closed error below
   }
-  return out;
+  throw new Error("[appLockStorage] Secure CSPRNG unavailable on this runtime");
 }
 
 function bytesToHex(bytes: Uint8Array): string {
@@ -668,24 +687,105 @@ export const appLockStorage = {
     }
   },
 
-  async authenticateBiometrics(
+  async authenticateBiometricsDetailed(
     promptMessage = "Unlock Chatty",
-  ): Promise<boolean> {
-    if (Platform.OS === "web") return false;
+  ): Promise<{
+    success: boolean;
+    status: "success" | "cancelled" | "lockout" | "not_enrolled" | "unavailable" | "error";
+    message?: string;
+  }> {
+    if (Platform.OS === "web") {
+      return {
+        success: false,
+        status: "unavailable",
+        message: "Biometric unlock is unavailable on web.",
+      };
+    }
     try {
       const mod = "expo-local-authentication";
       const LocalAuth = require(mod);
-      if (!LocalAuth) return false;
+      if (!LocalAuth) {
+        return {
+          success: false,
+          status: "unavailable",
+          message: "Biometric authentication is unavailable.",
+        };
+      }
+      const hasHardware = await LocalAuth.hasHardwareAsync();
+      if (!hasHardware) {
+        return {
+          success: false,
+          status: "unavailable",
+          message: "No biometric hardware available on this device.",
+        };
+      }
+      const isEnrolled = await LocalAuth.isEnrolledAsync();
+      if (!isEnrolled) {
+        return {
+          success: false,
+          status: "not_enrolled",
+          message: "No biometrics enrolled. Use your PIN or enroll biometrics in device settings.",
+        };
+      }
+
       const res = await LocalAuth.authenticateAsync({
         promptMessage,
         cancelLabel: "Use PIN",
         fallbackLabel: "Use PIN",
-        disableDeviceFallback: false,
+        disableDeviceFallback: true,
       });
-      return Boolean(res?.success);
+
+      if (res?.success) {
+        return { success: true, status: "success" };
+      }
+
+      const code = String(res?.error || "");
+      if (
+        code === "user_cancel" ||
+        code === "system_cancel" ||
+        code === "app_cancel" ||
+        code === "user_fallback"
+      ) {
+        return {
+          success: false,
+          status: "cancelled",
+          message: "Biometric verification canceled. Enter your PIN.",
+        };
+      }
+      if (code === "lockout" || code === "lockout_permanent") {
+        return {
+          success: false,
+          status: "lockout",
+          message: "Biometrics temporarily locked. Please unlock with your PIN.",
+        };
+      }
+      if (code === "not_enrolled" || code === "passcode_not_set") {
+        return {
+          success: false,
+          status: "not_enrolled",
+          message: "Device biometrics not enrolled. Enter your PIN.",
+        };
+      }
+
+      return {
+        success: false,
+        status: "error",
+        message: "Biometric verification failed. Please enter your PIN.",
+      };
     } catch (err) {
       console.warn("[appLockStorage] Biometrics authentication error:", err);
-      return false;
+      return {
+        success: false,
+        status: "error",
+        message: "Biometric verification failed. Please enter your PIN.",
+      };
     }
+  },
+
+  async authenticateBiometrics(
+    promptMessage = "Unlock Chatty",
+  ): Promise<boolean> {
+    const res = await this.authenticateBiometricsDetailed(promptMessage);
+    return res.success;
   },
 };

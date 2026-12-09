@@ -23,9 +23,15 @@ function formatLastActive(iso?: string | null): string {
   return `Last seen ${new Date(ts).toLocaleDateString()}`;
 }
 
-function resolvePlatformInfo(device: TrustedDeviceItem) {
+export function resolveDevicePlatformInfo(device: TrustedDeviceItem) {
   const plat = String(device.platform || "").toLowerCase();
   const ua = String(device.userAgent || device.deviceName || device.name || "").toLowerCase();
+
+  let browser = "";
+  if (ua.includes("edg")) browser = "Edge";
+  else if (ua.includes("chrome")) browser = "Chrome";
+  else if (ua.includes("firefox")) browser = "Firefox";
+  else if (ua.includes("safari")) browser = "Safari";
 
   let osLabel = "Device";
   if (plat === "android" || ua.includes("android")) osLabel = "Android";
@@ -40,12 +46,14 @@ function resolvePlatformInfo(device: TrustedDeviceItem) {
     ? "phone-portrait-outline"
     : "laptop-outline";
 
-  return { typeLabel, osLabel, icon };
+  return { typeLabel, osLabel, browser, icon };
 }
 
 export interface TrustedDeviceCardProps {
   device: TrustedDeviceItem;
   isCurrentDevice: boolean;
+  onPressDetails?: (device: TrustedDeviceItem) => void;
+  onPressRename?: (device: TrustedDeviceItem) => void;
   onPressRemove: (device: TrustedDeviceItem) => void;
   last?: boolean;
 }
@@ -53,62 +61,104 @@ export interface TrustedDeviceCardProps {
 export function TrustedDeviceCard({
   device,
   isCurrentDevice,
+  onPressDetails,
+  onPressRename,
   onPressRemove,
   last = false,
 }: TrustedDeviceCardProps) {
   const p = usePalette();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(p, colors), [p, colors]);
-  const info = resolvePlatformInfo(device);
+  const info = resolveDevicePlatformInfo(device);
+  const envLabel = info.browser ? `${info.browser} on ${info.osLabel}` : info.osLabel;
+  const locationLabel =
+    device.location && String(device.location).trim()
+      ? String(device.location).trim()
+      : "Location unavailable";
 
   return (
     <View style={[styles.row, !last && styles.rowBorder]}>
-      <View
-        style={[
-          styles.iconWrap,
-          isCurrentDevice && { backgroundColor: alpha(p.primary, 0.14) },
-        ]}
-      >
-        <Ionicons
-          name={info.icon}
-          size={20}
-          color={isCurrentDevice ? p.primary : p.text2}
-        />
-      </View>
-
-      <View style={styles.content}>
-        <View style={styles.topLine}>
-          <SairaText style={styles.name} numberOfLines={1}>
-            {device.deviceName || device.name || `${info.typeLabel} (${info.osLabel})`}
-          </SairaText>
-          {isCurrentDevice ? (
-            <View style={styles.selfPill}>
-              <SairaText style={styles.selfPillText}>This device</SairaText>
-            </View>
-          ) : null}
-          {device.trusted !== false ? (
-            <View style={styles.trustedPill}>
-              <SairaText style={styles.trustedPillText}>Trusted</SairaText>
-            </View>
-          ) : null}
-        </View>
-        <SairaText style={styles.sub}>
-          {info.typeLabel} · {info.osLabel} ·{" "}
-          {formatLastActive(device.lastActive || device.lastActiveAt)}
-        </SairaText>
-      </View>
-
       <Pressable
-        onPress={() => onPressRemove(device)}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel={
-          isCurrentDevice ? "Remove this device" : "Remove device"
-        }
-        style={({ pressed }) => [styles.removeBtn, pressed && styles.pressed]}
+        onPress={() => onPressDetails?.(device)}
+        disabled={!onPressDetails}
+        accessibilityRole={onPressDetails ? "button" : undefined}
+        accessibilityLabel={`View details for ${device.deviceName || device.name || envLabel}`}
+        style={({ pressed }) => [styles.mainTouch, pressed && onPressDetails && styles.pressed]}
       >
-        <Ionicons name="trash-outline" size={18} color={p.danger} />
+        <View
+          style={[
+            styles.iconWrap,
+            isCurrentDevice && { backgroundColor: alpha(p.primary, 0.14) },
+          ]}
+        >
+          <Ionicons
+            name={info.icon}
+            size={20}
+            color={isCurrentDevice ? p.primary : p.text2}
+          />
+        </View>
+
+        <View style={styles.content}>
+          <View style={styles.topLine}>
+            <SairaText style={styles.name} numberOfLines={1}>
+              {device.deviceName || device.name || `${info.typeLabel} (${envLabel})`}
+            </SairaText>
+            {isCurrentDevice ? (
+              <View style={styles.selfPill}>
+                <SairaText style={styles.selfPillText}>This device</SairaText>
+              </View>
+            ) : null}
+            {device.trusted !== false ? (
+              <View style={styles.trustedPill}>
+                <SairaText style={styles.trustedPillText}>Trusted</SairaText>
+              </View>
+            ) : null}
+          </View>
+          <SairaText style={styles.sub} numberOfLines={1}>
+            {info.typeLabel} · {envLabel} ·{" "}
+            {formatLastActive(device.lastActive || device.lastActiveAt)}
+          </SairaText>
+          <SairaText style={styles.meta} numberOfLines={1}>
+            {locationLabel}
+          </SairaText>
+        </View>
       </Pressable>
+
+      <View style={styles.actions}>
+        {onPressDetails ? (
+          <Pressable
+            onPress={() => onPressDetails(device)}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel="View device details"
+            style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
+          >
+            <Ionicons name="information-circle-outline" size={18} color={p.text2} />
+          </Pressable>
+        ) : null}
+        {onPressRename ? (
+          <Pressable
+            onPress={() => onPressRename(device)}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel="Rename device"
+            style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
+          >
+            <Ionicons name="create-outline" size={18} color={p.text2} />
+          </Pressable>
+        ) : null}
+        <Pressable
+          onPress={() => onPressRemove(device)}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={
+            isCurrentDevice ? "Remove this device" : "Remove device"
+          }
+          style={({ pressed }) => [styles.removeBtn, pressed && styles.pressed]}
+        >
+          <Ionicons name="trash-outline" size={18} color={p.danger} />
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -118,9 +168,30 @@ const makeStyles = (p: UiPalette, colors: AppColors) =>
     row: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 12,
+      gap: 10,
       paddingVertical: 14,
       paddingHorizontal: 14,
+    },
+    mainTouch: {
+      flex: 1,
+      minWidth: 0,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+    },
+    actions: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      flexShrink: 0,
+    },
+    iconBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: RADIUS.md,
+      backgroundColor: alpha(p.muted, 0.12),
+      alignItems: "center",
+      justifyContent: "center",
     },
     rowBorder: {
       borderBottomWidth: StyleSheet.hairlineWidth,
@@ -177,6 +248,11 @@ const makeStyles = (p: UiPalette, colors: AppColors) =>
       fontFamily: fonts.regular,
       fontSize: 12,
       color: p.muted,
+    },
+    meta: {
+      fontFamily: fonts.regular,
+      fontSize: 11.5,
+      color: p.text2,
     },
     removeBtn: {
       width: 36,

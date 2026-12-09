@@ -63,6 +63,7 @@ import { getDeviceCoordinates } from "../../lib/location/deviceLocation";
 import { getAvatarTint } from "../../lib/contacts/contactHelpers";
 import type { GroupChatMessage } from "../../lib/groups/groupsStore";
 import { chatLockManager } from "../../lib/messages/chatLockManager";
+import { useScreenPrivacyProtection } from "../../lib/security/screenPrivacy";
 import { E2EE_STATUS, mobileE2EEManager } from "../../lib/e2ee/e2eeManager";
 import { alpha } from "../../theme/theme";
 import { fonts, secondaryFonts } from "../../theme/themes";
@@ -75,6 +76,7 @@ export default function GroupConversationScreen() {
   const tokens = useChatTokens();
   const toast = useToast();
   const [e2eeStatus, setE2eeStatus] = useState(mobileE2EEManager.status);
+  useScreenPrivacyProtection(chatLockManager.isChatLockConfigured(groupId), `group-${groupId}`);
 
   useEffect(() => {
     setE2eeStatus(mobileE2EEManager.status);

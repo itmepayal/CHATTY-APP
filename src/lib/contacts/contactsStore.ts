@@ -332,6 +332,14 @@ const attachRealtimeListeners = () => {
         };
       });
     },
+    onUserProfileUpdated({ userId }) {
+      if (!userId) return;
+      if (state.chatsLoaded) void contactsStore.fetchChats({ refresh: true });
+      if (state.contactsLoaded) void contactsStore.fetchContacts({ refresh: true });
+      if (state.contactDetails[userId]) {
+        void contactsStore.fetchContactDetail(userId, { refresh: true });
+      }
+    },
     onContactAdded({ contactId, nickname }) {
       if (contactId && nickname !== undefined) {
         setState((prev) => ({
@@ -350,29 +358,7 @@ const attachRealtimeListeners = () => {
     },
     onContactRemoved({ contactId }) {
       if (!contactId) return;
-      setState((prev) => {
-        const nextDetails = { ...prev.contactDetails };
-        if (nextDetails[contactId]) {
-          nextDetails[contactId] = {
-            ...nextDetails[contactId],
-            isContact: false,
-            contact: null,
-          };
-        }
-        const hadContact = prev.contacts.some((c) => c.id === contactId);
-        return {
-          ...prev,
-          chats: prev.chats.filter((c) => c.user.id !== contactId),
-          contacts: prev.contacts.filter((c) => c.id !== contactId),
-          contactsCount: hadContact
-            ? Math.max(0, prev.contactsCount - 1)
-            : prev.contactsCount,
-          totalContacts: hadContact
-            ? Math.max(0, prev.totalContacts - 1)
-            : prev.totalContacts,
-          contactDetails: nextDetails,
-        };
-      });
+      contactsStore.purgeRelationshipCache(contactId, { isBlockedByMe: false });
       void contactsStore.fetchChats({ refresh: true });
       void contactsStore.fetchContactsCount({ refresh: true });
     },
@@ -405,26 +391,19 @@ const attachRealtimeListeners = () => {
     },
     onContactBlocked({ userId }) {
       if (!userId) return;
-      setState((prev) => {
-        const nextDetails = { ...prev.contactDetails };
-        if (nextDetails[userId]) {
-          nextDetails[userId] = {
-            ...nextDetails[userId],
-            isContact: false,
-            contact: null,
-            profile: nextDetails[userId].profile
-              ? { ...nextDetails[userId].profile!, isBlocked: true }
-              : null,
-          };
-        }
-        return {
-          ...prev,
-          chats: prev.chats.filter((c) => c.user.id !== userId),
-          contacts: prev.contacts.filter((c) => c.id !== userId),
-          contactDetails: nextDetails,
-        };
-      });
+      contactsStore.purgeRelationshipCache(userId, { isBlockedByMe: true });
       void contactsStore.fetchContactsCount({ refresh: true });
+    },
+    onRelationshipInvalidated({ userId }) {
+      if (!userId) return;
+      contactsStore.purgeRelationshipCache(userId, { isBlockedByMe: false });
+      void contactsStore.fetchContactsCount({ refresh: true });
+    },
+    onRelationsUpdated({ blockedUsers }) {
+      if (!Array.isArray(blockedUsers)) return;
+      for (const uid of blockedUsers) {
+        contactsStore.purgeRelationshipCache(uid, { isBlockedByMe: true });
+      }
     },
     onContactUnblocked({ userId }) {
       if (!userId) return;
@@ -1657,5 +1636,66 @@ export const contactsStore = {
     } finally {
       setPendingMutation(mutKey, false);
     }
+  },
+
+  purgeRelationshipCache(
+    userId: string,
+    { isBlockedByMe = false }: { isBlockedByMe?: boolean } = {},
+  ) {
+    const cleanId = String(userId || "").trim();
+    if (!cleanId) return;
+    setState((prev) => {
+      const nextOnline = { ...prev.onlineUserIds };
+      delete nextOnline[cleanId];
+      const nextDetails = { ...prev.contactDetails };
+      const existing = nextDetails[cleanId];
+      if (existing) {
+        nextDetails[cleanId] = {
+          ...existing,
+          isContact: false,
+          contact: null,
+          mutualContacts: [],
+          profile: existing.profile
+            ? {
+                ...existing.profile,
+                avatar: null,
+                bio: "",
+                customStatus: "",
+                location: "",
+                website: "",
+                lastSeen: null,
+                showOnlineStatus: false,
+                isPhotoRestricted: true,
+                isLastSeenRestricted: true,
+                isOnlineRestricted: true,
+                isAboutRestricted: true,
+                canAddToGroup: false,
+                ...(isBlockedByMe ? { isBlocked: true } : {}),
+              }
+            : null,
+        };
+      }
+      const hadContact = prev.contacts.some((c) => c.id === cleanId);
+      return {
+        ...prev,
+        onlineUserIds: nextOnline,
+        chats: prev.chats.filter((c) => c.user.id !== cleanId),
+        contacts: prev.contacts.filter((c) => c.id !== cleanId),
+        incomingRequests: prev.incomingRequests.filter(
+          (r) => r.sender.id !== cleanId,
+        ),
+        outgoingRequests: prev.outgoingRequests.filter(
+          (r) => r.recipient.id !== cleanId,
+        ),
+        contactsCount: hadContact
+          ? Math.max(0, prev.contactsCount - 1)
+          : prev.contactsCount,
+        totalContacts: hadContact
+          ? Math.max(0, prev.totalContacts - 1)
+          : prev.totalContacts,
+        contactDetails: nextDetails,
+      };
+    });
+    void saveUserCache(state.activeUserId);
   },
 };

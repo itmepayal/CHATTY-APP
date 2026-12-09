@@ -524,6 +524,26 @@ export function ensureStoriesLifecycleInitialized() {
         });
       }
     },
+    onContactBlocked: ({ userId }) => {
+      if (userId) storiesStore.removeUserFromFeed(userId);
+      void storiesStore.fetchFeed({ silent: true }).catch(() => {});
+    },
+    onContactRemoved: ({ contactId }) => {
+      if (contactId) storiesStore.removeUserFromFeed(contactId);
+      void storiesStore.fetchFeed({ silent: true }).catch(() => {});
+    },
+    onRelationshipInvalidated: ({ userId }) => {
+      if (userId) storiesStore.removeUserFromFeed(userId);
+      void storiesStore.fetchFeed({ silent: true }).catch(() => {});
+    },
+    onRelationsUpdated: ({ blockedUsers }) => {
+      if (Array.isArray(blockedUsers)) {
+        for (const uid of blockedUsers) {
+          storiesStore.removeUserFromFeed(uid);
+        }
+      }
+      void storiesStore.fetchFeed({ silent: true }).catch(() => {});
+    },
   });
 }
 
@@ -540,6 +560,28 @@ export const storiesStore = {
       listeners.delete(listener);
       stopExpirationSweepIfIdle();
     };
+  },
+
+  removeUserFromFeed(userId: string) {
+    const cleanId = userId.trim();
+    if (!cleanId) return;
+    setState((prev) => {
+      const nextFeed = prev.feed.filter((g) => !sameId(g.user._id, cleanId));
+      const nextViewerGroups = prev.viewerGroups.filter(
+        (g) => !sameId(g.user._id, cleanId),
+      );
+      const activeGroup = prev.viewerGroups[prev.activeUserIndex];
+      const viewingRemoved =
+        prev.viewerOpen && activeGroup && sameId(activeGroup.user._id, cleanId);
+      return {
+        ...prev,
+        feed: nextFeed,
+        viewerGroups: nextViewerGroups,
+        ...(viewingRemoved
+          ? { viewerOpen: false, activeUserIndex: 0, activeStoryIndex: 0 }
+          : {}),
+      };
+    });
   },
 
   reset() {

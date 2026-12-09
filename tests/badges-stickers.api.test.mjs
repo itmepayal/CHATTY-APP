@@ -207,3 +207,43 @@ it("rejects malformed catalog payloads instead of presenting them as an empty ca
   routeData.set("/badges", { badges: [] });
   await assert.rejects(badgesApi.getCatalog(), /valid categories/);
 });
+
+it("keeps Gift Store & Wallet mobile screens Saira-only, theme-safe, and free of fake financial data", () => {
+  const giftsScreen = fs.readFileSync(path.join(APP_DIR, "src/app/gifts.tsx"), "utf8");
+  const giftBubble = fs.readFileSync(path.join(APP_DIR, "src/components/chat/GiftBubble.tsx"), "utf8");
+  const giftModal = fs.readFileSync(path.join(APP_DIR, "src/components/chat/GiftStoreModal.tsx"), "utf8");
+  const giftsApiSrc = fs.readFileSync(path.join(APP_DIR, "src/lib/api/gifts.api.ts"), "utf8");
+  const socketSrc = fs.readFileSync(path.join(APP_DIR, "src/lib/realtime/notificationSocket.ts"), "utf8");
+
+  assert.match(giftsScreen, /SairaText/);
+  assert.match(giftsScreen, /usePalette/);
+  assert.match(giftsScreen, /Paid coin recharge unavailable/);
+  assert.match(giftsScreen, /giftsApi\.send/);
+  assert.doesNotMatch(giftsScreen, /rgba\(|#[0-9a-fA-F]{3,8}/);
+  assert.doesNotMatch(giftBubble, /secondaryFonts|rgba\(|#[0-9a-fA-F]{3,8}/);
+  assert.match(giftModal, /pendingIdempotencyKey/);
+  assert.match(giftsApiSrc, /\/gifts\/wallet\/transactions\/\$\{encodeURIComponent/);
+  assert.match(socketSrc, /wallet:balance-updated/);
+  assert.match(socketSrc, /wallet:transaction-created/);
+});
+
+it("wires Gift Store, Store, and Wallets in RN Settings without href: null route blocks", () => {
+  const layout = fs.readFileSync(path.join(APP_DIR, "src/app/_layout.tsx"), "utf8");
+  const settings = fs.readFileSync(path.join(APP_DIR, "src/app/settings.tsx"), "utf8");
+  const wallet = fs.readFileSync(path.join(APP_DIR, "src/app/wallet.tsx"), "utf8");
+  const gifts = fs.readFileSync(path.join(APP_DIR, "src/app/gifts.tsx"), "utf8");
+
+  assert.match(layout, /<Tabs\.Screen name="gifts" options=\{\{ title: "GiftStore" \}\} \/>/);
+  assert.match(layout, /<Tabs\.Screen name="wallet" options=\{\{ title: "Wallets" \}\} \/>/);
+  assert.doesNotMatch(layout, /<Tabs\.Screen[^>]*name="gifts"[^>]*href:\s*null/);
+  assert.doesNotMatch(layout, /<Tabs\.Screen[^>]*name="wallet"[^>]*href:\s*null/);
+  assert.doesNotMatch(layout, /<Tabs\.Screen[^>]*name="stickers"[^>]*href:\s*null/);
+
+  assert.match(settings, /label:\s*"Gift Store"[\s\S]*?route:\s*"\/gifts"/);
+  assert.match(settings, /label:\s*"Store"[\s\S]*?route:\s*"\/stickers"/);
+  assert.match(settings, /label:\s*"Wallets"[\s\S]*?route:\s*"\/wallet"/);
+  assert.match(settings, /lastNavRef/);
+
+  assert.match(wallet, /initialTab="wallet"/);
+  assert.match(gifts, /router\.canGoBack\(\)/);
+});

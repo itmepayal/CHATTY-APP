@@ -136,8 +136,12 @@ export function Composer({
   useEffect(() => {
     return () => {
       if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+      if (lastTypingSentRef.current > 0) {
+        lastTypingSentRef.current = 0;
+        onTypingChange?.(false);
+      }
     };
-  }, []);
+  }, [onTypingChange]);
 
   const handleChangeText = useCallback(
     (next: string) => {
@@ -151,6 +155,7 @@ export function Composer({
       }
       if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
       typingTimerRef.current = setTimeout(() => {
+        lastTypingSentRef.current = 0;
         onTypingChange(false);
       }, 2500);
     },
@@ -161,6 +166,7 @@ export function Composer({
     const trimmed = text.trim();
     if (!trimmed && (!allowEmptySend || Boolean(editingMessage))) return;
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+    lastTypingSentRef.current = 0;
     onTypingChange?.(false);
 
     if (editingMessage) {

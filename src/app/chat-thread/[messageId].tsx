@@ -6,6 +6,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EmptyState, HeaderButton, PrimaryButton, Screen } from "../../components/ui";
+import { chatLockManager, useChatLock } from "../../lib/messages/chatLockManager";
+import { useScreenPrivacyProtection } from "../../lib/security/screenPrivacy";
 import { Composer } from "../../components/chat/Composer";
 import { MessageBubble } from "../../components/chat/MessageBubble";
 import { useChatTokens } from "../../components/chat/chatTokens";
@@ -30,6 +32,11 @@ export default function ChatThreadScreen() {
   const toast = useToast();
   const { activeThread, openThread, closeThread, sendReply } = useThread();
   const currentUserId = messagesStore.getState().activeUserId;
+  const { unlockedInSession } = useChatLock();
+  const threadLocked = Boolean(
+    cid && !unlockedInSession[cid] && chatLockManager.isChatLocked(cid),
+  );
+  useScreenPrivacyProtection(chatLockManager.isChatLockConfigured(cid), `thread-${cid}`);
 
   const [loadError, setLoadError] = useState<string | null>(null);
   const [expandedMessageIds, setExpandedMessageIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -43,7 +50,7 @@ export default function ChatThreadScreen() {
   }, []);
 
   const load = useCallback(async () => {
-    if (!mid) return;
+    if (!mid || threadLocked) return;
     setLoadError(null);
     const localList = cid ? messagesStore.getState().conversations[cid] || [] : [];
     const existing = localList.find((m) => String(m.id) === mid) || {
@@ -126,6 +133,46 @@ export default function ChatThreadScreen() {
 
   const replies: ChatMessage[] = activeThread?.replies || [];
   const parent = activeThread?.parentMessage;
+
+  if (threadLocked) {
+    return (
+      <Screen>
+        <View
+          style={[
+            s.header,
+            {
+              backgroundColor: tokens.card,
+              borderBottomColor: tokens.border,
+            },
+          ]}
+        >
+          <HeaderButton
+            icon="chevron-back"
+            label="Back"
+            onPress={() => router.back()}
+          />
+          <View style={s.headerBody}>
+            <SairaText style={[s.headerTitle, { color: tokens.text }]}>Locked Thread</SairaText>
+          </View>
+          <View style={{ width: 40 }} />
+        </View>
+        <View style={{ flex: 1, justifyContent: "center", paddingHorizontal: 24 }}>
+          <EmptyState
+            icon="lock-closed"
+            title="Conversation is Locked"
+            subtitle="Enter your PIN to view thread messages."
+            action={
+              <PrimaryButton
+                label="Unlock Conversation"
+                icon="lock-open-outline"
+                onPress={() => chatLockManager.openUnlockModal(cid)}
+              />
+            }
+          />
+        </View>
+      </Screen>
+    );
+  }
 
   return (
     <Screen>

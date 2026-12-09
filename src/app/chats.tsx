@@ -6,7 +6,7 @@ import ReanimatedSwipeable, {
   type SwipeableMethods,
 } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { alpha } from "../theme/theme";
 import {
@@ -57,6 +57,7 @@ import {
 } from "../hooks/useMessages";
 import { useAllScheduledMessages } from "../hooks/useScheduled";
 import { useAppLock } from "../hooks/useAppLock";
+import { chatLockManager } from "../lib/messages/chatLockManager";
 import { usePrivacyStore } from "../lib/privacy/privacyStore";
 import { useNotificationUnreadCount } from "../lib/notifications/notificationStore";
 import { useToast } from "../hooks/useToast";
@@ -527,6 +528,12 @@ export default function Chats() {
     [privacy.lockedChats],
   );
 
+  useFocusEffect(
+    useCallback(() => {
+      chatLockManager.lockAll();
+    }, []),
+  );
+
   const go = useCallback(
     (path: string) => router.push(path as never),
     [router],
@@ -583,6 +590,7 @@ export default function Chats() {
           username: "",
           avatar: sb.avatar ? { url: sb.avatar } : null,
           bio: sb.bio,
+          customStatus: (sb as any).customStatus,
           lastSeen: sb.lastSeen ?? null,
           showOnlineStatus: sb.showOnlineStatus,
           isPhotoRestricted: sb.isPhotoRestricted,
@@ -669,7 +677,9 @@ export default function Chats() {
       const fullName = c.user.fullName.toLowerCase();
       const nick = (c.nickname || "").toLowerCase();
       const username = c.user.username.toLowerCase();
-      const msgText = (c.lastMessage?.text || "").toLowerCase();
+      const msgText = lockedSet.has(c.user.id)
+        ? ""
+        : (c.lastMessage?.text || "").toLowerCase();
       return (
         fullName.includes(q) ||
         nick.includes(q) ||

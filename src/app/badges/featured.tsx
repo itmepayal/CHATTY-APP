@@ -141,7 +141,7 @@ export default function FeaturedBadgePickerScreen() {
               return (
                 <SettingsGroup compact key={String(badge._id || badge.slug || index)} style={current ? { borderColor: p.primary } : undefined}>
                   <Setting
-                    leading={<BadgeArtwork badge={badge} size={44} />}
+                    leading={<BadgeArtwork badge={badge} size={44} isFeatured={current} />}
                     label={typeof badge.name === "string" ? badge.name : "Badge"}
                     sub={typeof badge.description === "string" ? badge.description : undefined}
                     subNumberOfLines={2}

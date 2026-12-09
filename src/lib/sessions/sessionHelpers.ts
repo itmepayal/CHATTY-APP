@@ -14,6 +14,8 @@ export type MappedSession = {
   platform: SessionPlatform;
   ip: string;
   location: string;
+  locationSource: "gps" | "browser" | "ip" | "unavailable";
+  locationCapturedAt: string;
   hasApproximateLocation: boolean;
   last: string;
   signedIn: string;
@@ -100,10 +102,14 @@ const composeDeviceName = (x: SessionItem): string => {
 };
 
 const formatLocationDisplay = (location?: string | null): string => {
-  if (typeof location !== "string") return "";
+  if (typeof location !== "string") return "Location unavailable";
   const trimmed = location.trim();
-  if (!trimmed) return "";
-  if (/^unknown(\s+location)?$/i.test(trimmed)) {
+  if (!trimmed) return "Location unavailable";
+  if (
+    /^(?:unknown(?:\s+location)?|location\s+unavailable|null|undefined|n\/a)$/i.test(trimmed) ||
+    /(?:open\s*street\s*map|nominatim|place\s+name\s+by|contributors|api\s+(?:description|response|metadata)|https?:\/\/|[<>])/i.test(trimmed) ||
+    /^(?:\{|\[)/.test(trimmed)
+  ) {
     return "Location unavailable";
   }
   return trimmed;
@@ -198,8 +204,17 @@ export const mapSessionItem = (x: SessionItem): MappedSession => {
       : formatSessionDateTime(x.lastActivity);
 
   const location = formatLocationDisplay(x.location);
+  const requestedLocationSource = x.locationSource;
+  const locationSource =
+    location === "Location unavailable"
+      ? "unavailable"
+      : requestedLocationSource === "gps" ||
+          requestedLocationSource === "browser" ||
+          requestedLocationSource === "ip"
+        ? requestedLocationSource
+        : "ip";
   const hasApproximateLocation =
-    Boolean(location) && location.toLowerCase() !== "location unavailable";
+    locationSource === "ip";
 
   return {
     id: String(x.id ?? "").trim(),
@@ -213,6 +228,8 @@ export const mapSessionItem = (x: SessionItem): MappedSession => {
     platform: metadataAvailable ? platform : "",
     ip: cleanField(x.ipAddress) || cleanField(x.ip),
     location,
+    locationSource,
+    locationCapturedAt: x.locationCapturedAt || "",
     hasApproximateLocation,
     last: lastActive,
     signedIn: formatSessionDate(x.createdAt),

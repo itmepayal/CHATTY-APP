@@ -13,6 +13,7 @@ type Props = TextInputProps & {
   rightLabel?: string;
   onRightLabelPress?: () => void;
   error?: string;
+  hint?: string;
   leftIcon?: IconName;
   valid?: boolean;
 };
@@ -26,6 +27,7 @@ const AuthInput = forwardRef<AuthInputRef, Props>(function AuthInput(
     rightLabel,
     onRightLabelPress,
     error,
+    hint,
     leftIcon,
     valid,
     onFocus,
@@ -151,6 +153,8 @@ const AuthInput = forwardRef<AuthInputRef, Props>(function AuthInput(
             {error}
           </SairaText>
         </View>
+      ) : hint && !error ? (
+        <SairaText style={styles.hint}>{hint}</SairaText>
       ) : null}
     </View>
   );
@@ -241,6 +245,15 @@ const useStyles = makeUseStyles((t) => {
       fontFamily: contentFonts.regular,
       fontSize: 10.5,
       color: c.error,
+      includeFontPadding: false,
+    },
+    hint: {
+      marginTop: 4,
+      marginLeft: 2,
+      fontFamily: contentFonts.regular,
+      fontSize: 10.5,
+      lineHeight: 15,
+      color: c.mutedText,
       includeFontPadding: false,
     },
   });

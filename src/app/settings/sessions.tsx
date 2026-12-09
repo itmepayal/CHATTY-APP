@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { RefreshControl, StyleSheet, View } from "react-native";
+import { Platform, RefreshControl, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { alpha } from "../../theme/theme";
@@ -25,6 +25,11 @@ import { SecurityOverviewCard } from "../../components/sessions/SecurityOverview
 import { SessionCard } from "../../components/sessions/SessionCard";
 import { SkeletonCard } from "../../components/sessions/SessionSkeletons";
 import { authApi, apiErrorMessage } from "../../lib/api/auth.api";
+import {
+  openLocationSettings,
+  SessionLocationState,
+  updateCurrentSessionLocation as syncCurrentSessionLocation,
+} from "../../lib/sessions/sessionLocation";
 import {
   MappedSession,
   SessionErrorKind,
@@ -50,9 +55,13 @@ export default function Sessions() {
 
   const [target, setTarget] = useState<MappedSession | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
+  const [locationState, setLocationState] =
+    useState<SessionLocationState>("not-captured");
+  const [locationBusy, setLocationBusy] = useState(false);
 
   const mountedRef = useRef(true);
   const loadSeqRef = useRef(0);
+  const locationAutoAttemptedRef = useRef(new Set<string>());
 
   const busy = Boolean(revokingId) || revokingAll;
 
@@ -104,6 +113,44 @@ export default function Sessions() {
 
   const current = useMemo(() => list.find((x) => x.current), [list]);
   const others = useMemo(() => list.filter((x) => !x.current), [list]);
+
+  const captureCurrentLocation = useCallback(
+    async (allowPrompt: boolean) => {
+      if (!current || locationBusy) return;
+      setLocationBusy(true);
+      setLocationState("loading");
+      try {
+        const result = await syncCurrentSessionLocation({ allowPrompt });
+        setLocationState(result === "captured" ? "not-captured" : result);
+        if (result === "captured") await load({ isRefresh: true });
+        if (result === "permission-denied") {
+          setMsg("Location permission is off. Enable it in settings to add this device's location.");
+        }
+      } catch (e: unknown) {
+        setLocationState("temporary-unavailable");
+        if (allowPrompt) {
+          setErrorKind("server");
+          setErr(apiErrorMessage(e, "Could not update this device's location."));
+        }
+      } finally {
+        if (mountedRef.current) setLocationBusy(false);
+      }
+    },
+    [current, load, locationBusy],
+  );
+
+  useEffect(() => {
+    if (!current) return;
+    if (locationAutoAttemptedRef.current.has(current.id)) return;
+    const capturedAt = current.locationCapturedAt
+      ? new Date(current.locationCapturedAt).getTime()
+      : 0;
+    const recentlyCaptured =
+      Number.isFinite(capturedAt) && Date.now() - capturedAt < 24 * 60 * 60 * 1000;
+    if (recentlyCaptured) return;
+    locationAutoAttemptedRef.current.add(current.id);
+    void Promise.resolve().then(() => captureCurrentLocation(false));
+  }, [captureCurrentLocation, current]);
 
   /* DELETE /auth/sessions/{sessionId} */
   const revokeOne = async () => {
@@ -311,6 +358,12 @@ export default function Sessions() {
                   onRevoke={setTarget}
                   busy={busy}
                   revokingThis={revokingId === current.id}
+                  locationState={locationState}
+                  locationBusy={locationBusy}
+                  onCaptureLocation={() => void captureCurrentLocation(true)}
+                  onOpenLocationSettings={
+                    Platform.OS === "web" ? undefined : openLocationSettings
+                  }
                 />
               ) : (
                 <View style={st.unidentifiedBox}>

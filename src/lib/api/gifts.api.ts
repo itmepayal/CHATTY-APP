@@ -68,20 +68,36 @@ export const giftsApi = {
   async wallet() {
     return dataOf<{
       balance: number;
+      availableBalance?: number;
+      currency?: string;
       totalSpent: number;
+      totalDebits?: number;
       totalReceived: number;
+      totalCredits?: number;
+      giftSpent?: number;
+      giftReceivedCredits?: number;
+      rechargeSupported?: boolean;
       canClaimDailyBonus: boolean;
       nextClaimAvailableAt?: string | null;
       lastDailyBonusClaim?: string | null;
     }>(await api.get("/gifts/wallet/me"));
   },
   async claimDailyBonus() {
-    return dataOf<{ message: string; claimedAmount: number; balance: number; nextClaimAvailableAt: string }>(
-      await api.post("/gifts/wallet/claim-daily-bonus"),
-    );
+    return dataOf<{
+      message: string;
+      claimedAmount: number;
+      balance: number;
+      availableBalance?: number;
+      currency?: string;
+      nextClaimAvailableAt: string;
+      transaction?: GiftTransaction;
+    }>(await api.post("/gifts/wallet/claim-daily-bonus"));
   },
   async transactions(params: Record<string, string | number> = {}) {
     return dataOf<GiftPage<GiftTransaction>>(await api.get("/gifts/wallet/transactions", { params }));
+  },
+  async transactionDetail(id: string) {
+    return dataOf<GiftTransaction>(await api.get(`/gifts/wallet/transactions/${encodeURIComponent(id)}`));
   },
   async send(payload: {
     recipientId?: string;
@@ -117,12 +133,20 @@ export const giftsApi = {
 
 export type GiftTransaction = {
   id?: string;
+  _id?: string;
   type: string;
+  direction?: "credit" | "debit";
   amount: number;
   balanceAfter: number;
+  currency?: string;
+  reference?: string;
+  giftId?: string | null;
   giftName?: string;
   giftIcon?: string;
   giftImage?: string;
+  chatType?: string;
+  sender?: { id?: string; fullName?: string; username?: string } | null;
+  recipient?: { id?: string; fullName?: string; username?: string } | null;
   status?: string;
   createdAt?: string;
   metadata?: Record<string, unknown>;

@@ -791,8 +791,9 @@ describe("Master Prompt TEST 1-15: Multi-Device Cross-Platform Automatic E2EE", 
     // verify historical message (TEST 13) AND new device-specific message (TEST 8) decrypt cleanly!
     const bobAndroid1StorageKey = new Map(mobileSecureStore);
     mobileSecureStore.clear();
-    await mKeyStore.saveRecoveryKey("bob", bobRecKey);
     await initMobile("bob", "bob-android-2");
+    assert.equal(mManager.mobileE2EEManager.status, mManager.E2EE_STATUS.RESTORE_REQUIRED);
+    await mManager.mobileE2EEManager.restoreIdentity(bobRecKey);
     assert.equal(mManager.mobileE2EEManager.status, mManager.E2EE_STATUS.READY);
     const rotated = await mManager.mobileE2EEManager.rotateCurrentDeviceKey();
     assert.ok(rotated.version >= 2);

@@ -17,7 +17,24 @@ export type BadgeItem = {
   durationDays?: number | null;
   order?: number;
   criteria?: { type?: string; threshold?: number; description?: string };
-  rewards?: { coins?: number; title?: string };
+  rewards?: { coins?: number; points?: number; title?: string };
+  requirementDescription?: string;
+  requirementType?: string;
+  requirementLabel?: string;
+  requirementTarget?: number;
+  unlockCondition?: string;
+  reward?: number;
+  points?: number;
+  achievementPoints?: number;
+  profileTitle?: string;
+  isUnlocked?: boolean;
+  unlockedAt?: string | null;
+  isFeatured?: boolean;
+  currentProgress?: number;
+  targetProgress?: number;
+  remainingProgress?: number;
+  completionPercentage?: number;
+  percentage?: number;
   [key: string]: unknown;
 };
 
@@ -216,6 +233,91 @@ const normalizeBadge = (value: unknown): BadgeItem => {
           : undefined,
       title: typeof rewards.title === "string" ? rewards.title : undefined,
     },
+    requirementDescription:
+      typeof badge.requirementDescription === "string" &&
+      badge.requirementDescription.trim()
+        ? badge.requirementDescription.trim()
+        : typeof criteria.description === "string" && criteria.description.trim()
+          ? criteria.description.trim()
+          : undefined,
+    requirementType:
+      typeof badge.requirementType === "string"
+        ? badge.requirementType
+        : typeof criteria.type === "string"
+          ? criteria.type
+          : undefined,
+    requirementLabel:
+      typeof badge.requirementLabel === "string"
+        ? badge.requirementLabel
+        : undefined,
+    requirementTarget:
+      typeof badge.requirementTarget === "number" &&
+      Number.isFinite(badge.requirementTarget)
+        ? badge.requirementTarget
+        : typeof criteria.threshold === "number" &&
+            Number.isFinite(criteria.threshold)
+          ? criteria.threshold
+          : undefined,
+    unlockCondition:
+      typeof badge.unlockCondition === "string"
+        ? badge.unlockCondition
+        : undefined,
+    reward:
+      typeof badge.reward === "number" && Number.isFinite(badge.reward)
+        ? badge.reward
+        : typeof rewards.coins === "number" && Number.isFinite(rewards.coins)
+          ? rewards.coins
+          : undefined,
+    points:
+      typeof badge.points === "number" && Number.isFinite(badge.points)
+        ? badge.points
+        : typeof badge.achievementPoints === "number" &&
+            Number.isFinite(badge.achievementPoints)
+          ? badge.achievementPoints
+          : undefined,
+    achievementPoints:
+      typeof badge.achievementPoints === "number" &&
+      Number.isFinite(badge.achievementPoints)
+        ? badge.achievementPoints
+        : typeof badge.points === "number" && Number.isFinite(badge.points)
+          ? badge.points
+          : undefined,
+    profileTitle:
+      typeof badge.profileTitle === "string" && badge.profileTitle.trim()
+        ? badge.profileTitle.trim()
+        : typeof rewards.title === "string" && rewards.title.trim()
+          ? rewards.title.trim()
+          : undefined,
+    isUnlocked:
+      typeof badge.isUnlocked === "boolean" ? badge.isUnlocked : undefined,
+    unlockedAt:
+      typeof badge.unlockedAt === "string" ? badge.unlockedAt : undefined,
+    isFeatured:
+      typeof badge.isFeatured === "boolean" ? badge.isFeatured : undefined,
+    currentProgress:
+      typeof badge.currentProgress === "number" &&
+      Number.isFinite(badge.currentProgress)
+        ? Math.max(0, badge.currentProgress)
+        : undefined,
+    targetProgress:
+      typeof badge.targetProgress === "number" &&
+      Number.isFinite(badge.targetProgress)
+        ? Math.max(1, badge.targetProgress)
+        : undefined,
+    remainingProgress:
+      typeof badge.remainingProgress === "number" &&
+      Number.isFinite(badge.remainingProgress)
+        ? Math.max(0, badge.remainingProgress)
+        : undefined,
+    completionPercentage:
+      typeof badge.completionPercentage === "number" &&
+      Number.isFinite(badge.completionPercentage)
+        ? Math.max(0, Math.min(100, badge.completionPercentage))
+        : undefined,
+    percentage:
+      typeof badge.percentage === "number" && Number.isFinite(badge.percentage)
+        ? Math.max(0, Math.min(100, badge.percentage))
+        : undefined,
   };
 };
 
@@ -284,6 +386,12 @@ const normalizeAchievement = (
       ? Math.max(0, Math.min(100, item.percentage))
       : computedPercent;
 
+  const remainingProgress =
+    typeof item.remainingProgress === "number" &&
+    Number.isFinite(item.remainingProgress)
+      ? Math.max(0, item.remainingProgress)
+      : Math.max(0, targetProgress - currentProgress);
+
   return {
     ...base,
     isUnlocked,
@@ -292,6 +400,8 @@ const normalizeAchievement = (
       typeof item.unlockedAt === "string" ? item.unlockedAt : null,
     currentProgress,
     targetProgress,
+    remainingProgress,
+    completionPercentage: percentage,
     percentage,
   };
 };

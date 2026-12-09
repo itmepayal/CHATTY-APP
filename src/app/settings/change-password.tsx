@@ -1,37 +1,41 @@
-import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../../components/ui/SairaText";
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { Keyboard, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { alpha } from "../../theme/theme";
-import { Text, fonts, usePalette, UiPalette, secondaryFonts} from "../../components/ui";
-import AuthInput from "../../components/forms/AuthInput";
+import { fonts, usePalette, UiPalette, secondaryFonts } from "../../components/ui";
+import AuthInput, { AuthInputRef } from "../../components/forms/AuthInput";
 import AppAlert, { AlertType } from "../../components/common/AppAlert";
 import { authApi } from "../../lib/api/auth.api";
 import {
   ActionButton,
   Card,
-  DANGER,
   IntroCard,
   Page,
-  SectionTitle,
   SUCCESS,
-  WARN,
 } from "../../components/settings/settings";
 
-const RULES: { label: string; test: (p: string) => boolean }[] = [
-  { label: "8+ characters", test: (p) => p.length >= 8 },
+const PASSWORD_MIN_LENGTH = 6;
+const PASSWORD_MAX_LENGTH = 128;
+const RULES: {
+  label: string;
+  test: (password: string, currentPassword: string) => boolean;
+}[] = [
   {
-    label: "Upper & lowercase",
-    test: (p) => /[A-Z]/.test(p) && /[a-z]/.test(p),
+    label: `At least ${PASSWORD_MIN_LENGTH} characters`,
+    test: (password) => password.length >= PASSWORD_MIN_LENGTH,
   },
-  { label: "At least one number", test: (p) => /\d/.test(p) },
-  { label: "At least one symbol", test: (p) => /[^A-Za-z0-9]/.test(p) },
+  {
+    label: `No more than ${PASSWORD_MAX_LENGTH} characters`,
+    test: (password) =>
+      password.length >= PASSWORD_MIN_LENGTH &&
+      password.length <= PASSWORD_MAX_LENGTH,
+  },
+  {
+    label: "Different from current password",
+    test: (password, currentPassword) => Boolean(password) && password !== currentPassword,
+  },
 ];
-const LABELS = ["Too weak", "Weak", "Okay", "Good", "Strong"];
-// index 0 is resolved from the palette (p.line) at render time
-const STRENGTH_COLORS = [null, DANGER, WARN, "#10B981", SUCCESS] as const;
 
 type AlertState = {
   visible: boolean;
@@ -70,27 +74,43 @@ export default function ChangePassword() {
     type: "info",
     title: "",
   });
+  const newPasswordRef = useRef<AuthInputRef>(null);
+  const confirmPasswordRef = useRef<AuthInputRef>(null);
 
-  const passed = RULES.map((r) => r.test(next));
-  const sc = passed.filter(Boolean).length;
   const hasNext = next.length > 0;
-  const scColor = STRENGTH_COLORS[sc] ?? p.line;
+  const passed = RULES.map((rule) => hasNext && rule.test(next, cur));
+  const passedCount = passed.filter(Boolean).length;
+  const validLength =
+    next.length >= PASSWORD_MIN_LENGTH && next.length <= PASSWORD_MAX_LENGTH;
+  const differsFromCurrent = next !== cur;
   const matches = confirm.length > 0 && confirm === next;
 
   // AuthInput shows errors inline next to the label, so keep them short.
   const errCur = tried && !cur ? "Enter current password" : undefined;
   const errNext =
-    tried && next.length < 8
-      ? "Use at least 8 characters"
-      : tried && next.length > 128
-        ? "Use at most 128 characters"
-        : tried && next === cur
-          ? "Must differ from current"
-          : undefined;
+    next.length > PASSWORD_MAX_LENGTH
+      ? `Use no more than ${PASSWORD_MAX_LENGTH} characters`
+      : next.length > 0 && next.length < PASSWORD_MIN_LENGTH
+        ? `Use at least ${PASSWORD_MIN_LENGTH} characters`
+        : next.length > 0 && !differsFromCurrent
+          ? "Choose a password different from the current one"
+          : tried && !next
+            ? "Enter a new password"
+            : undefined;
   const errConf =
-    tried && confirm !== next ? "Passwords don't match" : undefined;
+    confirm.length > 0 && confirm !== next
+      ? "Passwords don't match"
+      : tried && !confirm
+        ? "Confirm your new password"
+        : undefined;
 
-  const canSubmit = !!cur && !!next && !!confirm;
+  const canSubmit =
+    Boolean(cur) &&
+    validLength &&
+    differsFromCurrent &&
+    Boolean(confirm) &&
+    confirm === next &&
+    !loading;
 
   const closeAlert = () => setAlertState((a) => ({ ...a, visible: false }));
 
@@ -99,9 +119,8 @@ export default function ChangePassword() {
     setTried(true);
     if (
       !cur ||
-      next.length < 8 ||
-      next.length > 128 ||
-      next === cur ||
+      !validLength ||
+      !differsFromCurrent ||
       confirm !== next
     ) {
       return;
@@ -161,23 +180,16 @@ export default function ChangePassword() {
   return (
     <Page
       icon="lock-closed-outline"
-      title="Change password"
-      subtitle="Keep your account secure"
+      title="Change Password"
+      subtitle="Update your password to keep your account secure."
       footer={
         <View style={st.footerRow}>
           <ActionButton
-            label="Cancel"
-            variant="ghost"
-            flex={1}
-            disabled={loading}
-            onPress={() => router.back()}
-          />
-          <ActionButton
-            label={loading ? "Changing..." : "Change password"}
-            icon="shield-checkmark"
-            flex={1.4}
+            label={loading ? "Updating Password..." : "Update Password"}
+            icon="lock-closed"
             loading={loading}
-            disabled={!canSubmit}
+            disabled={!canSubmit || loading}
+            flex={1}
             onPress={submit}
           />
         </View>
@@ -186,91 +198,63 @@ export default function ChangePassword() {
       <View style={st.stack}>
         <IntroCard
           icon="shield-checkmark"
-          title="Protect your account"
-          text="Use a password you don't use anywhere else. Avoid names, birthdays and common words."
+          title="Keep your account secure"
+          text="Use a strong, unique password that you don't use elsewhere. Changing your password signs out other active sessions."
         />
 
         {/* Current */}
         <View style={st.fieldSection}>
-          <SectionTitle title="Verify it's you" icon="key-outline" />
           <AuthInput
             key={`cur-${formKey}`}
-            label="Current password"
+            label="Current Password"
             isPassword
             leftIcon="key-outline"
             value={cur}
             onChangeText={setCur}
             error={errCur}
+            hint={!cur ? "Required to verify your identity." : undefined}
             placeholder="Enter current password"
             autoComplete="current-password"
             textContentType="password"
+            returnKeyType="next"
+            onSubmitEditing={() => newPasswordRef.current?.focus()}
           />
         </View>
 
         {/* New */}
         <View style={st.section}>
-          <SectionTitle title="New password" icon="lock-closed-outline" />
           <AuthInput
             key={`new-${formKey}`}
-            label="New password"
+            ref={newPasswordRef}
+            label="New Password"
             isPassword
             leftIcon="lock-closed-outline"
             value={next}
             onChangeText={setNext}
             error={errNext}
+            hint={!next ? `Use ${PASSWORD_MIN_LENGTH}–${PASSWORD_MAX_LENGTH} characters.` : undefined}
             placeholder="Create a new password"
             autoComplete="new-password"
             textContentType="newPassword"
+            returnKeyType="next"
+            onSubmitEditing={() => confirmPasswordRef.current?.focus()}
           />
 
           {/* cancels AuthInput's marginBottom (12) */}
           <View style={st.pullUp}>
             <Card>
-              <View style={st.strength}>
-                <View style={st.strengthHead}>
-                  <SairaText style={st.strengthTitle}>Password strength</SairaText>
-                  <View
-                    style={[
-                      st.chip,
-                      {
-                        backgroundColor: hasNext
-                          ? alpha(scColor, 0.14)
-                          : alpha(p.muted, 0.12),
-                      },
-                    ]}
-                  >
-                    <SairaText
-                      style={[
-                        st.chipText,
-                        { color: hasNext && sc > 0 ? scColor : p.muted },
-                      ]}
-                    >
-                      {hasNext ? LABELS[sc] : "Not set"}
-                    </SairaText>
-                  </View>
-                </View>
-
-                <View style={st.bars}>
-                  {[1, 2, 3, 4].map((i) => (
-                    <View
-                      key={i}
-                      style={[
-                        st.bar,
-                        {
-                          backgroundColor:
-                            hasNext && i <= sc ? scColor : p.line,
-                        },
-                      ]}
-                    />
-                  ))}
-                </View>
+              <View style={st.requirementsHeader}>
+                <SairaText style={st.strengthTitle}>Password requirements</SairaText>
+                <SairaText style={[st.requirementCount, { color: p.muted }]}>
+                  {passedCount}/{RULES.length} met
+                </SairaText>
               </View>
 
               <View style={st.ruleDivider} />
 
               <View style={st.rules}>
                 {RULES.map((r, i) => {
-                  const ok = hasNext && passed[i];
+                  const ok = passed[i];
                   return (
                     <View key={r.label} style={st.rule}>
                       <Ionicons
@@ -296,7 +280,8 @@ export default function ChangePassword() {
         <View style={st.confirmSection}>
           <AuthInput
             key={`confirm-${formKey}`}
-            label="Confirm new password"
+            ref={confirmPasswordRef}
+            label="Confirm New Password"
             isPassword
             leftIcon="shield-checkmark-outline"
             value={confirm}
@@ -305,6 +290,9 @@ export default function ChangePassword() {
             placeholder="Re-enter new password"
             autoComplete="new-password"
             textContentType="newPassword"
+            returnKeyType="done"
+            onSubmitEditing={submit}
+            hint={!confirm && next ? "Re-enter your new password to continue." : undefined}
           />
           {matches && (
             <View style={st.matchRow}>
@@ -350,11 +338,13 @@ const makeStyles = (p: UiPalette) =>
       width: "100%",
     },
 
-    strength: { paddingTop: 14, paddingBottom: 14, gap: 12 },
-    strengthHead: {
+    requirementsHeader: {
+      paddingTop: 14,
+      paddingBottom: 12,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
+      gap: 8,
     },
     strengthTitle: {
       fontFamily: fonts.medium,
@@ -363,21 +353,12 @@ const makeStyles = (p: UiPalette) =>
       color: p.text,
       includeFontPadding: false,
     },
-    chip: {
-      paddingHorizontal: 10,
-      height: 24,
-      borderRadius: RADIUS.global,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    chipText: {
+    requirementCount: {
       fontFamily: fonts.semiBold,
-      fontSize: 11.5,
+      fontSize: 11,
       lineHeight: 16,
       includeFontPadding: false,
     },
-    bars: { flexDirection: "row", gap: 6 },
-    bar: { flex: 1, height: 5, borderRadius: RADIUS.full },
 
     ruleDivider: {
       height: StyleSheet.hairlineWidth,

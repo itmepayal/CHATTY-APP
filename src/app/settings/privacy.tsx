@@ -208,6 +208,7 @@ const VIS_FIELDS: readonly VisField[] = [
 
 const TIMEOUT_LABELS: Record<string, string> = {
   immediately: "Immediately",
+  "30s": "After 30 sec",
   "1m": "After 1 min",
   "5m": "After 5 min",
   "15m": "After 15 min",

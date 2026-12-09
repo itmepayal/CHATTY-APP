@@ -1,11 +1,13 @@
 import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { View, Pressable, ActivityIndicator, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import { alpha } from "../../theme/theme";
 import { fonts, secondaryFonts, usePalette } from "../ui";
+import { DANGER } from "../settings/settings";
 import { useAppLock } from "../../hooks/useAppLock";
 import { AppLockRecoveryModal } from "./AppLockRecoveryModal";
 
@@ -14,11 +16,13 @@ export function AppLockScreen() {
   const {
     isLocked,
     isConfigured,
+    inBackgroundShield,
     unlock,
     unlockWithBiometrics,
     biometricsEnabled,
     biometricsSupported,
     remainingCooldownSeconds,
+    biometricError,
     recoverWithPassword,
   } = useAppLock();
 
@@ -26,16 +30,62 @@ export function AppLockScreen() {
   const [verifying, setVerifying] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const biometricAttemptedRef = useRef(false);
 
   const isLockedOut = remainingCooldownSeconds > 0;
 
   useEffect(() => {
-    if (isLocked && isConfigured && biometricsEnabled && !isLockedOut) {
+    if (!isLocked) {
+      biometricAttemptedRef.current = false;
+      return;
+    }
+    if (
+      isLocked &&
+      !inBackgroundShield &&
+      isConfigured &&
+      biometricsEnabled &&
+      biometricsSupported &&
+      !isLockedOut &&
+      !biometricAttemptedRef.current
+    ) {
+      biometricAttemptedRef.current = true;
       unlockWithBiometrics().catch(() => {});
     }
-  }, [isLocked, isConfigured, biometricsEnabled, isLockedOut]);
+  }, [
+    isLocked,
+    inBackgroundShield,
+    isConfigured,
+    biometricsEnabled,
+    biometricsSupported,
+    isLockedOut,
+  ]);
 
-  if (!isLocked || !isConfigured) return null;
+  if (!isConfigured || (!isLocked && !inBackgroundShield)) return null;
+
+  if (inBackgroundShield && !isLocked) {
+    return (
+      <View
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            backgroundColor: p.bg,
+            zIndex: 99999,
+            alignItems: "center",
+            justifyContent: "center",
+          },
+        ]}
+      >
+        <View
+          style={[
+            styles.iconWrap,
+            { backgroundColor: alpha(p.primary, p.isDarkBg ? 0.18 : 0.12) },
+          ]}
+        >
+          <Ionicons name="shield-checkmark" size={32} color={p.primary} />
+        </View>
+      </View>
+    );
+  }
 
   const handleDigit = async (d: string) => {
     if (verifying || isLockedOut || pin.length >= 4) return;
@@ -70,7 +120,12 @@ export function AppLockScreen() {
     <View style={[StyleSheet.absoluteFill, { backgroundColor: p.bg, zIndex: 99999 }]}>
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
-          <View style={[styles.iconWrap, { backgroundColor: p.isDarkBg ? "#1E293B" : "#EFF6FF" }]}>
+          <View
+            style={[
+              styles.iconWrap,
+              { backgroundColor: alpha(p.primary, p.isDarkBg ? 0.18 : 0.12) },
+            ]}
+          >
             <Ionicons name="lock-closed" size={32} color={p.primary} />
           </View>
           <SairaText style={[styles.title, { color: p.text }]}>Chatty is Locked</SairaText>
@@ -103,8 +158,10 @@ export function AppLockScreen() {
         <View style={styles.msgContainer}>
           {verifying ? (
             <ActivityIndicator size="small" color={p.primary} />
-          ) : errorMsg ? (
-            <SairaText style={styles.errorText}>{errorMsg}</SairaText>
+          ) : errorMsg || biometricError ? (
+            <SairaText style={[styles.errorText, { color: DANGER }]}>
+              {errorMsg || biometricError}
+            </SairaText>
           ) : null}
         </View>
 

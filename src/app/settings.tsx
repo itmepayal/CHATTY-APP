@@ -4,6 +4,7 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
@@ -42,14 +43,11 @@ import {
   useTwoFactorState,
 } from "../lib/security/twoFactorStore";
 import { userApi, UserProfile } from "../lib/api/user.api";
+import { notificationSocket } from "../lib/realtime/notificationSocket";
 
 /* ───────────────────────── Data ───────────────────────── */
 
-type Group =
-  | "Account"
-  | "Personalization"
-  | "Messaging"
-  | "Support";
+type Group = "Account" | "Personalization" | "Messaging" | "Support" | "Tools";
 
 type SettingItem = {
   id: string;
@@ -65,7 +63,6 @@ type SettingItem = {
   keywords: string;
 };
 
-// Profile ek baar aa gayi to dobara screen kholne par skeleton na dikhe
 let cachedProfile: UserProfile | null = null;
 twoFactorStore.onProfileSyncNeeded(() => {
   cachedProfile = null;
@@ -79,7 +76,8 @@ const ITEMS: SettingItem[] = [
     group: "Account",
     icon: "shield-checkmark-outline",
     route: "/settings/security",
-    keywords: "password passkey 2fa two factor login devices sessions delete",
+    keywords:
+      "password passkey 2fa two factor login trusted devices sessions delete",
   },
   {
     id: "privacy",
@@ -94,7 +92,7 @@ const ITEMS: SettingItem[] = [
     id: "badges",
     label: "Badges & achievements",
     sub: "Your collection, progress and featured badge",
-    group: "Account",
+    group: "Tools",
     icon: "ribbon-outline",
     route: "/badges",
     keywords: "badges achievements awards collection medals progress",
@@ -123,7 +121,7 @@ const ITEMS: SettingItem[] = [
     id: "chat",
     label: "Chat preferences",
     sub: "Downloads, disappearing messages and composer",
-    group: "Personalization",
+    group: "Messaging",
     icon: "chatbubble-ellipses-outline",
     route: "/settings/chat-settings",
     keywords: "disappearing messages archived link preview enter download",
@@ -132,7 +130,7 @@ const ITEMS: SettingItem[] = [
     id: "ai",
     label: "AI & tools",
     sub: "Composer assistant, writing preferences and accessibility",
-    group: "Personalization",
+    group: "Tools",
     icon: "sparkles-outline",
     route: "/settings/ai-tools",
     keywords: "ai assistant writer rewrite grammar tone accessibility motion",
@@ -156,15 +154,6 @@ const ITEMS: SettingItem[] = [
     keywords: "typing indicators privacy status",
   },
   {
-    id: "message-preview",
-    label: "Message previews",
-    sub: "Choose what appears in notification previews",
-    group: "Personalization",
-    icon: "eye-outline",
-    route: "/settings/notifications-settings",
-    keywords: "message preview notification privacy hide",
-  },
-  {
     id: "scheduled",
     label: "Scheduled messages",
     sub: "Manage upcoming auto-send messages",
@@ -177,19 +166,38 @@ const ITEMS: SettingItem[] = [
     id: "saved",
     label: "Saved messages",
     sub: "Notes, bookmarks, folders and tags",
-    group: "Personalization",
+    group: "Messaging",
     icon: "bookmark-outline",
     route: "/saved",
     keywords: "saved messages vault notes bookmarks folders tags",
   },
   {
     id: "gifts",
-    label: "Gift store & wallet",
-    sub: "Browse gifts, coins and activity",
-    group: "Personalization",
+    label: "Gift Store",
+    sub: "Browse gifts, categories and favorites",
+    group: "Tools",
     icon: "gift-outline",
     route: "/gifts",
-    keywords: "gifts coins wallet favorites marketplace",
+    keywords: "gift store gifts favorites categories marketplace",
+  },
+  {
+    id: "store",
+    label: "Store",
+    sub: "Discover, download and manage sticker packs",
+    group: "Tools",
+    icon: "storefront-outline",
+    route: "/stickers",
+    keywords:
+      "store stickers sticker marketplace packs emoji animated custom trending favorites",
+  },
+  {
+    id: "wallet",
+    label: "Wallets",
+    sub: "Coins balance, daily bonus and transactions",
+    group: "Tools",
+    icon: "wallet-outline",
+    route: "/wallet",
+    keywords: "wallet wallets coins balance transactions daily bonus history",
   },
   {
     id: "help",
@@ -206,6 +214,7 @@ const GROUPS: Group[] = [
   "Account",
   "Personalization",
   "Messaging",
+  "Tools",
   "Support",
 ];
 
@@ -514,9 +523,10 @@ function ProfileCard({
 
   const name = profile?.fullName?.trim() || "Your profile";
   const username = profile?.username?.trim();
-  const email = loadError && !profile
-    ? "Profile could not load · Retry"
-    : profile?.email?.trim() || "Email not added";
+  const email =
+    loadError && !profile
+      ? "Profile could not load · Retry"
+      : profile?.email?.trim() || "Email not added";
   const avatarUrl = profile?.avatar?.url;
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
 
@@ -592,7 +602,12 @@ function HighlightedText({
   const { colors } = useTheme();
   const needle = query.trim();
   const index = needle ? text.toLowerCase().indexOf(needle.toLowerCase()) : -1;
-  if (index < 0) return <SairaText style={style} numberOfLines={numberOfLines}>{text}</SairaText>;
+  if (index < 0)
+    return (
+      <SairaText style={style} numberOfLines={numberOfLines}>
+        {text}
+      </SairaText>
+    );
   return (
     <SairaText style={style} numberOfLines={numberOfLines}>
       {text.slice(0, index)}
@@ -617,7 +632,9 @@ function SettingRow({ item, last, on, query, onOpen, onToggle }: RowProps) {
 
   const left = (
     <>
-      <View style={[st.iconBox, { backgroundColor: alpha(colors.primary, 0.12) }]}>
+      <View
+        style={[st.iconBox, { backgroundColor: alpha(colors.primary, 0.12) }]}
+      >
         <Ionicons name={item.icon} size={18} color={colors.primary} />
       </View>
       <View style={st.rowBody}>
@@ -635,7 +652,12 @@ function SettingRow({ item, last, on, query, onOpen, onToggle }: RowProps) {
           accessibilityRole="button"
           accessibilityLabel={`${item.label}. ${item.sub}`}
           style={({ pressed }) => [
-            { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center" },
+            {
+              flex: 1,
+              minWidth: 0,
+              flexDirection: "row",
+              alignItems: "center",
+            },
             pressed && st.rowPressed,
           ]}
         >
@@ -668,8 +690,25 @@ function SettingRow({ item, last, on, query, onOpen, onToggle }: RowProps) {
       {left}
       <View style={st.rowRight}>
         {item.badge ? (
-          <View style={{ minWidth: 20, height: 20, borderRadius: RADIUS.global, paddingHorizontal: 6, alignItems: "center", justifyContent: "center", backgroundColor: alpha(colors.primary, 0.12), marginRight: 6 }}>
-            <SairaText style={{ color: colors.primary, fontFamily: fonts.semiBold, fontSize: 10 }}>
+          <View
+            style={{
+              minWidth: 20,
+              height: 20,
+              borderRadius: RADIUS.global,
+              paddingHorizontal: 6,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: alpha(colors.primary, 0.12),
+              marginRight: 6,
+            }}
+          >
+            <SairaText
+              style={{
+                color: colors.primary,
+                fontFamily: fonts.semiBold,
+                fontSize: 10,
+              }}
+            >
               {item.badge > 99 ? "99+" : item.badge}
             </SairaText>
           </View>
@@ -696,8 +735,20 @@ export default function Settings() {
   const { privacy: privacyState } = usePrivacyStore();
   const tfState = useTwoFactorState();
 
+  const lastNavRef = useRef<{ path: string; at: number } | null>(null);
   const go = useCallback(
-    (path: string) => router.push(path as never),
+    (path: string) => {
+      const now = Date.now();
+      if (
+        lastNavRef.current &&
+        lastNavRef.current.path === path &&
+        now - lastNavRef.current.at < 450
+      ) {
+        return;
+      }
+      lastNavRef.current = { path, at: now };
+      router.push(path as never);
+    },
     [router],
   );
   const openLogout = useCallback(() => go("/settings/logout"), [go]);
@@ -750,8 +801,25 @@ export default function Settings() {
           if (alive) setProfileLoading(false);
         }
       })();
+      const unsubscribeProfile = notificationSocket.subscribe({
+        onUserProfileUpdated: () => {
+          cachedProfile = null;
+          void userApi
+            .getProfile()
+            .then((u) => {
+              if (!u) return;
+              cachedProfile = u;
+              if (alive) {
+                setProfile(u);
+                setProfileError(false);
+              }
+            })
+            .catch(() => {});
+        },
+      });
       return () => {
         alive = false;
+        unsubscribeProfile();
       };
     }, []),
   );
@@ -788,7 +856,13 @@ export default function Settings() {
         }
         return i;
       }),
-    [themeName, profile, profileLoading, tfState.twoFactorEnabled, unreadNotifications],
+    [
+      themeName,
+      profile,
+      profileLoading,
+      tfState.twoFactorEnabled,
+      unreadNotifications,
+    ],
   );
 
   const sections = useMemo(() => {
@@ -881,10 +955,7 @@ export default function Settings() {
             onPress={openLogout}
             accessibilityRole="button"
             accessibilityLabel="Log out"
-            style={({ pressed }) => [
-              st.logoutRow,
-              pressed && st.logoutPressed,
-            ]}
+            style={({ pressed }) => [st.logoutRow, pressed && st.logoutPressed]}
           >
             <View style={st.logoutIcon}>
               <Ionicons name="log-out-outline" size={18} color={p.danger} />

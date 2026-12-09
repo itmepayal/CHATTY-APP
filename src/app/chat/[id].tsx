@@ -60,6 +60,7 @@ import {
   getContactDisplayName,
 } from "../../lib/contacts/contactHelpers";
 import { chatLockManager } from "../../lib/messages/chatLockManager";
+import { useScreenPrivacyProtection } from "../../lib/security/screenPrivacy";
 import { E2EE_STATUS, mobileE2EEManager } from "../../lib/e2ee/e2eeManager";
 import { messagesApi, type ReactNativeUploadFile } from "../../lib/api/messages.api";
 import { aiApi } from "../../lib/api/ai.api";
@@ -81,6 +82,7 @@ export default function ConversationScreen() {
   const tokens = useChatTokens();
   const toast = useToast();
   const [e2eeStatus, setE2eeStatus] = useState(mobileE2EEManager.status);
+  useScreenPrivacyProtection(chatLockManager.isChatLockConfigured(userId), `chat-${userId}`);
 
   useEffect(() => {
     setE2eeStatus(mobileE2EEManager.status);

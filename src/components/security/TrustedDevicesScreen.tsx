@@ -1,21 +1,40 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, RefreshControl, StyleSheet, View } from "react-native";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  ActivityIndicator,
+  BackHandler,
+  Modal,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  View,
+} from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SairaText } from "../ui/SairaText";
 import { fonts, usePalette, type UiPalette } from "../ui";
 import { RADIUS } from "../../theme/radius";
+import { alpha } from "../../theme/theme";
 import {
   ActionButton,
   Banner,
+  Field,
   Gap,
   Page,
   SectionTitle,
   SettingsGroup,
 } from "../settings/settings";
 import { apiErrorMessage, performLogout } from "../../lib/api/auth.api";
-import type { TrustedDeviceItem } from "../../lib/e2ee/e2ee.api";
+import {
+  renameDeviceApi,
+  type TrustedDeviceItem,
+} from "../../lib/e2ee/e2ee.api";
 import {
   listTrustedDevices,
   revokeTrustedDevice,
@@ -23,7 +42,10 @@ import {
 import { mobileE2EEManager } from "../../lib/e2ee/e2eeManager";
 import { notificationSocket } from "../../lib/realtime/notificationSocket";
 import { useToast } from "../../hooks/useToast";
-import { TrustedDeviceCard } from "./TrustedDeviceCard";
+import {
+  resolveDevicePlatformInfo,
+  TrustedDeviceCard,
+} from "./TrustedDeviceCard";
 import { DeviceRevocationModal } from "./DeviceRevocationModal";
 
 export function TrustedDevicesScreen() {
@@ -41,6 +63,14 @@ export function TrustedDevicesScreen() {
     null,
   );
   const [removing, setRemoving] = useState(false);
+  const [detailTarget, setDetailTarget] = useState<TrustedDeviceItem | null>(
+    null,
+  );
+  const [renameTarget, setRenameTarget] = useState<TrustedDeviceItem | null>(
+    null,
+  );
+  const [renameValue, setRenameValue] = useState("");
+  const [renaming, setRenaming] = useState(false);
 
   const mountedRef = useRef(true);
 
@@ -71,6 +101,15 @@ export function TrustedDevicesScreen() {
     }
   }, []);
 
+  const handleBack = useCallback(() => {
+    if (router.canGoBack?.()) {
+      router.back();
+    } else {
+      router.replace("/settings/security" as never);
+    }
+    return true;
+  }, [router]);
+
   useFocusEffect(
     useCallback(() => {
       void load();
@@ -78,8 +117,15 @@ export function TrustedDevicesScreen() {
         onE2EEDeviceChanged: () => void load({ isRefresh: true }),
         onDeviceRevoked: () => void load({ isRefresh: true }),
       });
-      return () => unsub();
-    }, [load]),
+      const backSub = BackHandler?.addEventListener?.(
+        "hardwareBackPress",
+        handleBack,
+      );
+      return () => {
+        backSub?.remove?.();
+        unsub();
+      };
+    }, [load, handleBack]),
   );
 
   const handleConfirmRevoke = async () => {
@@ -101,7 +147,9 @@ export function TrustedDevicesScreen() {
         return;
       }
       setDevices((prev) =>
-        prev.filter((d) => d.deviceId !== target.deviceId && d.id !== target.id),
+        prev.filter(
+          (d) => d.deviceId !== target.deviceId && d.id !== target.id,
+        ),
       );
       void load({ isRefresh: true });
     } catch (err: unknown) {
@@ -113,11 +161,64 @@ export function TrustedDevicesScreen() {
     }
   };
 
+  const handleOpenRename = (target: TrustedDeviceItem) => {
+    const info = resolveDevicePlatformInfo(target);
+    setRenameTarget(target);
+    setRenameValue(
+      target.deviceName || target.name || `${info.typeLabel} (${info.osLabel})`,
+    );
+  };
+
+  const handleSaveRename = async () => {
+    if (!renameTarget || renaming) return;
+    const clean = renameValue.trim();
+    if (!clean) {
+      toast.error("Enter a valid device name.");
+      return;
+    }
+    setRenaming(true);
+    try {
+      await renameDeviceApi(renameTarget.deviceId, clean);
+      if (!mountedRef.current) return;
+      setDevices((prev) =>
+        prev.map((d) =>
+          d.deviceId === renameTarget.deviceId
+            ? { ...d, deviceName: clean, name: clean }
+            : d,
+        ),
+      );
+      setDetailTarget((prev) =>
+        prev && prev.deviceId === renameTarget.deviceId
+          ? { ...prev, deviceName: clean, name: clean }
+          : prev,
+      );
+      setRenameTarget(null);
+      setRenameValue("");
+      toast.success("Device renamed.");
+      void load({ isRefresh: true });
+    } catch (err: unknown) {
+      if (mountedRef.current) {
+        toast.error(apiErrorMessage(err, "Could not rename this device."));
+      }
+    } finally {
+      if (mountedRef.current) setRenaming(false);
+    }
+  };
+
+  const detailInfo = detailTarget
+    ? resolveDevicePlatformInfo(detailTarget)
+    : null;
+  const detailIsCurrent = Boolean(
+    detailTarget &&
+    (detailTarget.current || detailTarget.deviceId === currentDeviceId),
+  );
+
   return (
     <Page
       icon="phone-portrait-outline"
       title="Trusted Devices"
       subtitle="Phones and browsers approved for your account"
+      onBack={handleBack}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -177,6 +278,8 @@ export function TrustedDevicesScreen() {
                   isCurrentDevice={Boolean(
                     device.current || device.deviceId === currentDeviceId,
                   )}
+                  onPressDetails={(target) => setDetailTarget(target)}
+                  onPressRename={handleOpenRename}
                   onPressRemove={(target) => setConfirmTarget(target)}
                   last={index === devices.length - 1}
                 />
@@ -200,13 +303,171 @@ export function TrustedDevicesScreen() {
         device={confirmTarget}
         isCurrentDevice={Boolean(
           confirmTarget &&
-            (confirmTarget.current ||
-              confirmTarget.deviceId === currentDeviceId),
+          (confirmTarget.current || confirmTarget.deviceId === currentDeviceId),
         )}
         busy={removing}
         onCancel={() => setConfirmTarget(null)}
         onConfirm={() => void handleConfirmRevoke()}
       />
+
+      <Modal
+        visible={Boolean(detailTarget)}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setDetailTarget(null)}
+      >
+        <View
+          style={[
+            styles.modalBackdrop,
+            { backgroundColor: alpha(p.text, 0.58) },
+          ]}
+        >
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <View style={styles.modalIcon}>
+                <Ionicons
+                  name={detailInfo?.icon || "phone-portrait-outline"}
+                  size={22}
+                  color={p.primary}
+                />
+              </View>
+              <View style={styles.modalHeaderText}>
+                <SairaText style={styles.modalTitle} numberOfLines={2}>
+                  {detailTarget?.deviceName ||
+                    detailTarget?.name ||
+                    `${detailInfo?.typeLabel || "Device"} (${detailInfo?.osLabel || "Unknown"})`}
+                </SairaText>
+                <SairaText style={styles.modalSub}>
+                  {detailIsCurrent ? "Current device · " : ""}
+                  {detailTarget?.trusted !== false
+                    ? "Trusted"
+                    : "Pending verification"}
+                </SairaText>
+              </View>
+              <Pressable
+                onPress={() => setDetailTarget(null)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Close details"
+              >
+                <Ionicons name="close" size={20} color={p.muted} />
+              </Pressable>
+            </View>
+
+            <View style={styles.detailList}>
+              <View style={styles.detailRow}>
+                <SairaText style={styles.detailLabel}>Device type</SairaText>
+                <SairaText style={styles.detailValue}>
+                  {detailInfo?.typeLabel || "Unknown"}
+                </SairaText>
+              </View>
+              <View style={styles.detailRow}>
+                <SairaText style={styles.detailLabel}>OS / Browser</SairaText>
+                <SairaText style={styles.detailValue}>
+                  {detailInfo?.browser
+                    ? `${detailInfo.browser} on ${detailInfo.osLabel}`
+                    : detailInfo?.osLabel || "Unknown"}
+                </SairaText>
+              </View>
+              <View style={styles.detailRow}>
+                <SairaText style={styles.detailLabel}>Location</SairaText>
+                <SairaText style={styles.detailValue}>
+                  {detailTarget?.location &&
+                  String(detailTarget.location).trim()
+                    ? String(detailTarget.location).trim()
+                    : "Location unavailable"}
+                </SairaText>
+              </View>
+              <View style={styles.detailRow}>
+                <SairaText style={styles.detailLabel}>Last active</SairaText>
+                <SairaText style={styles.detailValue}>
+                  {detailTarget?.lastActive || detailTarget?.lastActiveAt
+                    ? new Date(
+                        detailTarget.lastActive ||
+                          detailTarget.lastActiveAt ||
+                          "",
+                      ).toLocaleString()
+                    : "Active recently"}
+                </SairaText>
+              </View>
+              {detailTarget?.createdAt ? (
+                <View style={styles.detailRow}>
+                  <SairaText style={styles.detailLabel}>Approved on</SairaText>
+                  <SairaText style={styles.detailValue}>
+                    {new Date(detailTarget.createdAt).toLocaleDateString()}
+                  </SairaText>
+                </View>
+              ) : null}
+            </View>
+
+            <View style={styles.modalActions}>
+              {detailTarget ? (
+                <ActionButton
+                  label="Rename"
+                  icon="create-outline"
+                  variant="ghost"
+                  onPress={() => {
+                    const t = detailTarget;
+                    setDetailTarget(null);
+                    handleOpenRename(t);
+                  }}
+                />
+              ) : null}
+              <ActionButton
+                label="Close"
+                onPress={() => setDetailTarget(null)}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={Boolean(renameTarget)}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => {
+          if (!renaming) setRenameTarget(null);
+        }}
+      >
+        <View
+          style={[
+            styles.modalBackdrop,
+            { backgroundColor: alpha(p.text, 0.58) },
+          ]}
+        >
+          <View style={styles.modalCard}>
+            <SairaText style={styles.modalTitle}>Rename device</SairaText>
+            <SairaText style={styles.modalSub}>
+              Give this trusted device a recognizable name.
+            </SairaText>
+            <Field
+              label="Device name"
+              placeholder="e.g. Work Phone or Chrome Laptop"
+              value={renameValue}
+              onChangeText={setRenameValue}
+              editable={!renaming}
+            />
+            <View style={styles.modalActions}>
+              <ActionButton
+                label="Cancel"
+                variant="ghost"
+                disabled={renaming}
+                onPress={() => setRenameTarget(null)}
+              />
+              <ActionButton
+                label={renaming ? "Saving..." : "Save name"}
+                icon="checkmark-outline"
+                loading={renaming}
+                disabled={renaming || !renameValue.trim()}
+                onPress={() => void handleSaveRename()}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
     </Page>
   );
 }
@@ -240,5 +501,79 @@ const makeStyles = (p: UiPalette) =>
       fontFamily: fonts.semiBold,
       fontSize: 15,
       color: p.text,
+    },
+    modalBackdrop: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+      padding: 20,
+    },
+    modalCard: {
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: RADIUS.xl,
+      borderWidth: 1,
+      borderColor: p.line,
+      backgroundColor: p.card,
+      padding: 20,
+      gap: 14,
+    },
+    modalHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+    },
+    modalIcon: {
+      width: 42,
+      height: 42,
+      borderRadius: RADIUS.md,
+      backgroundColor: alpha(p.primary, 0.14),
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    modalHeaderText: {
+      flex: 1,
+      minWidth: 0,
+      gap: 2,
+    },
+    modalTitle: {
+      fontFamily: fonts.bold,
+      fontSize: 17,
+      color: p.text,
+    },
+    modalSub: {
+      fontFamily: fonts.regular,
+      fontSize: 12.5,
+      color: p.muted,
+    },
+    detailList: {
+      gap: 8,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderColor: p.line,
+      paddingVertical: 12,
+    },
+    detailRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    detailLabel: {
+      fontFamily: fonts.medium,
+      fontSize: 12.5,
+      color: p.muted,
+    },
+    detailValue: {
+      fontFamily: fonts.semiBold,
+      fontSize: 12.5,
+      color: p.text,
+      flexShrink: 1,
+      textAlign: "right",
+    },
+    modalActions: {
+      flexDirection: "row",
+      justifyContent: "flex-end",
+      gap: 10,
     },
   });

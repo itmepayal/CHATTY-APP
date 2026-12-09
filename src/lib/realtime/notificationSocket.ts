@@ -27,6 +27,12 @@ export type NotificationSocketHandlers = {
     updatedAt?: string;
   }) => void;
   onPrivacyUpdated?: (privacy: unknown) => void;
+  onBadgeVisibilityUpdated?: (payload: {
+    userId?: string;
+    badgeVisibility?: "public" | "contacts" | "private";
+    version?: number;
+    updatedAt?: string;
+  }) => void;
   onAppearanceUpdated?: (payload: { userId?: string; appearance?: unknown; updatedAt?: string }) => void;
   onRelationsUpdated?: (payload: {
     blockedUsers?: string[];
@@ -43,15 +49,32 @@ export type NotificationSocketHandlers = {
   onContactRequestCancelled?: (payload: { requestId: string; cancelledBy?: string }) => void;
   onContactBlocked?: (payload: { userId: string }) => void;
   onContactUnblocked?: (payload: { userId: string }) => void;
+  onRelationshipInvalidated?: (payload: { userId: string }) => void;
   onOnlineUsers?: (payload: { online: string[]; hidden?: string[] }) => void;
   onPresenceUpdated?: (payload: { userId: string; isOnline: boolean; lastSeen: string | null }) => void;
+  onUserProfileUpdated?: (payload: { userId: string }) => void;
   onNewMessage?: (payload: any) => void;
-  onGiftWalletUpdated?: (payload: { balance?: number; totalSpent?: number; totalReceived?: number }) => void;
+  onGiftWalletUpdated?: (payload: {
+    balance?: number;
+    availableBalance?: number;
+    totalSpent?: number;
+    totalReceived?: number;
+    totalCredits?: number;
+    totalDebits?: number;
+    currency?: string;
+  }) => void;
+  onWalletTransactionCreated?: (payload: any) => void;
+  onGiftSent?: (payload: any) => void;
   onGiftReceived?: (payload: any) => void;
   onBadgeUnlocked?: (payload: any) => void;
   onBadgeProgress?: (payload: { badgeSlug: string; currentProgress: number; targetProgress: number; percentage: number }) => void;
   onBadgeRevoked?: (payload: { badgeId?: string; badgeSlug?: string }) => void;
   onBadgeCatalogUpdated?: (payload: any) => void;
+  onBadgeFeaturedUpdated?: (payload: {
+    userId?: string;
+    featuredBadge?: any;
+    hasFeaturedBadge?: boolean;
+  }) => void;
   onStickerPackPublished?: (payload: any) => void;
   onStickerPackDisabled?: (payload: { packId?: string }) => void;
   onMessagesDelivered?: (payload: any) => void;
@@ -313,23 +336,45 @@ const handleSocketIoEvent = (eventName: string, payload: any) => {
     emitToSubscribers((h) => h.onCallEvent?.({ eventName, payload }));
   }
   switch (eventName) {
-    case "gift:wallet:updated": {
+    case "gift:wallet:updated":
+    case "wallet:balance-updated": {
       emitToSubscribers((h) => h.onGiftWalletUpdated?.({
         balance: Number.isFinite(payload?.balance) ? payload.balance : undefined,
+        availableBalance: Number.isFinite(payload?.availableBalance)
+          ? payload.availableBalance
+          : undefined,
         totalSpent: Number.isFinite(payload?.totalSpent) ? payload.totalSpent : undefined,
         totalReceived: Number.isFinite(payload?.totalReceived) ? payload.totalReceived : undefined,
+        totalCredits: Number.isFinite(payload?.totalCredits) ? payload.totalCredits : undefined,
+        totalDebits: Number.isFinite(payload?.totalDebits) ? payload.totalDebits : undefined,
+        currency: typeof payload?.currency === "string" ? payload.currency : undefined,
       }));
       break;
     }
-    case "message:gift:received": {
+    case "wallet:transaction-created": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onWalletTransactionCreated?.(payload));
+      }
+      break;
+    }
+    case "gift:sent": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onGiftSent?.(payload));
+      }
+      break;
+    }
+    case "message:gift:received":
+    case "gift:received": {
       if (payload && typeof payload === "object") emitToSubscribers((h) => h.onGiftReceived?.(payload));
       break;
     }
-    case "badge:unlocked": {
+    case "badge:unlocked":
+    case "achievement:completed": {
       if (payload && typeof payload === "object") emitToSubscribers((h) => h.onBadgeUnlocked?.(payload));
       break;
     }
-    case "badge:progress": {
+    case "badge:progress":
+    case "achievement:progress": {
       if (payload && typeof payload === "object" && payload.badgeSlug) {
         emitToSubscribers((h) => h.onBadgeProgress?.({
           badgeSlug: String(payload.badgeSlug),
@@ -346,6 +391,20 @@ const handleSocketIoEvent = (eventName: string, payload: any) => {
     }
     case "badge:catalog:updated": {
       if (payload && typeof payload === "object") emitToSubscribers((h) => h.onBadgeCatalogUpdated?.(payload));
+      break;
+    }
+    case "badge:featured:updated": {
+      if (payload && typeof payload === "object") {
+        const hasFeaturedBadge = Object.prototype.hasOwnProperty.call(
+          payload,
+          "featuredBadge",
+        );
+        emitToSubscribers((h) => h.onBadgeFeaturedUpdated?.({
+          userId: payload.userId ? String(payload.userId) : undefined,
+          featuredBadge: hasFeaturedBadge ? payload.featuredBadge ?? null : undefined,
+          hasFeaturedBadge,
+        }));
+      }
       break;
     }
     case "sticker:pack:published": {
@@ -431,13 +490,62 @@ const handleSocketIoEvent = (eventName: string, payload: any) => {
       break;
     }
     case "privacy:settings-updated":
-    case "privacy:update": {
+    case "privacy:update":
+    case "privacy:updated": {
       if (payload && typeof payload === "object") {
         emitToSubscribers((h) => h.onPrivacyUpdated?.(payload));
       }
       break;
     }
-    case "relationsUpdated": {
+    case "settings:updated":
+    case "settings:sync": {
+      if (
+        payload &&
+        typeof payload === "object" &&
+        (payload.type === "privacy" || payload.settings)
+      ) {
+        emitToSubscribers((h) => h.onPrivacyUpdated?.(payload));
+      }
+      break;
+    }
+    case "security:updated": {
+      if (
+        payload &&
+        typeof payload === "object" &&
+        typeof payload?.security?.chatLockEnabled === "boolean"
+      ) {
+        emitToSubscribers((h) =>
+          h.onPrivacyUpdated?.({
+            version: payload.version,
+            updatedAt: payload.updatedAt,
+            settings: { chatLockEnabled: payload.security.chatLockEnabled },
+          }),
+        );
+      }
+      break;
+    }
+    case "badge:visibility:updated":
+    case "badge:visibility-updated": {
+      const rawVis = payload?.badgeVisibility ?? payload?.visibility;
+      const badgeVisibility =
+        rawVis === "public" || rawVis === "contacts" || rawVis === "private"
+          ? rawVis
+          : undefined;
+      const userId = payload?.userId ? String(payload.userId) : undefined;
+      if (badgeVisibility || userId) {
+        emitToSubscribers((h) =>
+          h.onBadgeVisibilityUpdated?.({
+            userId,
+            badgeVisibility,
+            version: typeof payload?.version === "number" ? payload.version : undefined,
+            updatedAt: typeof payload?.updatedAt === "string" ? payload.updatedAt : undefined,
+          }),
+        );
+      }
+      break;
+    }
+    case "relationsUpdated":
+    case "blocked-contacts:updated": {
       emitToSubscribers((h) =>
         h.onRelationsUpdated?.({
           blockedUsers: Array.isArray(payload?.blockedUsers)
@@ -555,6 +663,13 @@ const handleSocketIoEvent = (eventName: string, payload: any) => {
       }
       break;
     }
+    case "contact:relationship-invalidated": {
+      const userId = String(payload?.userId ?? "").trim();
+      if (userId) {
+        emitToSubscribers((h) => h.onRelationshipInvalidated?.({ userId }));
+      }
+      break;
+    }
     case "getOnlineUsers": {
       const online = Array.isArray(payload?.online)
         ? payload.online.map(String)
@@ -575,6 +690,13 @@ const handleSocketIoEvent = (eventName: string, payload: any) => {
             lastSeen: typeof payload?.lastSeen === "string" ? payload.lastSeen : null,
           }),
         );
+      }
+      break;
+    }
+    case "user:profile-updated": {
+      const userId = String(payload?.userId ?? "").trim();
+      if (userId) {
+        emitToSubscribers((h) => h.onUserProfileUpdated?.({ userId }));
       }
       break;
     }
@@ -1440,6 +1562,9 @@ async function openSocket(): Promise<void> {
               );
             } catch {}
           }
+          try {
+            socket.send(`42${JSON.stringify(["settings:subscribe"])}`);
+          } catch {}
           emitToSubscribers((h) => h.onConnected?.());
           return;
         }

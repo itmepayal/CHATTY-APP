@@ -7,6 +7,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -96,6 +97,8 @@ function StatusIndicator({
 }
 
 export default function Security() {
+  const { width: windowWidth } = useWindowDimensions();
+  const stackTrustedDeviceActions = windowWidth < 360;
   const router = useRouter();
   const p = usePalette();
   const s = useSettingsStyles();
@@ -474,7 +477,7 @@ export default function Security() {
   };
 
   const handleRevokeTrustedDevice = async (deviceId: string) => {
-    if (deviceActionBusyId) return;
+    if (deviceActionBusyId || deviceId === e2eeDiag?.deviceId) return;
     setDeviceActionBusyId(deviceId);
     setE2eeError(undefined);
     setE2eeFeedback(undefined);
@@ -1119,7 +1122,7 @@ export default function Security() {
                         color={dev.isRevoked ? DANGER : SUCCESS}
                       />
                     }
-                    last={isLast && !isEditing}
+                    last={isLast || !dev.isRevoked}
                   />
                   {!dev.isRevoked && (
                     <View
@@ -1163,29 +1166,95 @@ export default function Security() {
                           </View>
                         </View>
                       ) : (
-                        <View style={{ flexDirection: "row", gap: 8 }}>
-                          <View style={{ flex: 1 }}>
-                            <ActionButton
-                              label="Rename"
-                              icon="create-outline"
-                              variant="ghost"
+                        <View
+                          style={[
+                            localStyles.trustedDeviceActionRow,
+                            stackTrustedDeviceActions &&
+                              localStyles.trustedDeviceActionColumn,
+                          ]}
+                        >
+                          <View
+                            style={
+                              stackTrustedDeviceActions
+                                ? localStyles.trustedDeviceActionFullWidth
+                                : localStyles.trustedDeviceActionColumnItem
+                            }
+                          >
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityState={{ disabled: isBusy }}
                               disabled={isBusy}
                               onPress={() => {
                                 setRenamingDeviceId(dev.deviceId);
                                 setRenameDeviceInput(dev.deviceName || "");
                               }}
-                            />
+                              style={({ pressed }) => [
+                                localStyles.trustedDeviceAction,
+                                {
+                                  backgroundColor: p.surface,
+                                  borderColor: p.line,
+                                  opacity: isBusy ? 0.5 : pressed ? 0.78 : 1,
+                                },
+                              ]}
+                            >
+                              <Ionicons
+                                name="create-outline"
+                                size={16}
+                                color={p.text}
+                              />
+                              <SairaText
+                                style={[
+                                  localStyles.trustedDeviceActionLabel,
+                                  { color: p.text },
+                                ]}
+                              >
+                                Rename
+                              </SairaText>
+                            </Pressable>
                           </View>
                           {!isCurrent && (
-                            <View style={{ flex: 1 }}>
-                              <ActionButton
-                                label="Revoke"
-                                icon="trash-outline"
-                                variant="danger"
-                                loading={isBusy}
+                            <View
+                              style={
+                                stackTrustedDeviceActions
+                                  ? localStyles.trustedDeviceActionFullWidth
+                                  : localStyles.trustedDeviceActionColumnItem
+                              }
+                            >
+                              <Pressable
+                                accessibilityRole="button"
+                                accessibilityState={{ disabled: isBusy, busy: isBusy }}
                                 disabled={isBusy}
                                 onPress={() => handleRevokeTrustedDevice(dev.deviceId)}
-                              />
+                                style={({ pressed }) => [
+                                  localStyles.trustedDeviceAction,
+                                  {
+                                    backgroundColor: DANGER,
+                                    borderColor: DANGER,
+                                    opacity: isBusy ? 0.7 : pressed ? 0.86 : 1,
+                                  },
+                                ]}
+                              >
+                                {isBusy ? (
+                                  <ActivityIndicator
+                                    size="small"
+                                    color={p.onDanger}
+                                  />
+                                ) : (
+                                  <Ionicons
+                                    name="trash-outline"
+                                    size={16}
+                                    color={p.onDanger}
+                                  />
+                                )}
+                                <SairaText
+                                  style={[
+                                    localStyles.trustedDeviceActionLabel,
+                                    { color: p.onDanger },
+                                  ]}
+                                >
+                                  Revoke
+                                </SairaText>
+                              </Pressable>
                             </View>
                           )}
                         </View>
@@ -1201,6 +1270,17 @@ export default function Security() {
         <Gap size={20} />
         <SectionTitle title="Devices" icon="phone-portrait-outline" />
         <SettingsGroup compact>
+          <NavRow
+            icon="shield-checkmark-outline"
+            label="Trusted devices"
+            sub="View and manage approved phones and browsers"
+            value={
+              registeredDevices.length > 0
+                ? String(registeredDevices.length)
+                : undefined
+            }
+            onPress={() => go("/settings/trusted-devices")}
+          />
           <NavRow
             icon="phone-portrait-outline"
             label="Active sessions"
@@ -1260,6 +1340,35 @@ const localStyles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     gap: 10,
+  },
+  trustedDeviceActionRow: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "stretch",
+  },
+  trustedDeviceActionColumn: {
+    flexDirection: "column",
+  },
+  trustedDeviceActionColumnItem: {
+    flex: 1,
+  },
+  trustedDeviceActionFullWidth: {
+    width: "100%",
+  },
+  trustedDeviceAction: {
+    minHeight: 44,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  trustedDeviceActionLabel: {
+    fontFamily: fonts.semiBold,
+    fontSize: 13,
+    includeFontPadding: false,
   },
   detailsToggleRow: {
     flexDirection: "row",

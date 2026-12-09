@@ -2441,6 +2441,10 @@ export const messagesStore = {
     limit?: number,
   ): Promise<SearchMessageResult[]> {
     const cid = String(userId);
+    if (chatLockManager.isChatLocked(cid)) {
+      const tok = await chatLockManager.requestUnlock(cid);
+      if (!tok) return [];
+    }
     const clean = q.trim();
     if (clean.length < 2) {
       setState((prev) => ({
@@ -3003,7 +3007,26 @@ export const messagesStore = {
 
   /* ---------------- TYPING ---------------- */
   emitTyping(toUserId: string, isTyping: boolean) {
+    if (isTyping && privacyStore.getState().privacy?.typingIndicator === false) {
+      return;
+    }
     notificationSocket.emitTyping(toUserId, isTyping);
+  },
+
+  purgeLockedConversations(chatIds: string[]) {
+    const targets = new Set((chatIds || []).map(String).filter(Boolean));
+    if (targets.size === 0) return;
+    let changed = false;
+    const nextConvs = { ...state.conversations };
+    for (const cid of targets) {
+      if (nextConvs[cid]) {
+        delete nextConvs[cid];
+        changed = true;
+      }
+    }
+    if (changed) {
+      setState({ conversations: nextConvs });
+    }
   },
 
   /** Exposed strictly for unit test deterministic cache/timer checks */

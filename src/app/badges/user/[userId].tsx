@@ -104,7 +104,7 @@ export default function PublicBadgesScreen() {
             {featuredBadge ? (
               <SettingsGroup compact>
                 <Setting
-                  leading={<BadgeArtwork badge={featuredBadge} size={44} />}
+                  leading={<BadgeArtwork badge={featuredBadge} size={44} isFeatured />}
                   label={featuredBadge.name || "Featured badge"}
                   sub={featuredBadge.description || "Featured badge"}
                   subNumberOfLines={2}
@@ -126,7 +126,7 @@ export default function PublicBadgesScreen() {
                 return (
                   <SettingsGroup key={String(award._id || id || index)} compact style={featured ? { borderColor: p.primary } : undefined}>
                     <Setting
-                      leading={<BadgeArtwork badge={badge} size={42} />}
+                      leading={<BadgeArtwork badge={badge} size={42} isFeatured={featured} />}
                       label={badge.name || "Badge"}
                       sub={award.unlockedAt && Number.isFinite(Date.parse(award.unlockedAt)) ? `Earned ${new Date(award.unlockedAt).toLocaleDateString()}` : "Earned"}
                       onPress={() => router.push({ pathname: "/badge/[badgeId]", params: { badgeId: String(id), userId } })}

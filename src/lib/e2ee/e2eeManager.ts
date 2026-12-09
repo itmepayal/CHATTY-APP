@@ -1,8 +1,11 @@
 import {
   approveDeviceLinkApi,
   approveDeviceLinkRequestApi,
+  beginE2EERecoveryApi,
   cancelDeviceLinkApi,
   cancelDeviceLinkRequestApi,
+  completeDeviceLinkRequestApi,
+  completeE2EERecoveryApi,
   createDeviceLinkRequestApi,
   denyDeviceLinkRequestApi,
   getDeviceLinkRequestStatusApi,
@@ -11,13 +14,16 @@ import {
   getE2EEStatusApi,
   getPendingDeviceLinkRequestsApi,
   getRegisteredDevicesApi,
+  getTrustedDevicesWithStatusApi,
   getUserPublicKeyApi,
+  issueDeviceChallengeApi,
   lookupPendingLinkSessionApi,
   registerE2EEKeysApi,
   requestDeviceLinkApi,
   resetE2EEIdentityApi,
   rotateDeviceApi,
   updateE2EEBackupApi,
+  verifyDevicePossessionApi,
   type DeviceLinkV2EncryptedPayload,
   type DeviceLinkV2RequestPayload,
   type E2EEStatusResponse,
@@ -33,6 +39,7 @@ import {
   buildLinkAad,
   bytesToB64,
   bytesToUtf8,
+  computeDevicePopProofMacNoble,
   decryptPrivateKeyBackup,
   decryptPrivateKeyBackupAsync,
   deriveLinkAesKeyV2,
@@ -710,26 +717,61 @@ class MobileE2EEManager {
         }
 
         if (localRecord?.privateJwk?.d && localRecord?.publicJwk?.x) {
-          const [registered, devices] = await Promise.all([
+          const myDevId = await getDeviceId();
+          const [registered, devicesStatus, devices] = await Promise.all([
             getUserPublicKeyApi(uid).catch(() => null),
+            getTrustedDevicesWithStatusApi(myDevId).catch(() => null),
             getRegisteredDevicesApi().catch(() => null),
           ]);
           const serverKey = registered?.publicKey;
           const history = Array.isArray(localRecord.history)
             ? localRecord.history
             : [];
-          const myDevId = await getDeviceId();
           const mine = Array.isArray(devices)
             ? devices.find((d) => d.deviceId === myDevId)
             : undefined;
+          const currentTrust = devicesStatus?.currentDeviceTrustStatus || null;
 
-          if (mine?.isRevoked) {
-            this.isDeviceRevoked = true;
-            this.me = null;
-            this.lastError = "This device has been revoked.";
-            this.lastErrorCode = "DEVICE_REVOKED";
-            this.retryable = false;
-            return this.setStatus(E2EE_STATUS.RESTORE_REQUIRED);
+          if (mine?.isRevoked || currentTrust === "revoked") {
+            await this.handleDeviceRevocation(myDevId);
+            return this.status;
+          }
+
+          if (currentTrust === "pending_verification") {
+            try {
+              const ch = await issueDeviceChallengeApi({
+                deviceId: myDevId,
+                purpose: "device_verify",
+              });
+              const proofMac = computeDevicePopProofMacNoble({
+                privateJwk: localRecord.privateJwk,
+                serverEphemeralPublicKey: ch.serverEphemeralPublicKey,
+                nonce: ch.nonce,
+                userId: uid,
+                deviceId: myDevId,
+                challengeId: ch.challengeId,
+                purpose: "device_verify",
+              });
+              await verifyDevicePossessionApi({
+                deviceId: myDevId,
+                challengeId: ch.challengeId,
+                proofMac,
+              });
+            } catch (popErr: any) {
+              const errCode =
+                popErr?.response?.data?.code || popErr?.response?.data?.errorCode || "";
+              if (errCode === "DEVICE_REVOKED") {
+                await this.handleDeviceRevocation(myDevId);
+                return this.status;
+              }
+              this.me = null;
+              this.lastError =
+                popErr?.response?.data?.message ||
+                "Verify this device from one of your other trusted devices to continue.";
+              this.lastErrorCode = "DEVICE_VERIFICATION_REQUIRED";
+              this.retryable = false;
+              return this.setStatus(E2EE_STATUS.RESTORE_REQUIRED);
+            }
           }
 
           let matched = Boolean(
@@ -749,8 +791,6 @@ class MobileE2EEManager {
               !publicKeysMatch(localRecord.publicJwk, mine.publicKey),
           );
 
-          // One-time migration: if local key matches server key (or device key needs resync),
-          // register/resync device key and mark the account as "keys healthy" in storage.
           if (matched || !serverKey || deviceKeyMismatch) {
             this.setInitStep(E2EE_INIT_STEP.REGISTERING_DEVICE);
             this.setLifecycleState(E2EE_LIFECYCLE_STATE.REGISTERING_KEYS);
@@ -759,12 +799,8 @@ class MobileE2EEManager {
               : await registerCurrentDevice(uid, localRecord.publicJwk);
 
             if (regRes && "isRevoked" in regRes && regRes.isRevoked) {
-              this.isDeviceRevoked = true;
-              this.me = null;
-              this.lastError = "This device has been revoked.";
-              this.lastErrorCode = "DEVICE_REVOKED";
-              this.retryable = false;
-              return this.setStatus(E2EE_STATUS.RESTORE_REQUIRED);
+              await this.handleDeviceRevocation(myDevId);
+              return this.status;
             }
             if (regRes && "resyncFailed" in regRes && regRes.resyncFailed) {
               this.me = null;
@@ -800,30 +836,8 @@ class MobileE2EEManager {
           }
         }
 
-        if (hasServerBackup) {
-          const vaultRecovery = await getRecoveryKey(uid);
-          if (vaultRecovery) {
-            try {
-              return await this.restoreIdentity(vaultRecovery);
-            } catch (restoreErr: unknown) {
-              if (isCryptoRuntimeError(restoreErr)) {
-                this.me = null;
-                this.cryptoUnavailableCachedForUid = uid;
-                this.lastErrorCode = CRYPTO_RUNTIME_UNAVAILABLE_CODE;
-                this.lastError =
-                  restoreErr instanceof Error
-                    ? restoreErr.message
-                    : "Crypto runtime unavailable.";
-                this.retryable = true;
-                return this.setStatus(E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE);
-              }
-              // fall through to restore_required
-            }
-          }
-          this.me = null;
-          return this.setStatus(E2EE_STATUS.RESTORE_REQUIRED);
-        }
-
+        // Local identity missing or mismatched: enter RESTORE_REQUIRED (One-Tap Approval / explicit recovery).
+        // Never auto-bypass verification via cached vault recovery keys.
         this.me = null;
         return this.setStatus(E2EE_STATUS.RESTORE_REQUIRED);
       } catch (err: any) {
@@ -1319,7 +1333,28 @@ class MobileE2EEManager {
 
     try {
       assertCryptoReady({ reprobe: true });
-      const backup = await getE2EEBackupApi();
+      const deviceId = await getDeviceId();
+      let recoveryBegin: Awaited<ReturnType<typeof beginE2EERecoveryApi>> | null = null;
+      let backup: {
+        encryptedPrivateKey: string;
+        backupVersion: number;
+        publicKey?: EcPublicJwk;
+      } | null = null;
+      try {
+        recoveryBegin = await beginE2EERecoveryApi(deviceId);
+        if (recoveryBegin?.encryptedPrivateKey) {
+          backup = recoveryBegin;
+        } else {
+          recoveryBegin = null;
+          backup = await getE2EEBackupApi();
+        }
+      } catch (beginErr: any) {
+        if (beginErr?.response?.status === 404) {
+          backup = await getE2EEBackupApi();
+        } else {
+          throw beginErr;
+        }
+      }
       if (!backup?.encryptedPrivateKey) {
         this.setStatus(E2EE_STATUS.RESTORE_REQUIRED);
         throw new Error("No encrypted backup found on server.");
@@ -1343,14 +1378,38 @@ class MobileE2EEManager {
         y: privateJwk.y,
       };
 
-      // Verify restored key coordinates against the server public key before saving
-      const registered = await getUserPublicKeyApi(uid).catch(() => null);
-      if (registered?.publicKey && !publicKeysMatch(publicJwk, registered.publicKey)) {
-        this.serverKeyState = "verification_failed";
-        throw new Error("Restored key does not match your account public key on the server.");
-      }
-      if (registered?.publicKey) {
-        this.serverKeyState = "registered";
+      if (recoveryBegin?.challengeId && recoveryBegin?.serverEphemeralPublicKey && recoveryBegin?.nonce) {
+        if (recoveryBegin.publicKey && !publicKeysMatch(publicJwk, recoveryBegin.publicKey)) {
+          this.serverKeyState = "verification_failed";
+          throw new Error("Restored key does not match your account public key on the server.");
+        }
+        const proofMac = computeDevicePopProofMacNoble({
+          privateJwk,
+          serverEphemeralPublicKey: recoveryBegin.serverEphemeralPublicKey,
+          nonce: recoveryBegin.nonce,
+          userId: uid,
+          deviceId,
+          challengeId: recoveryBegin.challengeId,
+          purpose: "recovery",
+        });
+        await completeE2EERecoveryApi({
+          deviceId,
+          challengeId: recoveryBegin.challengeId,
+          proofMac,
+          publicKey: publicJwk,
+          deviceName: getDeviceName(),
+          platform: getDevicePlatform(),
+        });
+      } else {
+        // Fallback when mock adapters don't implement /e2ee/recovery/begin
+        const registered = await getUserPublicKeyApi(uid).catch(() => null);
+        if (registered?.publicKey && !publicKeysMatch(publicJwk, registered.publicKey)) {
+          this.serverKeyState = "verification_failed";
+          throw new Error("Restored key does not match your account public key on the server.");
+        }
+        if (registered?.publicKey) {
+          this.serverKeyState = "registered";
+        }
       }
 
       const saved = await this.persistAndVerifyKeyRecord(uid, {
@@ -1368,22 +1427,20 @@ class MobileE2EEManager {
         version: saved.version,
         history: saved.history || [],
       };
-      const regRes = await registerCurrentDevice(uid, publicJwk);
-      if (regRes && "isRevoked" in regRes && regRes.isRevoked) {
-        this.isDeviceRevoked = true;
-        this.me = null;
-        this.lastError = "This device has been revoked.";
-        this.lastErrorCode = "DEVICE_REVOKED";
-        this.setStatus(E2EE_STATUS.RESTORE_REQUIRED);
-        throw new Error("This device has been revoked.");
-      }
-      if (regRes && "resyncFailed" in regRes && regRes.resyncFailed) {
-        this.me = null;
-        this.lastError = regRes.reason;
-        this.lastErrorCode = "DEVICE_RESYNC_FAILED";
-        this.retryable = true;
-        this.setStatus(E2EE_STATUS.ERROR);
-        throw new Error(regRes.reason);
+      if (!recoveryBegin) {
+        const regRes = await registerCurrentDevice(uid, publicJwk);
+        if (regRes && "isRevoked" in regRes && regRes.isRevoked) {
+          await this.handleDeviceRevocation(deviceId);
+          throw new Error("This device has been revoked.");
+        }
+        if (regRes && "resyncFailed" in regRes && regRes.resyncFailed) {
+          this.me = null;
+          this.lastError = regRes.reason;
+          this.lastErrorCode = "DEVICE_RESYNC_FAILED";
+          this.retryable = true;
+          this.setStatus(E2EE_STATUS.ERROR);
+          throw new Error(regRes.reason);
+        }
       }
       try {
         this.serverStatus = await getE2EEStatusApi();
@@ -1804,9 +1861,19 @@ class MobileE2EEManager {
   async handleDeviceRevocation(revokedDeviceId?: string): Promise<boolean> {
     clearDeviceCache();
     const currentId = await getDeviceId().catch(() => null);
-    if (!revokedDeviceId || !currentId || revokedDeviceId !== currentId) {
+    if (revokedDeviceId && currentId && revokedDeviceId !== currentId) {
       return false;
     }
+    this.me = null;
+    this.isDeviceRevoked = true;
+    this.pendingApprovalRequests = [];
+    this.newDeviceLinkRequest = null;
+    this.newDeviceLinkState = "idle";
+    this.lastError = "This device was removed from your trusted devices. Sign back in to continue.";
+    this.lastErrorCode = "DEVICE_REVOKED";
+    this.setStatus(E2EE_STATUS.RESTORE_REQUIRED);
+    this.notifyDeviceLinkListeners();
+
     const uid = this.currentUserId;
     if (uid) {
       await deletePendingLinkSessionRecord(uid).catch(() => {});
@@ -1815,15 +1882,6 @@ class MobileE2EEManager {
       await clearPlaintextCache(uid).catch(() => {});
     }
     clearDecryptedMediaCache();
-    this.me = null;
-    this.isDeviceRevoked = true;
-    this.pendingApprovalRequests = [];
-    this.newDeviceLinkRequest = null;
-    this.newDeviceLinkState = "idle";
-    this.lastError = "This device's access was revoked.";
-    this.lastErrorCode = "DEVICE_REVOKED";
-    this.setStatus(E2EE_STATUS.RESTORE_REQUIRED);
-    this.notifyDeviceLinkListeners();
     return true;
   }
 
@@ -2009,7 +2067,11 @@ class MobileE2EEManager {
     try {
       const res = await getDeviceLinkRequestStatusApi(requestId, deviceId);
       if (res?.status === "approved" && res?.encryptedPayload) {
-        await this.consumeNewDeviceApproval(requestId, res.encryptedPayload);
+        await this.consumeNewDeviceApproval(
+          requestId,
+          res.encryptedPayload,
+          res.challengeNonce || null,
+        );
       } else if (res?.status === "denied") {
         await this.handleNewDeviceLinkDenied();
       } else if (res?.status === "expired") {
@@ -2037,6 +2099,7 @@ class MobileE2EEManager {
   async consumeNewDeviceApproval(
     requestId: string,
     encryptedPayloadArg?: DeviceLinkV2EncryptedPayload | null,
+    challengeNonceArg?: string | null,
   ): Promise<LoadedE2EEIdentity | null> {
     if (!this.currentUserId) {
       throw new Error("No authenticated user.");
@@ -2084,6 +2147,7 @@ class MobileE2EEManager {
           return null;
         }
         let payload = encryptedPayloadArg ?? null;
+        let challengeNonce = challengeNonceArg ?? null;
         if (!payload && requestId) {
           const statusRes = await getDeviceLinkRequestStatusApi(
             requestId,
@@ -2098,6 +2162,7 @@ class MobileE2EEManager {
             return null;
           }
           payload = statusRes?.encryptedPayload ?? null;
+          challengeNonce = challengeNonce || statusRes?.challengeNonce || null;
         }
 
         if (!payload) {
@@ -2124,6 +2189,46 @@ class MobileE2EEManager {
           }
         }
 
+        // Complete server-validated cryptographic Proof-of-Possession before activating device
+        let completedOnServer = false;
+        try {
+          const ch = await issueDeviceChallengeApi({
+            deviceId,
+            purpose: "link_complete",
+            requestId,
+          });
+          if (ch?.challengeId && ch?.serverEphemeralPublicKey && ch?.nonce) {
+            const proofMac = computeDevicePopProofMacNoble({
+              privateJwk: decrypted.privateJwk,
+              serverEphemeralPublicKey: ch.serverEphemeralPublicKey,
+              nonce: ch.nonce,
+              userId: uid,
+              deviceId,
+              challengeId: ch.challengeId,
+              purpose: "link_complete",
+              requestId,
+            });
+            await completeDeviceLinkRequestApi(requestId, {
+              deviceId,
+              challengeId: ch.challengeId,
+              proofMac,
+              challengeNonce,
+              publicKey: decrypted.publicJwk,
+              deviceName: getDeviceName(),
+              platform: getDevicePlatform(),
+            });
+            completedOnServer = true;
+          }
+        } catch (completeErr: any) {
+          if (completeErr?.response?.status !== 404) {
+            throw completeErr;
+          }
+        }
+
+        if (!registered?.publicKey && !completedOnServer) {
+          throw new Error("Could not verify device identity with server.");
+        }
+
         const saved = await this.persistAndVerifyKeyRecord(uid, {
           privateJwk: decrypted.privateJwk,
           publicJwk: decrypted.publicJwk,
@@ -2135,17 +2240,16 @@ class MobileE2EEManager {
           await saveRecoveryKey(uid, decrypted.recoveryKey);
         }
 
-        const regRes = await registerCurrentDevice(uid, decrypted.publicJwk);
-        if (regRes && "isRevoked" in regRes && regRes.isRevoked) {
-          this.isDeviceRevoked = true;
-          this.me = null;
-          await deleteKeyRecord(uid).catch(() => {});
-          this.setStatus(E2EE_STATUS.RESTORE_REQUIRED);
-          throw new Error("This device has been revoked.");
-        }
-        if (regRes && "resyncFailed" in regRes && regRes.resyncFailed) {
-          this.me = null;
-          throw new Error(regRes.reason);
+        if (!completedOnServer) {
+          const regRes = await registerCurrentDevice(uid, decrypted.publicJwk);
+          if (regRes && "isRevoked" in regRes && regRes.isRevoked) {
+            await this.handleDeviceRevocation(deviceId);
+            throw new Error("This device has been revoked.");
+          }
+          if (regRes && "resyncFailed" in regRes && regRes.resyncFailed) {
+            this.me = null;
+            throw new Error(regRes.reason);
+          }
         }
 
         await deletePendingLinkSessionRecord(uid).catch(() => {});

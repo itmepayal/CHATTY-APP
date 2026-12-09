@@ -1,12 +1,19 @@
 import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { UiPalette, fonts, usePalette } from "../ui";
 import { alpha } from "../../theme/theme";
 import { secondaryFonts } from "../../theme/typography";
 import { MappedSession } from "../../lib/sessions/sessionHelpers";
+import type { SessionLocationState } from "../../lib/sessions/sessionLocation";
 import { DANGER, IconName, SUCCESS } from "../settings/settings";
 
 export const resolveSessionIcon = (s: MappedSession): IconName => {
@@ -81,6 +88,10 @@ type Props = {
   onRevoke: (session: MappedSession) => void;
   busy: boolean;
   revokingThis: boolean;
+  locationState?: SessionLocationState;
+  locationBusy?: boolean;
+  onCaptureLocation?: () => void;
+  onOpenLocationSettings?: () => void;
 };
 
 export function SessionCard({
@@ -88,6 +99,10 @@ export function SessionCard({
   onRevoke,
   busy,
   revokingThis,
+  locationState = "not-captured",
+  locationBusy = false,
+  onCaptureLocation,
+  onOpenLocationSettings,
 }: Props) {
   const p = usePalette();
   const st = makeStyles(p);
@@ -158,14 +173,66 @@ export function SessionCard({
           <MetaItem icon="browsers-outline" text={s.browser} p={p} />
         ) : null}
 
-        {!!s.location && (
-          <MetaItem
-            icon="location-outline"
-            text={s.location}
-            tone={s.hasApproximateLocation ? "muted" : "unavailable"}
-            p={p}
-          />
-        )}
+        <MetaItem
+          icon="location-outline"
+          text={
+            s.locationSource === "unavailable"
+              ? s.current
+                ? locationState === "loading"
+                  ? "Checking device location..."
+                  : "Location unavailable"
+                : "Location unavailable"
+              : s.locationSource === "ip"
+                ? `${s.location} · Approximate`
+                : s.location
+          }
+          tone={s.locationSource === "unavailable" ? "unavailable" : "muted"}
+          p={p}
+        />
+
+        {s.locationSource === "gps" || s.locationSource === "browser" ? (
+          <View style={st.locationAttributionRow}>
+            <Ionicons name="information-circle-outline" size={12} color={p.muted} />
+            <SairaText style={st.locationAttribution}>
+              Map data © OpenStreetMap contributors
+            </SairaText>
+          </View>
+        ) : null}
+
+        {s.current &&
+        onCaptureLocation &&
+        s.locationSource !== "gps" &&
+        s.locationSource !== "browser" ? (
+          <View style={st.locationActions}>
+            {locationBusy ? (
+              <ActivityIndicator size="small" color={p.primary} />
+            ) : null}
+            <Pressable
+              onPress={onCaptureLocation}
+              disabled={locationBusy}
+              accessibilityRole="button"
+              style={st.locationAction}
+            >
+              <SairaText style={st.locationActionText}>
+                {locationBusy ? "Updating location..." : "Add device location"}
+              </SairaText>
+            </Pressable>
+            {locationState === "permission-denied" && onOpenLocationSettings ? (
+              <Pressable
+                onPress={onOpenLocationSettings}
+                accessibilityRole="button"
+                style={st.locationAction}
+              >
+                <SairaText style={st.locationActionText}>Open settings</SairaText>
+              </Pressable>
+            ) : null}
+            {locationState === "permission-denied" && Platform.OS === "web" ? (
+              <SairaText style={st.locationActionHint}>
+                Allow location in your browser&apos;s site settings.
+              </SairaText>
+            ) : null}
+          </View>
+        ) : null}
 
         {!!s.ip && <MetaItem icon="globe-outline" text={s.ip} p={p} />}
 
@@ -298,6 +365,47 @@ const makeStyles = (p: UiPalette) =>
       fontSize: 13,
       lineHeight: 18,
       color: DANGER,
+      includeFontPadding: false,
+    },
+    locationAttributionRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      marginTop: -5,
+      paddingLeft: 21,
+    },
+    locationAttribution: {
+      fontFamily: secondaryFonts.regular,
+      fontSize: 10,
+      color: p.muted,
+      includeFontPadding: false,
+    },
+    locationActions: {
+      flexDirection: "row",
+      alignItems: "center",
+      flexWrap: "wrap",
+      gap: 10,
+      paddingLeft: 21,
+    },
+    locationAction: {
+      minHeight: 36,
+      justifyContent: "center",
+      paddingVertical: 6,
+      paddingHorizontal: 10,
+      borderRadius: RADIUS.global,
+      backgroundColor: alpha(p.primary, 0.1),
+    },
+    locationActionText: {
+      fontFamily: fonts.semiBold,
+      fontSize: 11,
+      color: p.primary,
+      includeFontPadding: false,
+    },
+    locationActionHint: {
+      flexBasis: "100%",
+      fontFamily: secondaryFonts.regular,
+      fontSize: 10,
+      color: p.muted,
       includeFontPadding: false,
     },
   });

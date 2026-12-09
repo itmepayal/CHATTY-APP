@@ -10,12 +10,15 @@ import {
   ActionSheet,
   Avatar,
   BottomSheet,
+  EmptyState,
   Field,
   FieldLabel,
   PrimaryButton,
   Screen,
   SheetAction,
 } from "../../components/ui";
+import { chatLockManager, useChatLock } from "../../lib/messages/chatLockManager";
+import { useScreenPrivacyProtection } from "../../lib/security/screenPrivacy";
 import PhotoPickerSheet from "../../components/common/PhotoPickerSheet";
 import {
   NavRow,
@@ -453,6 +456,38 @@ export default function GroupInfoScreen() {
 
   const groupName = group?.name || "Group";
   const members = group?.members || [];
+  const { unlockedInSession } = useChatLock();
+  const groupLocked = Boolean(
+    groupId && !unlockedInSession[groupId] && chatLockManager.isChatLocked(groupId),
+  );
+  useScreenPrivacyProtection(chatLockManager.isChatLockConfigured(groupId), `ginfo-${groupId}`);
+
+  if (groupLocked) {
+    return (
+      <Screen>
+        <ChatHeader
+          mode="title"
+          title="Locked Group"
+          onBack={() => router.back()}
+          backLabel="Back"
+        />
+        <View style={{ flex: 1, justifyContent: "center", paddingHorizontal: 24 }}>
+          <EmptyState
+            icon="lock-closed"
+            title="Group is Locked"
+            subtitle="Enter your PIN to view group info and members."
+            action={
+              <PrimaryButton
+                label="Unlock Group"
+                icon="lock-open-outline"
+                onPress={() => chatLockManager.openUnlockModal(groupId)}
+              />
+            }
+          />
+        </View>
+      </Screen>
+    );
+  }
 
   return (
     <Screen>

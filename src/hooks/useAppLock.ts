@@ -8,9 +8,11 @@ import {
 import { authApi } from "../lib/api/auth.api";
 import { privacyApi, type PrivacySettings } from "../lib/api/privacy.api";
 import { privacyStore } from "../lib/privacy/privacyStore";
+import { chatLockManager } from "../lib/messages/chatLockManager";
 
 const TIMEOUT_MS: Record<AppLockTimeout, number> = {
   immediately: 0,
+  "30s": 30 * 1000,
   "1m": 60 * 1000,
   "5m": 5 * 60 * 1000,
   "15m": 15 * 60 * 1000,
@@ -21,24 +23,28 @@ type AppLockState = {
   isLocked: boolean;
   isUnlockedThisSession: boolean;
   isConfigured: boolean;
+  inBackgroundShield: boolean;
   autoLockDuration: AppLockTimeout;
   biometricsEnabled: boolean;
   biometricsSupported: boolean;
   unlockToken: string | null;
   failedAttempts: number;
   remainingCooldownSeconds: number;
+  biometricError: string | null;
 };
 
 let globalState: AppLockState = {
   isLocked: false,
   isUnlockedThisSession: false,
   isConfigured: false,
+  inBackgroundShield: false,
   autoLockDuration: "immediately",
   biometricsEnabled: false,
   biometricsSupported: false,
   unlockToken: null,
   failedAttempts: 0,
   remainingCooldownSeconds: 0,
+  biometricError: null,
 };
 
 const listeners = new Set<(s: AppLockState) => void>();
@@ -48,9 +54,24 @@ function notify() {
 }
 
 let lastBackgroundTimestamp = 0;
+let lastInteractionTimestamp = Date.now();
 let lockoutTimer: ReturnType<typeof setInterval> | null = null;
+let idleIntervalTimer: ReturnType<typeof setInterval> | null = null;
 let appStateSubscription: { remove?: () => void } | null = null;
 let initialized = false;
+
+export function markAppLockInteraction(): void {
+  lastInteractionTimestamp = Date.now();
+}
+
+function engageLockCascade() {
+  globalState.isLocked = true;
+  globalState.isUnlockedThisSession = false;
+  globalState.unlockToken = null;
+  globalState.biometricError = null;
+  chatLockManager.lockAll();
+  notify();
+}
 
 function normalizePinString(pin: unknown): string {
   return typeof pin === "string" ? pin : String(pin ?? "");
@@ -92,24 +113,54 @@ function startCooldown(seconds: number) {
 }
 
 function ensureAppStateListener() {
+  if (!idleIntervalTimer) {
+    idleIntervalTimer = setInterval(() => {
+      if (!globalState.isConfigured || globalState.isLocked) return;
+      const maxIdle = TIMEOUT_MS[globalState.autoLockDuration] ?? 0;
+      if (maxIdle > 0 && Date.now() - lastInteractionTimestamp >= maxIdle) {
+        engageLockCascade();
+      }
+    }, 5000);
+    (idleIntervalTimer as any)?.unref?.();
+  }
   if (appStateSubscription) return;
   appStateSubscription =
     AppState?.addEventListener?.("change", (nextState: AppStateStatus) => {
       if (nextState === "background" || nextState === "inactive") {
         lastBackgroundTimestamp = Date.now();
+        if (globalState.isConfigured) {
+          globalState.inBackgroundShield = true;
+          if (globalState.autoLockDuration === "immediately" && nextState === "background") {
+            engageLockCascade();
+          } else {
+            notify();
+          }
+        }
       } else if (nextState === "active") {
-        if (!globalState.isConfigured || globalState.isLocked) return;
+        globalState.inBackgroundShield = false;
+        if (!globalState.isConfigured) {
+          notify();
+          return;
+        }
+        if (globalState.isLocked) {
+          notify();
+          return;
+        }
 
         const duration = globalState.autoLockDuration;
         const maxIdle = TIMEOUT_MS[duration] ?? 0;
-        const elapsed = Date.now() - lastBackgroundTimestamp;
+        const elapsed =
+          lastBackgroundTimestamp > 0
+            ? Date.now() - lastBackgroundTimestamp
+            : 0;
 
         if (
           lastBackgroundTimestamp > 0 &&
           (duration === "immediately" || elapsed >= maxIdle)
         ) {
-          globalState.isLocked = true;
-          globalState.isUnlockedThisSession = false;
+          engageLockCascade();
+        } else {
+          lastInteractionTimestamp = Date.now();
           notify();
         }
       }
@@ -133,19 +184,25 @@ async function hydrateFromLocalStorage(userId?: string | null): Promise<void> {
     0,
     Math.ceil((lockout.lockoutUntil - now) / 1000),
   );
+  const shouldLock = isConfigured && !globalState.isUnlockedThisSession;
 
   globalState = {
-    isLocked: isConfigured && !globalState.isUnlockedThisSession,
+    isLocked: shouldLock,
     isUnlockedThisSession: isConfigured ? globalState.isUnlockedThisSession : false,
     isConfigured,
+    inBackgroundShield: false,
     autoLockDuration: cfg?.timeout || "immediately",
     biometricsEnabled: Boolean(cfg?.biometricsEnabled),
     biometricsSupported: bioSupported,
-    unlockToken: globalState.unlockToken,
+    unlockToken: shouldLock ? null : globalState.unlockToken,
     failedAttempts: lockout.failedAttempts || 0,
     remainingCooldownSeconds: remainingSecs,
+    biometricError: null,
   };
 
+  if (shouldLock) {
+    chatLockManager.lockAll();
+  }
   notify();
 
   if (remainingSecs > 0) {
@@ -197,16 +254,24 @@ export async function resetAppLock({
     clearInterval(lockoutTimer);
     lockoutTimer = null;
   }
+  if (idleIntervalTimer) {
+    clearInterval(idleIntervalTimer);
+    idleIntervalTimer = null;
+  }
+  lastBackgroundTimestamp = 0;
+  chatLockManager.lockAll();
   globalState = {
     ...globalState,
     isLocked: false,
     isUnlockedThisSession: false,
     isConfigured: false,
+    inBackgroundShield: false,
     autoLockDuration: "immediately",
     biometricsEnabled: false,
     unlockToken: null,
     failedAttempts: 0,
     remainingCooldownSeconds: 0,
+    biometricError: null,
   };
   notify();
   if (clearStorage) {
@@ -227,7 +292,6 @@ async function initGlobalState() {
   });
 
   ensureAppStateListener();
-  await hydrateFromLocalStorage();
 }
 
 void initGlobalState();
@@ -260,9 +324,13 @@ export function useAppLock() {
 
     globalState.isLocked = false;
     globalState.isUnlockedThisSession = true;
+    globalState.inBackgroundShield = false;
     globalState.unlockToken = unlockToken;
     globalState.failedAttempts = 0;
     globalState.remainingCooldownSeconds = 0;
+    globalState.biometricError = null;
+    lastInteractionTimestamp = Date.now();
+    lastBackgroundTimestamp = 0;
     notify();
   };
 
@@ -349,24 +417,37 @@ export function useAppLock() {
       return false;
     }
 
-    const ok = await appLockStorage.authenticateBiometrics("Unlock Chatty");
-    if (ok) {
+    const res = await appLockStorage.authenticateBiometricsDetailed("Unlock Chatty");
+    if (res.success) {
       globalState.isLocked = false;
       globalState.isUnlockedThisSession = true;
+      globalState.inBackgroundShield = false;
       globalState.failedAttempts = 0;
       globalState.remainingCooldownSeconds = 0;
+      globalState.biometricError = null;
+      lastInteractionTimestamp = Date.now();
+      lastBackgroundTimestamp = 0;
       await appLockStorage.setLockout({ failedAttempts: 0, lockoutUntil: 0 });
       notify();
       return true;
     }
+    if (res.status === "not_enrolled") {
+      const cfg = await appLockStorage.getConfig();
+      if (cfg) {
+        cfg.biometricsEnabled = false;
+        await appLockStorage.setConfig(cfg);
+      }
+      globalState.biometricsEnabled = false;
+      globalState.biometricsSupported = false;
+    }
+    globalState.biometricError = res.message || null;
+    notify();
     return false;
   };
 
   const lockNow = () => {
     if (globalState.isConfigured) {
-      globalState.isLocked = true;
-      globalState.isUnlockedThisSession = false;
-      notify();
+      engageLockCascade();
     }
   };
 
@@ -490,7 +571,10 @@ export function useAppLock() {
       globalState.isConfigured = false;
       globalState.isLocked = false;
       globalState.isUnlockedThisSession = false;
+      globalState.inBackgroundShield = false;
       globalState.unlockToken = null;
+      globalState.biometricError = null;
+      chatLockManager.lockAll();
       privacyStore.applyExternalPrivacyPatch({
         appLockEnabled: false,
       });
@@ -520,6 +604,7 @@ export function useAppLock() {
 
     cfg.timeout = timeout;
     await appLockStorage.setConfig(cfg);
+    lastInteractionTimestamp = Date.now();
     return true;
   };
 
@@ -560,9 +645,12 @@ export function useAppLock() {
       globalState.isConfigured = false;
       globalState.isLocked = false;
       globalState.isUnlockedThisSession = false;
+      globalState.inBackgroundShield = false;
       globalState.unlockToken = null;
       globalState.failedAttempts = 0;
       globalState.remainingCooldownSeconds = 0;
+      globalState.biometricError = null;
+      chatLockManager.lockAll();
       privacyStore.applyExternalPrivacyPatch({
         appLockEnabled: false,
       });

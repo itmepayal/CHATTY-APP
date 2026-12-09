@@ -1,16 +1,28 @@
 import { RADIUS } from "../../theme/radius";
 import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  FlatList,
+  Image,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { alpha } from "../../theme/theme";
-import { fonts, usePalette, secondaryFonts} from "../ui";
-import { ActionButton, Banner, DANGER } from "../settings/settings";
+import { fonts, usePalette, secondaryFonts } from "../ui";
 import {
-  privacyStore,
-  usePrivacyStore,
-} from "../../lib/privacy/privacyStore";
+  ActionButton,
+  Banner,
+  DANGER,
+  ScreenHeader,
+} from "../settings/settings";
+import { privacyStore, usePrivacyStore } from "../../lib/privacy/privacyStore";
 
 export type ExclusionMode = "exclude" | "include";
 
@@ -115,41 +127,14 @@ export function ContactExclusionModal({
         style={[st.safe, { backgroundColor: p.bg }]}
       >
         <View style={[st.header, { borderBottomColor: p.line }]}>
-          <View
-            style={[
-              st.headerIcon,
-              {
-                backgroundColor: alpha(
-                  accentColor,
-                  p.isDarkBg ? 0.2 : 0.12,
-                ),
-              },
-            ]}
-          >
-            <Ionicons name="people-outline" size={20} color={accentColor} />
-          </View>
-          <View style={st.headerText}>
-            <SairaText style={[st.title, { color: p.text }]} numberOfLines={1}>
-              {title}
-            </SairaText>
-            <SairaText style={[st.sub, { color: p.muted }]} numberOfLines={2}>
-              {description}
-            </SairaText>
-          </View>
-          <Pressable
-            onPress={onClose}
-            disabled={saving}
-            hitSlop={6}
-            accessibilityRole="button"
-            accessibilityLabel="Close contact exclusion picker"
-            style={({ pressed }) => [
-              st.closeBtn,
-              { backgroundColor: p.surface, borderColor: p.line },
-              pressed && { opacity: 0.65 },
-            ]}
-          >
-            <Ionicons name="chevron-back" size={20} color={p.text2} />
-          </Pressable>
+          <ScreenHeader
+            icon="people-outline"
+            title={title}
+            subtitle={description}
+            onBack={() => {
+              if (!saving) onClose();
+            }}
+          />
         </View>
 
         <KeyboardAvoidingView
@@ -212,6 +197,7 @@ export function ContactExclusionModal({
                     st.countText,
                     { color: selected.size > 0 ? accentColor : p.text2 },
                   ]}
+                  numberOfLines={1}
                 >
                   {selected.size} {isExclude ? "excluded" : "included"} of{" "}
                   {contacts.length}
@@ -289,7 +275,9 @@ export function ContactExclusionModal({
                 <SairaText style={[st.emptyTitle, { color: p.text }]}>
                   No contacts found
                 </SairaText>
-                <SairaText style={[st.sub, { color: p.muted, textAlign: "center" }]}>
+                <SairaText
+                  style={[st.sub, { color: p.muted, textAlign: "center" }]}
+                >
                   {searchQuery
                     ? "Try a different search term"
                     : "Add contacts to customize privacy"}
@@ -306,8 +294,12 @@ export function ContactExclusionModal({
                   return (
                     <Pressable
                       onPress={() => toggleUser(item.id)}
+                      disabled={saving}
                       accessibilityRole="checkbox"
-                      accessibilityState={{ checked: isSelected }}
+                      accessibilityState={{
+                        checked: isSelected,
+                        disabled: saving,
+                      }}
                       accessibilityLabel={item.fullName}
                       style={({ pressed }) => [
                         st.contactRow,
@@ -425,42 +417,7 @@ export function ContactExclusionModal({
 const st = StyleSheet.create({
   safe: { flex: 1 },
   flex: { flex: 1 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: 12,
-  },
-  headerIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: RADIUS.global,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerText: { flex: 1, minWidth: 0, gap: 2 },
-  title: {
-    fontFamily: fonts.bold,
-    fontSize: 18,
-    lineHeight: 23,
-    includeFontPadding: false,
-  },
-  sub: {
-    fontFamily: secondaryFonts.regular,
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  closeBtn: {
-    width: 40,
-    height: 40,
-    borderWidth: 1,
-    borderRadius: RADIUS.global,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  header: { borderBottomWidth: StyleSheet.hairlineWidth },
   controls: {
     paddingHorizontal: 16,
     paddingVertical: 12,
@@ -471,7 +428,7 @@ const st = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    height: 44,
+    height: 48,
     paddingHorizontal: 13,
     borderRadius: RADIUS.global,
     borderWidth: 1,
@@ -485,6 +442,7 @@ const st = StyleSheet.create({
   },
   actionMetaRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
@@ -497,15 +455,17 @@ const st = StyleSheet.create({
   countText: {
     fontFamily: fonts.semiBold,
     fontSize: 11.5,
+    flexShrink: 1,
     includeFontPadding: false,
   },
   metaBtns: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+    marginLeft: "auto",
   },
   metaPill: {
-    minHeight: 34,
+    minHeight: 44,
     paddingHorizontal: 12,
     borderRadius: RADIUS.full,
     borderWidth: 1,
@@ -516,6 +476,11 @@ const st = StyleSheet.create({
     fontFamily: fonts.semiBold,
     fontSize: 12,
     includeFontPadding: false,
+  },
+  sub: {
+    fontFamily: secondaryFonts.regular,
+    fontSize: 12,
+    lineHeight: 17,
   },
   body: { flex: 1 },
   centerBox: {
@@ -547,7 +512,7 @@ const st = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 12,
     paddingVertical: 11,
-    minHeight: 62,
+    minHeight: 68,
     borderRadius: RADIUS.global,
     borderWidth: 1,
   },

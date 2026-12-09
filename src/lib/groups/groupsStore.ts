@@ -61,6 +61,7 @@ import {
   type PreparedEncryptedMobileUpload,
 } from "../e2ee/e2eeMedia";
 import { chatLockManager } from "../messages/chatLockManager";
+import { privacyStore } from "../privacy/privacyStore";
 import { notificationSocket } from "../realtime/notificationSocket";
 import { authState } from "../storage/authState";
 import { tokenStorage } from "../storage/tokenStorage";
@@ -3346,7 +3347,26 @@ export const groupsStore = {
   },
 
   emitTyping(groupId: string, isTyping: boolean) {
+    if (isTyping && privacyStore.getState().privacy?.typingIndicator === false) {
+      return;
+    }
     notificationSocket.emitGroupTyping(String(groupId), isTyping);
+  },
+
+  purgeLockedGroups(groupIds: string[]) {
+    const targets = new Set((groupIds || []).map(String).filter(Boolean));
+    if (targets.size === 0) return;
+    let changed = false;
+    const nextMsgs = { ...state.messagesByGroup };
+    for (const gid of targets) {
+      if (nextMsgs[gid]) {
+        delete nextMsgs[gid];
+        changed = true;
+      }
+    }
+    if (changed) {
+      setState({ messagesByGroup: nextMsgs });
+    }
   },
 
   _teardownForTests() {
@@ -3370,6 +3390,12 @@ export const groupsStore = {
 };
 
 async function markGroupSeenCoalesced(gid: string): Promise<void> {
+  if (chatLockManager.isChatLocked(gid)) {
+    return;
+  }
+  if (privacyStore.getState().privacy?.readReceipts === false) {
+    return;
+  }
   if (seenInFlight.has(gid)) {
     seenDirty.add(gid);
     return;

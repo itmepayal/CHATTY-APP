@@ -274,6 +274,7 @@ export const refreshAuthSession = async (): Promise<{
 
   activeRefreshPromise = (async () => {
     const refreshToken = await tokenStorage.getRefreshToken();
+    const deviceId = await appLockStorage.getOrCreateDeviceId().catch(() => null);
 
     if (Platform.OS !== "web" && !refreshToken) {
       throw new Error("Refresh token is not available.");
@@ -289,6 +290,7 @@ export const refreshAuthSession = async (): Promise<{
           Accept: "application/json",
           "Content-Type": "application/json",
           ...(refreshToken ? { "X-Refresh-Token": refreshToken } : {}),
+          ...(deviceId ? { "X-Device-Id": deviceId } : {}),
         },
       },
     );
@@ -313,8 +315,15 @@ api.interceptors.response.use(
   async (error: AxiosError<any>) => {
     const originalRequest = error.config as RetryableRequestConfig | undefined;
     const status = error.response?.status;
+    const errorCode =
+      error.response?.data?.code || error.response?.data?.errorCode || "";
     const url = originalRequest?.url ?? "";
     const excluded = isExcludedAuthPath(error, url);
+
+    if (errorCode === "DEVICE_REVOKED") {
+      await clearSessionAndNotify();
+      return Promise.reject(error);
+    }
 
     if (
       status === 401 &&

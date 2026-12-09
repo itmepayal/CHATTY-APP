@@ -318,6 +318,7 @@ export interface DeviceLinkV2RequestPayload {
   status: "pending" | "approved" | "denied" | "expired";
   encryptedPayload?: DeviceLinkV2EncryptedPayload | null;
   approverDeviceId?: string | null;
+  challengeNonce?: string | null;
   createdAt?: string;
   expiresAt: string;
   hasTrustedDevices?: boolean;
@@ -331,8 +332,10 @@ export interface TrustedDeviceItem {
   deviceName?: string;
   platform?: "web" | "android" | "ios" | "desktop" | "unknown";
   userAgent?: string | null;
+  location?: string | null;
   publicKey?: EcPublicJwk | null;
   trusted?: boolean;
+  trustStatus?: string | null;
   lastActive?: string;
   lastActiveAt?: string;
   createdAt?: string;
@@ -468,6 +471,125 @@ export async function removeTrustedDeviceApi(
     {
       ...(callerDeviceId ? { headers: { "X-Device-Id": callerDeviceId } } : {}),
     },
+  );
+  return unwrap(res);
+}
+
+export async function getTrustedDevicesWithStatusApi(
+  deviceId?: string,
+): Promise<{
+  devices: TrustedDeviceItem[];
+  currentDeviceTrustStatus: string | null;
+}> {
+  const res = await api.get("/devices", {
+    ...(deviceId ? { headers: { "X-Device-Id": deviceId } } : {}),
+  });
+  const data = unwrap<{
+    devices?: TrustedDeviceItem[];
+    currentDeviceTrustStatus?: string | null;
+  }>(res);
+  return {
+    devices: Array.isArray(data?.devices) ? data.devices : [],
+    currentDeviceTrustStatus: data?.currentDeviceTrustStatus ?? null,
+  };
+}
+
+export async function issueDeviceChallengeApi(params: {
+  deviceId: string;
+  purpose?: "device_verify" | "link_complete" | "recovery";
+  requestId?: string;
+}): Promise<{
+  challengeId: string;
+  nonce: string;
+  serverEphemeralPublicKey: EcPublicJwk;
+  expiresAt: string;
+}> {
+  const res = await api.post(
+    "/devices/challenge",
+    {
+      deviceId: params.deviceId,
+      purpose: params.purpose || "device_verify",
+      ...(params.requestId ? { requestId: params.requestId } : {}),
+    },
+    { headers: { "X-Device-Id": params.deviceId } },
+  );
+  return unwrap(res);
+}
+
+export async function verifyDevicePossessionApi(params: {
+  deviceId: string;
+  challengeId: string;
+  proofMac: string;
+}) {
+  const res = await api.post(
+    "/devices/verify-possession",
+    {
+      deviceId: params.deviceId,
+      challengeId: params.challengeId,
+      proofMac: params.proofMac,
+    },
+    { headers: { "X-Device-Id": params.deviceId } },
+  );
+  return unwrap(res);
+}
+
+export async function completeDeviceLinkRequestApi(
+  requestId: string,
+  params: {
+    deviceId: string;
+    challengeId: string;
+    proofMac: string;
+    challengeNonce?: string | null;
+    publicKey?: EcPublicJwk;
+    deviceName?: string;
+    platform?: "web" | "android" | "ios" | "desktop" | "unknown";
+  },
+) {
+  const res = await api.post(
+    `/devices/link-request/${encodeURIComponent(requestId)}/complete`,
+    {
+      deviceId: params.deviceId,
+      challengeId: params.challengeId,
+      proofMac: params.proofMac,
+      ...(params.challengeNonce ? { challengeNonce: params.challengeNonce } : {}),
+      ...(params.publicKey ? { publicKey: params.publicKey } : {}),
+      ...(params.deviceName ? { deviceName: params.deviceName } : {}),
+      ...(params.platform ? { platform: params.platform } : {}),
+    },
+    { headers: { "X-Device-Id": params.deviceId } },
+  );
+  return unwrap(res);
+}
+
+export async function beginE2EERecoveryApi(deviceId: string): Promise<{
+  challengeId: string;
+  nonce: string;
+  serverEphemeralPublicKey: EcPublicJwk;
+  expiresAt: string;
+  encryptedPrivateKey: string;
+  backupVersion: number;
+  publicKey?: EcPublicJwk;
+}> {
+  const res = await api.post(
+    "/e2ee/recovery/begin",
+    { deviceId },
+    { headers: { "X-Device-Id": deviceId } },
+  );
+  return unwrap(res);
+}
+
+export async function completeE2EERecoveryApi(params: {
+  deviceId: string;
+  challengeId: string;
+  proofMac: string;
+  publicKey?: EcPublicJwk;
+  deviceName?: string;
+  platform?: "web" | "android" | "ios" | "desktop" | "unknown";
+}) {
+  const res = await api.post(
+    "/e2ee/recovery/complete",
+    params,
+    { headers: { "X-Device-Id": params.deviceId } },
   );
   return unwrap(res);
 }

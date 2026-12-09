@@ -586,8 +586,127 @@ describe("Badges API, Token Auth Refresh, Store Sync, and Navigation", () => {
     assert.match(badgesUi, /usePalette/);
     assert.match(badgesUi, /<BadgeCollectionCard/);
     assert.match(contactUi, /<BadgeCollectionCard/);
-    assert.match(contactUi, /params:\s*\{\s*badgeId:\s*id,\s*userId\s*\}/);
+    assert.match(contactUi, /params:\s*\{\s*badgeId(?::\s*id)?,\s*userId\s*\}/);
     assert.match(sharedBadgeCard, /SairaText/);
     assert.match(sharedBadgeCard, /BadgeArtwork/);
+  });
+
+  it("ensures web/mobile badge parity across artwork registry, rarity/category tokens, visibility controls, detail view, and store revocation", () => {
+    const artworkRegistry = fs.readFileSync(path.join(APP_DIR, "src/components/badges/badgeArtworkRegistry.tsx"), "utf8");
+    const badgeTokens = fs.readFileSync(path.join(APP_DIR, "src/components/badges/badgeTokens.ts"), "utf8");
+    const badgeArtwork = fs.readFileSync(path.join(APP_DIR, "src/components/badges/BadgeArtwork.tsx"), "utf8");
+    const badgesUi = fs.readFileSync(path.join(APP_DIR, "src/app/badges.tsx"), "utf8");
+    const badgeDetail = fs.readFileSync(path.join(APP_DIR, "src/app/badge/[badgeId].tsx"), "utf8");
+    const storeSrc = fs.readFileSync(path.join(APP_DIR, "src/lib/badges/badgesStore.ts"), "utf8");
+
+    for (const slug of [
+      "first_message",
+      "chat_enthusiast",
+      "chat_master",
+      "social_butterfly",
+      "group_creator",
+      "community_builder",
+      "story_creator",
+      "streak_master",
+      "generous_heart",
+      "sticker_collector",
+      "early_adopter",
+      "verified_official",
+      "vip_member",
+      "friendly_face",
+      "reply_champion",
+      "group_leader",
+      "story_star",
+      "sticker_lover",
+      "default",
+    ]) {
+      assert.ok(artworkRegistry.includes(`${slug}:`), `Missing SVG artwork entry: ${slug}`);
+    }
+    assert.ok(artworkRegistry.includes('"storyteller"'), "Missing storyteller alias");
+
+    for (const rarity of ["common", "uncommon", "rare", "epic", "legendary", "mythic"]) {
+      assert.ok(badgeTokens.includes(`${rarity}:`), `Missing rarity token: ${rarity}`);
+    }
+    for (const cat of [
+      "messaging",
+      "social",
+      "group",
+      "community",
+      "creator",
+      "engagement",
+      "activity",
+      "special_event",
+      "official",
+      "admin_awarded",
+    ]) {
+      assert.ok(badgeTokens.includes(`${cat}:`), `Missing category label: ${cat}`);
+    }
+
+    assert.doesNotMatch(artworkRegistry, /rgba\(/i);
+    assert.doesNotMatch(badgeTokens, /rgba\(/i);
+    assert.doesNotMatch(badgeArtwork, /rgba\(/i);
+    assert.doesNotMatch(badgeDetail, /Poppins/i);
+    assert.doesNotMatch(badgeDetail, /rgba\(/i);
+
+    assert.match(badgeArtwork, /isFeatured/);
+    assert.match(badgeArtwork, /inProgress/);
+    assert.match(badgeArtwork, /muted/);
+    assert.match(badgeArtwork, /onError/);
+
+    assert.match(badgesUi, /BADGE_VISIBILITY_OPTIONS/);
+    assert.match(badgesUi, /getRarityToken/);
+    assert.match(badgesUi, /formatCategoryLabel/);
+    assert.match(badgesUi, /heroStatsGrid/);
+
+    assert.match(badgeDetail, /getRarityToken/);
+    assert.match(badgeDetail, /LinearGradient/);
+    assert.match(badgeDetail, /How to earn it/);
+    assert.match(badgeDetail, /Current progress/);
+    assert.match(badgeDetail, /Remaining/);
+    assert.match(badgeDetail, /Rewards/);
+    assert.match(badgeDetail, /Showcase on profile/);
+    assert.match(badgeDetail, /Visibility/);
+    assert.match(badgeDetail, /Profile title/);
+    assert.match(badgeDetail, /Coin reward/);
+    assert.doesNotMatch(badgeDetail, /No requirement details were provided/);
+
+    const badgesApiSrc = fs.readFileSync(path.join(APP_DIR, "src/lib/api/badges.api.ts"), "utf8");
+    assert.match(badgesApiSrc, /requirementDescription/);
+    assert.match(badgesApiSrc, /remainingProgress/);
+    assert.match(badgesApiSrc, /unlockCondition/);
+    assert.match(badgesApiSrc, /completionPercentage/);
+
+    assert.match(storeSrc, /onBadgeRevoked\(payload\)/);
+    assert.match(storeSrc, /applyExternalPrivacyPatch/);
+    assert.match(storeSrc, /refreshUserIfTracked/);
+  });
+
+  it("ensures Trusted Devices route, Account & Security navigation, Saira/theme UI, and real-time viewer visibility sync are wired cleanly", () => {
+    const layoutSrc = fs.readFileSync(path.join(APP_DIR, "src/app/_layout.tsx"), "utf8");
+    const securitySrc = fs.readFileSync(path.join(APP_DIR, "src/app/settings/security.tsx"), "utf8");
+    const trustedRouteSrc = fs.readFileSync(path.join(APP_DIR, "src/app/settings/trusted-devices.tsx"), "utf8");
+    const trustedScreenSrc = fs.readFileSync(path.join(APP_DIR, "src/components/security/TrustedDevicesScreen.tsx"), "utf8");
+    const trustedCardSrc = fs.readFileSync(path.join(APP_DIR, "src/components/security/TrustedDeviceCard.tsx"), "utf8");
+    const socketSrc = fs.readFileSync(path.join(APP_DIR, "src/lib/realtime/notificationSocket.ts"), "utf8");
+    const privacyStoreSrc = fs.readFileSync(path.join(APP_DIR, "src/lib/privacy/privacyStore.ts"), "utf8");
+
+    assert.match(layoutSrc, /name="settings\/trusted-devices"/);
+    assert.doesNotMatch(
+      layoutSrc,
+      /<Tabs\.Screen[^>]*name="settings\/trusted-devices"[^>]*href:\s*null/s,
+    );
+    assert.match(securitySrc, /go\("\/settings\/trusted-devices"\)/);
+    assert.match(trustedRouteSrc, /TrustedDevicesScreen/);
+    assert.match(trustedScreenSrc, /listTrustedDevices/);
+    assert.match(trustedScreenSrc, /revokeTrustedDevice/);
+    assert.match(trustedScreenSrc, /renameDeviceApi/);
+    assert.match(trustedScreenSrc, /SairaText/);
+    assert.match(trustedScreenSrc, /usePalette/);
+    assert.match(trustedScreenSrc, /Location unavailable/);
+    assert.doesNotMatch(trustedScreenSrc, /rgba\(|#[0-9a-fA-F]{3,8}/);
+    assert.doesNotMatch(trustedCardSrc, /rgba\(|#[0-9a-fA-F]{3,8}/);
+
+    assert.match(socketSrc, /badge:visibility-updated/);
+    assert.match(privacyStoreSrc, /badgeVisibility !== "public"/);
   });
 });

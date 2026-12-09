@@ -1,6 +1,6 @@
 import { RADIUS } from "../../theme/radius";
 import { SairaText, SairaTextInput } from "../ui/SairaText";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
@@ -36,6 +36,7 @@ import {
   updateOverlayById,
 } from "../../lib/stories/storyOverlays";
 import { storiesStore } from "../../lib/stories/storiesStore";
+import { privacyStore } from "../../lib/privacy/privacyStore";
 import { alpha } from "../../theme/theme";
 import {
   type OverlayTransformPatch,
@@ -98,6 +99,30 @@ function formatDurationClock(sec?: number): string {
   return `${mins}:${String(rem).padStart(2, "0")}`;
 }
 
+function resolveDefaultStoryPrivacy(): {
+  privacy: StoryPrivacy;
+  allowedViewers: string[];
+  excludedViewers: string[];
+} {
+  const priv = privacyStore.getState().privacy;
+  const vis = priv?.statusVisibility || "contacts";
+  if (vis === "only_share_with") {
+    return {
+      privacy: "custom",
+      allowedViewers: [...(priv.statusIncluded || [])].map(String),
+      excludedViewers: [],
+    };
+  }
+  if (vis === "contacts_except") {
+    return {
+      privacy: "excluded",
+      allowedViewers: [],
+      excludedViewers: [...(priv.statusExceptions || [])].map(String),
+    };
+  }
+  return { privacy: "contacts", allowedViewers: [], excludedViewers: [] };
+}
+
 export function StoryCreatorModal() {
   const p = usePalette();
   const insets = useSafeAreaInsets();
@@ -133,11 +158,25 @@ export function StoryCreatorModal() {
   const [stickerColorDraft, setStickerColorDraft] = useState("#FFFFFF");
   const [stickerFontDraft, setStickerFontDraft] = useState<StoryFont>("sans");
 
-  const [privacy, setPrivacy] = useState<StoryPrivacy>("contacts");
-  const [allowedViewers, setAllowedViewers] = useState<string[]>([]);
-  const [excludedViewers, setExcludedViewers] = useState<string[]>([]);
+  const [privacy, setPrivacy] = useState<StoryPrivacy>(
+    () => resolveDefaultStoryPrivacy().privacy,
+  );
+  const [allowedViewers, setAllowedViewers] = useState<string[]>(
+    () => resolveDefaultStoryPrivacy().allowedViewers,
+  );
+  const [excludedViewers, setExcludedViewers] = useState<string[]>(
+    () => resolveDefaultStoryPrivacy().excludedViewers,
+  );
   const [privacySheetOpen, setPrivacySheetOpen] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!s.creatorOpen) return;
+    const defaults = resolveDefaultStoryPrivacy();
+    setPrivacy(defaults.privacy);
+    setAllowedViewers(defaults.allowedViewers);
+    setExcludedViewers(defaults.excludedViewers);
+  }, [s.creatorOpen]);
 
   const selectedGradient = STORY_GRADIENTS[gradientIdx] || STORY_GRADIENTS[0];
 
@@ -160,9 +199,10 @@ export function StoryCreatorModal() {
     setTextStickerOpen(false);
     setEditingOverlayId(null);
     setStickerTextDraft("");
-    setPrivacy("contacts");
-    setAllowedViewers([]);
-    setExcludedViewers([]);
+    const defaults = resolveDefaultStoryPrivacy();
+    setPrivacy(defaults.privacy);
+    setAllowedViewers(defaults.allowedViewers);
+    setExcludedViewers(defaults.excludedViewers);
     setPrivacySheetOpen(false);
     setLocalError(null);
   }, []);

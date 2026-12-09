@@ -36,6 +36,9 @@ export function DeviceLinkScreen({
   const styles = useMemo(() => makeStyles(p, colors), [p, colors]);
 
   const [e2eeStatus, setE2eeStatus] = useState(mobileE2EEManager.status);
+  const [isDeviceRevoked, setIsDeviceRevoked] = useState(
+    mobileE2EEManager.isDeviceRevoked,
+  );
   const [linkState, setLinkState] = useState(mobileE2EEManager.newDeviceLinkState);
   const [linkRequest, setLinkRequest] = useState(
     mobileE2EEManager.newDeviceLinkRequest,
@@ -82,6 +85,7 @@ export function DeviceLinkScreen({
     const sync = () => {
       if (!mountedRef.current) return;
       setE2eeStatus(mobileE2EEManager.status);
+      setIsDeviceRevoked(mobileE2EEManager.isDeviceRevoked);
       setLinkState(mobileE2EEManager.newDeviceLinkState);
       setLinkRequest(mobileE2EEManager.newDeviceLinkRequest);
       setLinkError(mobileE2EEManager.newDeviceLinkError);
@@ -97,7 +101,7 @@ export function DeviceLinkScreen({
   }, []);
 
   useEffect(() => {
-    if (deniedNotice) return;
+    if (deniedNotice || isDeviceRevoked) return;
     if (e2eeStatus === E2EE_STATUS.READY) return;
     if (autoInitiatedRef.current) return;
     if (
@@ -107,23 +111,29 @@ export function DeviceLinkScreen({
       autoInitiatedRef.current = true;
       void mobileE2EEManager.initiateNewDeviceLinkRequest().catch(() => {});
     }
-  }, [deniedNotice, e2eeStatus, linkState]);
+  }, [deniedNotice, isDeviceRevoked, e2eeStatus, linkState]);
 
   // 4-second polling fallback alongside Socket.IO push events
   useEffect(() => {
-    if (deniedNotice || linkState !== "pending") return undefined;
+    if (deniedNotice || isDeviceRevoked || linkState !== "pending") return undefined;
     const timer = setInterval(() => {
       void mobileE2EEManager.pollNewDeviceLinkStatus().catch(() => {});
     }, 4000);
     return () => clearInterval(timer);
-  }, [deniedNotice, linkState]);
+  }, [deniedNotice, isDeviceRevoked, linkState]);
 
   const effectiveState = deniedNotice
     ? "denied"
-    : e2eeStatus === E2EE_STATUS.READY
-      ? "approved"
-      : linkState;
-  const effectiveError = deniedNotice || linkError;
+    : isDeviceRevoked
+      ? "revoked"
+      : e2eeStatus === E2EE_STATUS.READY
+        ? "approved"
+        : linkState;
+  const effectiveError =
+    deniedNotice ||
+    (isDeviceRevoked
+      ? "This device was removed from your trusted devices. Sign back in to continue."
+      : linkError);
 
   const handleCancel = useCallback(async () => {
     if (cancelling) return;
@@ -217,13 +227,18 @@ export function DeviceLinkScreen({
       {effectiveState === "approved" ? (
         <DeviceLinkSuccessScreen />
       ) : effectiveState === "denied" ||
+        effectiveState === "revoked" ||
         effectiveState === "expired" ||
         effectiveState === "error" ? (
         <DeviceLinkErrorState
           variant={effectiveState}
           message={effectiveError}
           retrying={retrying}
-          onRetry={effectiveState !== "denied" ? handleRetry : undefined}
+          onRetry={
+            effectiveState !== "denied" && effectiveState !== "revoked"
+              ? handleRetry
+              : undefined
+          }
           onBackToLogin={() => void handleBackToLogin()}
         />
       ) : (
@@ -241,7 +256,9 @@ export function DeviceLinkScreen({
         />
       )}
 
-      {effectiveState !== "approved" && effectiveState !== "denied" ? (
+      {effectiveState !== "approved" &&
+      effectiveState !== "denied" &&
+      effectiveState !== "revoked" ? (
         <View style={styles.fallbackSection}>
           <Pressable
             onPress={() => {

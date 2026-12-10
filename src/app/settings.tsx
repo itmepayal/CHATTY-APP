@@ -182,7 +182,7 @@ const ITEMS: SettingItem[] = [
   },
   {
     id: "store",
-    label: "Store",
+    label: "Sticker Store",
     sub: "Discover, download and manage sticker packs",
     group: "Tools",
     icon: "storefront-outline",

@@ -65,6 +65,7 @@ import { twoFactorStore } from "../lib/security/twoFactorStore";
 import { badgesStore } from "../lib/badges/badgesStore";
 import { AchievementUnlockModal } from "../components/badges/AchievementUnlockModal";
 import { stickersStore } from "../lib/stickers/stickersStore";
+import { giftsStore } from "../lib/gifts/giftsStore";
 import { authState } from "../lib/storage/authState";
 import { recoverCurrentSessionLocation } from "../lib/sessions/sessionLocation";
 import { tokenStorage } from "../lib/storage/tokenStorage";
@@ -205,16 +206,6 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       if (alive) setLinkDeniedNotice(mobileE2EEManager.linkDeniedNotice);
     });
     const unsubLinkBridge = startDeviceLinkRealtimeBridge();
-    const unsubPushTap = attachDeviceLinkPushHandlers({
-      onApprovalNotificationTap: () => {
-        if (
-          authState.get() === true &&
-          mobileE2EEManager.status === E2EE_STATUS.READY
-        ) {
-          void mobileE2EEManager.refreshPendingApprovalRequests();
-        }
-      },
-    });
     setUnauthorizedHandler(() => {
       if (mobileE2EEManager.linkDeniedNotice) {
         return;
@@ -266,10 +257,35 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       unsubE2ee();
       unsubDeviceLink();
       unsubLinkBridge();
-      unsubPushTap();
       linkSub.remove();
     };
   }, [router]);
+
+  // Attach native notification-tap handlers only once authenticated, safely degrading
+  // to Socket.IO device-link events if native notification modules are absent.
+  useEffect(() => {
+    if (authed !== true) return;
+    let unsubPushTap = () => {};
+    try {
+      unsubPushTap = attachDeviceLinkPushHandlers({
+        isAuthenticated: true,
+        userId: activeUserId,
+        onApprovalNotificationTap: () => {
+          if (
+            authState.get() === true &&
+            mobileE2EEManager.status === E2EE_STATUS.READY
+          ) {
+            void mobileE2EEManager.refreshPendingApprovalRequests();
+          }
+        },
+      });
+    } catch {
+      unsubPushTap = () => {};
+    }
+    return () => {
+      unsubPushTap();
+    };
+  }, [authed, activeUserId]);
 
   const path = (segments as string[]).join("/");
   const isPublic = segments[0] === "auth" || PUBLIC_PATHS.includes(path);
@@ -341,6 +357,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       twoFactorStore.reset();
       badgesStore.reset();
       stickersStore.reset();
+      giftsStore.reset();
       toastService.reset();
       Promise.resolve().then(() => {
         if (!cancelled) setActiveUserId(null);
@@ -365,6 +382,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     privacyStore.startRealtime();
     stickersStore.startRealtime();
     badgesStore.startRealtime(activeUserId);
+    giftsStore.startRealtime();
     void privacyStore.fetchPrivacy({ refresh: false });
   }, [authed, isE2EEReady, activeUserId]);
 

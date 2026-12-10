@@ -1,138 +1,298 @@
-import { RADIUS } from "../theme/radius";
-import { alpha, useTheme } from "../theme/theme";
-import type { AppColors } from "../theme/themes";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, BackHandler, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { Image } from "expo-image";
+import {
+  BackHandler,
+  ActivityIndicator,
+  FlatList,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
+import GiftStoreDialog, { type GiftDialogConfig } from "../components/gifts/GiftStoreDialog";
+import { GiftArtwork } from "../components/gifts/GiftArtwork";
+import { GiftSkeletonBlock as SkeletonBlock } from "../components/gifts/GiftSkeletonBlock";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { Screen, fonts, space, usePalette, type UiPalette } from "../components/ui";
+import { fonts, usePalette, type UiPalette } from "../components/ui";
 import { SairaText, SairaTextInput } from "../components/ui/SairaText";
-import { giftsApi, GiftHistoryItem, GiftRecord, GiftTransaction } from "../lib/api/gifts.api";
+import {
+  ActionButton,
+  Banner,
+  DANGER,
+  Gap,
+  HeaderPill,
+  ScreenHeader,
+  SectionTitle,
+  Setting,
+  SettingsGroup,
+  SUCCESS,
+  useSettingsStyles,
+  WARN,
+} from "../components/settings/settings";
+import { alpha, useTheme } from "../theme/theme";
+import { RADIUS } from "../theme/radius";
+import type { AppColors } from "../theme/themes";
+import {
+  getGiftErrorMessage,
+  giftsApi,
+  type GiftCategory,
+  type GiftRecord,
+  type GiftTransaction,
+} from "../lib/api/gifts.api";
 import { BASE_URL } from "../lib/api/client";
-import { notificationSocket } from "../lib/realtime/notificationSocket";
 import { contactsStore } from "../lib/contacts/contactsStore";
 import type { ContactUser } from "../lib/api/contacts.api";
+import {
+  giftsStore,
+  useGiftsStore,
+  type GiftTxFilter,
+} from "../lib/gifts/giftsStore";
 
 type Tab = "store" | "wallet" | "sent" | "received" | "favorites";
-const ORIGIN = BASE_URL.replace(/\/api\/v1\/?$/, "");
-const imageUrl = (value?: string) => !value ? undefined : /^https?:\/\//i.test(value) ? value : `${ORIGIN}${value.startsWith("/") ? "" : "/"}${value}`;
-const giftKey = (gift: GiftRecord) => String(gift.id || gift._id || gift.slug);
-
-type TxFilter = "all" | "credits" | "debits" | "gift_sent" | "bonus" | "refund";
+type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
 const VALID_TABS: Tab[] = ["store", "wallet", "sent", "received", "favorites"];
+const ORIGIN = BASE_URL.replace(/\/api\/v1\/?$/, "");
+
+const imageUrl = (value?: string) =>
+  !value
+    ? undefined
+    : /^https?:\/\//i.test(value)
+      ? value
+      : `${ORIGIN}${value.startsWith("/") ? "" : "/"}${value}`;
+
+const giftKey = (gift: GiftRecord) => String(gift.id || gift._id || gift.slug);
+
+const TABS: { key: Tab; label: string; icon: IconName }[] = [
+  { key: "store", label: "Store", icon: "storefront-outline" },
+  { key: "sent", label: "Sent", icon: "paper-plane-outline" },
+  { key: "received", label: "Received", icon: "gift-outline" },
+  { key: "favorites", label: "Saved", icon: "heart-outline" },
+];
+const WALLET_TAB: { key: Tab; label: string; icon: IconName } = {
+  key: "wallet",
+  label: "Wallet",
+  icon: "wallet-outline",
+};
+
+const SORT_OPTIONS: { key: string; label: string }[] = [
+  { key: "default", label: "Recommended" },
+  { key: "trending", label: "Trending" },
+  { key: "popular", label: "Popular" },
+  { key: "cheapest", label: "Lowest price" },
+  { key: "expensive", label: "Highest price" },
+  { key: "newest", label: "Newest" },
+];
+
+const TX_FILTERS: { key: GiftTxFilter; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "credits", label: "Credits" },
+  { key: "debits", label: "Debits" },
+  { key: "gift_sent", label: "Purchases" },
+  { key: "bonus", label: "Bonuses" },
+  { key: "refund", label: "Refunds" },
+];
+
+const FEATURED_ORDER = [
+  "popular",
+  "animated",
+  "premium",
+  "trending",
+  "limited",
+  "limitedEdition",
+  "newArrivals",
+  "new",
+  "luxury",
+];
+
+const FEATURED_LABELS: Record<string, string> = {
+  popular: "Popular",
+  animated: "Animated",
+  premium: "Premium",
+  trending: "Trending",
+  limited: "Limited",
+  limitedEdition: "Limited",
+  newArrivals: "New",
+  new: "New",
+  luxury: "Luxury",
+};
+
+const categoryIconName = (name: string): IconName => {
+  switch (name.trim().toLowerCase()) {
+    case "popular":
+      return "flame-outline";
+    case "animated":
+      return "sparkles-outline";
+    case "premium":
+      return "diamond-outline";
+    case "seasonal":
+      return "calendar-outline";
+    case "limited":
+      return "ribbon-outline";
+    case "trending":
+      return "trending-up-outline";
+    default:
+      return "gift-outline";
+  }
+};
+
+function rarityTone(rarity: string | undefined, p: UiPalette, colors: AppColors) {
+  switch ((rarity || "").toLowerCase()) {
+    case "legendary":
+      return colors.warning;
+    case "epic":
+      return p.primary;
+    case "rare":
+      return colors.success;
+    default:
+      return p.muted;
+  }
+}
+
+function prettyRarity(value?: string): string {
+  if (!value) return "";
+  return value.charAt(0).toUpperCase() + value.slice(1).toLowerCase();
+}
 
 export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
   const router = useRouter();
   const params = useLocalSearchParams<{ tab?: string }>();
+  const { width: windowWidth } = useWindowDimensions();
+
+  const p = usePalette();
+  const { colors } = useTheme();
+  const settingsStyles = useSettingsStyles();
+  const s = useMemo(() => makeStyles(p, colors), [p, colors]);
+
+  const store = useGiftsStore();
+  const {
+    catalog,
+    categories,
+    featured,
+    wallet,
+    favorites,
+    transactions,
+    sentHistory,
+    receivedHistory,
+    page,
+    hasMore,
+    txPage,
+    txHasMore,
+    sentPage,
+    sentHasMore,
+    receivedPage,
+    receivedHasMore,
+    categoriesLoading,
+    featuredLoading,
+    catalogLoading,
+    tabLoading,
+    loadingMore,
+    error,
+  } = store;
+
   const resolvedInitialTab: Tab =
     initialTab && VALID_TABS.includes(initialTab)
       ? initialTab
-      : params.tab && VALID_TABS.includes(params.tab as Tab)
+      : params.tab && params.tab !== "wallet" && VALID_TABS.includes(params.tab as Tab)
         ? (params.tab as Tab)
         : "store";
-  const p = usePalette();
-  const { colors } = useTheme();
-  const s = useMemo(() => ({ palette: p, colors, ...makeStyles(p, colors) }), [p, colors]);
+
+  const visibleTabs = useMemo(
+    () => initialTab === "wallet" ? [...TABS, WALLET_TAB] : TABS,
+    [initialTab],
+  );
+
   const [tab, setTab] = useState<Tab>(resolvedInitialTab);
-  const [catalog, setCatalog] = useState<GiftRecord[]>([]);
-  const [categories, setCategories] = useState<{id:string;name:string;count?:number;itemCount?:number}[]>([]);
-  const [featured, setFeatured] = useState<Record<string, GiftRecord[]>>({});
-  const [wallet, setWallet] = useState<Awaited<ReturnType<typeof giftsApi.wallet>> | null>(null);
-  const [transactions, setTransactions] = useState<GiftTransaction[]>([]);
-  const [txFilter, setTxFilter] = useState<TxFilter>("all");
-  const [selectedTx, setSelectedTx] = useState<GiftTransaction | null>(null);
-  const [items, setItems] = useState<GiftHistoryItem[]>([]);
-  const [favorites, setFavorites] = useState<GiftRecord[]>([]);
-  const [contacts, setContacts] = useState<ContactUser[]>(() => contactsStore.getState().contacts || []);
-  const [selectedRecipientId, setSelectedRecipientId] = useState<string>("");
-  const [personalNote, setPersonalNote] = useState("");
-  const [sendingGift, setSendingGift] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState("");
   const [sortBy, setSortBy] = useState("default");
   const [search, setSearch] = useState("");
+  const [txFilter, setTxFilter] = useState<GiftTxFilter>("all");
   const [selected, setSelected] = useState<GiftRecord | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [loadError, setLoadError] = useState("");
-  const [refreshing, setRefreshing] = useState(false);
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(false);
-  const [historyPage, setHistoryPage] = useState(1);
-  const [historyHasMore, setHistoryHasMore] = useState(false);
+  const [selectedTx, setSelectedTx] = useState<GiftTransaction | null>(null);
+  const [contacts, setContacts] = useState<ContactUser[]>(
+    () => contactsStore.getState().contacts || [],
+  );
+  const [selectedRecipientId, setSelectedRecipientId] = useState("");
+  const [personalNote, setPersonalNote] = useState("");
+  const [sendingGift, setSendingGift] = useState(false);
   const [claiming, setClaiming] = useState(false);
+  const [dialog, setDialog] = useState<GiftDialogConfig | null>(null);
+
   const sendingGiftRef = useRef(false);
   const pendingSendKeyRef = useRef<{ sig: string; key: string } | null>(null);
+  const skipSearchEffectRef = useRef(true);
+  const detailRequestRef = useRef(0);
+  const historyPageLoadingRef = useRef(false);
+  const baseQueryRef = useRef({ category: selectedCategory, search, sortBy });
+  useEffect(() => {
+    baseQueryRef.current = { category: selectedCategory, search, sortBy };
+  }, [selectedCategory, search, sortBy]);
 
-  const visibleCatalog = useMemo(() => {
-    const term = search.trim().toLocaleLowerCase();
-    if (!term) return catalog;
-    return catalog.filter((gift) => [gift.name, gift.description, gift.category, gift.subcategory, gift.slug]
-      .some((value) => typeof value === "string" && value.toLocaleLowerCase().includes(term)));
-  }, [catalog, search]);
-  const catalogRequestId = useRef(0);
-  const skipInitialSearchEffect = useRef(true);
-  const favoriteRequests = useRef(new Set<string>());
+  const showGiftDialog = useCallback((title: string, message: string, buttons?: { text: string; style?: string; onPress?: () => void }[]) => {
+    const normalized = title.toLowerCase();
+    const tone: GiftDialogConfig["tone"] = /sent|claimed|success/.test(normalized) ? "success" : /failed|error|favorite/.test(normalized) ? "error" : /insufficient|unavailable|daily bonus|validation|select recipient/.test(normalized) ? "warning" : /confirm/.test(normalized) ? "confirm" : "info";
+    setDialog({ title, message, tone, actions: buttons?.map((button, index) => ({ label: button.text, kind: button.style === "cancel" || index === 0 && buttons.length > 1 ? "secondary" : "primary", onPress: button.onPress })) });
+  }, []);
 
-  const loadBase = useCallback(async () => {
-    const requestId = ++catalogRequestId.current;
-    setLoading(true);
-    setLoadError("");
-    try {
-      const [cat, highlights, pageData, walletData, favs] = await Promise.all([
-        giftsApi.categories(), giftsApi.featured(), giftsApi.catalog({ page: 1, limit: 30 }), giftsApi.wallet(), giftsApi.favorites(),
-      ]);
-      setCategories(cat || []); setFeatured(highlights || {}); setWallet(walletData); setFavorites(favs || []);
-      if (requestId === catalogRequestId.current) { setCatalog(pageData.items || pageData.gifts || []); setPage(pageData.pagination?.page || 1); setHasMore(Boolean(pageData.pagination?.hasMore)); }
+  const numColumns = windowWidth < 340 ? 2 : 3;
+  const cardGap = 10;
+  const horizontalPad = 16;
+  const gridCardWidth = Math.floor(
+    (Math.min(windowWidth, 640) - horizontalPad * 2 - cardGap * (numColumns - 1)) /
+      numColumns,
+  );
+
+  // Automatic initial loading + stale-while-revalidate when returning to Gift Store.
+  useFocusEffect(
+    useCallback(() => {
+      void giftsStore.ensureBaseLoaded(baseQueryRef.current);
+    }, []),
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      const targetTab =
+        initialTab === "wallet"
+          ? "wallet"
+          : params.tab && params.tab !== "wallet" && VALID_TABS.includes(params.tab as Tab)
+          ? (params.tab as Tab)
+          : initialTab && VALID_TABS.includes(initialTab)
+            ? initialTab
+            : null;
+
+      if (targetTab) {
+        Promise.resolve().then(() => setTab(targetTab));
+      }
+
+      giftsStore.startRealtime();
+
+      const activeTab = targetTab ?? tab;
+      if (activeTab === "wallet") {
+        void giftsStore.loadWalletTab({ txType: txFilter });
+      } else if (activeTab === "sent") {
+        void giftsStore.loadHistoryTab("sent");
+      } else if (activeTab === "received") {
+        void giftsStore.loadHistoryTab("received");
+      } else if (activeTab === "favorites") {
+        void giftsStore.loadFavorites();
+      }
+
       if (!contactsStore.getState().contacts.length) {
-        void contactsStore.fetchContacts({ refresh: false }).then((list) => {
-          if (Array.isArray(list)) setContacts(list);
-        }).catch(() => {});
+        void contactsStore
+          .fetchContacts({ refresh: false })
+          .then((list) => {
+            if (Array.isArray(list)) setContacts(list);
+          })
+          .catch(() => {});
       } else {
         setContacts(contactsStore.getState().contacts);
       }
-    } catch (error: any) {
-      if (requestId === catalogRequestId.current) {
-        setLoadError(error?.response?.data?.message || "Could not load the gift store. Try again.");
-      }
-    } finally { if (requestId === catalogRequestId.current) setLoading(false); }
-  }, []);
-
-  const loadTab = useCallback(async (nextTab: Tab, overrideFilter?: TxFilter) => {
-    setLoadError("");
-    if (nextTab === "wallet") {
-      const filterType = overrideFilter ?? txFilter;
-      const params: Record<string, string | number> = { page: 1, limit: 30 };
-      if (filterType && filterType !== "all") params.type = filterType;
-      const [w, tx] = await Promise.all([giftsApi.wallet(), giftsApi.transactions(params)]);
-      setWallet(w); setTransactions(tx.items || []); setHistoryPage(tx.pagination?.page || 1); setHistoryHasMore(Boolean(tx.pagination?.hasMore));
-    } else if (nextTab === "sent") {
-      const data = await giftsApi.sent({ page: 1, limit: 30 }); setItems(data.items || []); setHistoryPage(data.pagination?.page || 1); setHistoryHasMore(Boolean(data.pagination?.hasMore));
-    } else if (nextTab === "received") {
-      const data = await giftsApi.received({ page: 1, limit: 30 }); setItems(data.items || []); setHistoryPage(data.pagination?.page || 1); setHistoryHasMore(Boolean(data.pagination?.hasMore));
-    }
-    else if (nextTab === "favorites") setFavorites(await giftsApi.favorites());
-  }, [txFilter]);
-
-  useFocusEffect(useCallback(() => {
-    void loadBase();
-    const activeInitial =
-      params.tab && VALID_TABS.includes(params.tab as Tab)
-        ? (params.tab as Tab)
-        : initialTab && VALID_TABS.includes(initialTab)
-          ? initialTab
-          : null;
-    if (activeInitial) {
-      Promise.resolve().then(() => {
-        setTab(activeInitial);
-      });
-      if (activeInitial !== "store") {
-        void loadTab(activeInitial).catch(() => {});
-      }
-    } else if (tab !== "store") {
-      void loadTab(tab).catch(() => {});
-    }
-  }, [loadBase, loadTab, initialTab, params.tab, tab]));
+    }, [initialTab, params.tab, tab, txFilter]),
+  );
 
   const goBack = useCallback(() => {
     if (router.canGoBack()) {
@@ -160,151 +320,148 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
     }, [goBack, selected, selectedTx, sendingGift]),
   );
 
-  useFocusEffect(useCallback(() => notificationSocket.subscribe({
-      onConnected: () => {
-        void giftsApi.wallet().then(setWallet).catch(() => {});
-        if (tab !== "store") void loadTab(tab).catch(() => {});
-      },
-      onGiftWalletUpdated: (payload) => setWallet((previous) => previous ? { ...previous, ...payload } : previous),
-      onWalletTransactionCreated: (payload) => {
-        const tx = payload?.transaction;
-        if (tx?.id || tx?._id) {
-          const txId = String(tx.id || tx._id);
-          setTransactions((prev) =>
-            prev.some((item) => String(item.id || item._id) === txId)
-              ? prev
-              : [tx, ...prev],
-          );
-        }
-        if (payload?.wallet) {
-          setWallet((prev) => (prev ? { ...prev, ...payload.wallet } : prev));
-        }
-      },
-      onGiftSent: () => {
-        void giftsApi.wallet().then(setWallet).catch(() => {});
-        if (tab === "sent") void loadTab("sent").catch(() => {});
-      },
-      onGiftReceived: () => {
-        void giftsApi.wallet().then(setWallet).catch(() => {});
-        if (tab === "received") void loadTab("received").catch(() => {});
-      },
-    }), [loadTab, tab]));
+  useEffect(() => {
+    if (skipSearchEffectRef.current) {
+      skipSearchEffectRef.current = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      void giftsStore.queryCatalog({
+        category: selectedCategory,
+        search,
+        sortBy,
+        page: 1,
+        append: false,
+      });
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [search, selectedCategory, sortBy]);
 
   const changeTab = (next: Tab) => {
     setTab(next);
-    void loadTab(next).catch((error: any) => setLoadError(error?.response?.data?.message || "Could not load this section."));
+    if (next === "wallet") {
+      void giftsStore.loadWalletTab({ txType: txFilter });
+    } else if (next === "sent") {
+      void giftsStore.loadHistoryTab("sent");
+    } else if (next === "received") {
+      void giftsStore.loadHistoryTab("received");
+    } else if (next === "favorites") {
+      void giftsStore.loadFavorites();
+    }
   };
 
-  const refresh = async () => {
-    setRefreshing(true);
-    try { if (tab === "store") await loadBase(); else await loadTab(tab); }
-    finally { setRefreshing(false); }
-  };
+  const visibleCatalog = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) return catalog;
+    return catalog.filter((gift) =>
+      [gift.name, gift.description, gift.category, gift.subcategory, gift.slug].some(
+        (v) => typeof v === "string" && v.toLowerCase().includes(term),
+      ),
+    );
+  }, [catalog, search]);
 
-  const queryCatalog = useCallback(async (category = selectedCategory, term = search, sorting = sortBy) => {
-    const requestId = ++catalogRequestId.current;
-    setLoading(true); setPage(1);
-    try {
-      const result = await giftsApi.catalog({ page: 1, limit: 30, ...(category ? { category } : {}), ...(term.trim() ? { search: term.trim() } : {}), ...(sorting !== "default" ? { sortBy: sorting } : {}) });
-      if (requestId !== catalogRequestId.current) return;
-      setCatalog(result.items || result.gifts || []); setHasMore(Boolean(result.pagination?.hasMore)); setPage(result.pagination?.page || 1);
-    } catch (error: any) { if (requestId === catalogRequestId.current) Alert.alert("Gift Store", error?.response?.data?.message || "Could not filter gifts."); }
-    finally { if (requestId === catalogRequestId.current) setLoading(false); }
-  }, [selectedCategory, search, sortBy]);
-
-  // Search is debounced so rapid typing never floods the API. Category and sort
-  // selections still take effect immediately through their explicit handlers.
-  useEffect(() => {
-    if (skipInitialSearchEffect.current) { skipInitialSearchEffect.current = false; return; }
-    const timer = setTimeout(() => { void queryCatalog(selectedCategory, search, sortBy); }, 300);
-    return () => clearTimeout(timer);
-  }, [search, queryCatalog, selectedCategory, sortBy]);
-
-  const loadMore = async () => {
-    if (loading || !hasMore) return;
-    setLoading(true);
-    try {
-      const next = page + 1;
-      const result = await giftsApi.catalog({ page: next, limit: 30, ...(selectedCategory ? { category: selectedCategory } : {}), ...(search.trim() ? { search: search.trim() } : {}), ...(sortBy !== "default" ? { sortBy } : {}) });
-      setCatalog((prev) => [...prev, ...(result.items || result.gifts || [])]); setPage(result.pagination?.page || next); setHasMore(Boolean(result.pagination?.hasMore));
-    } catch (error: any) { Alert.alert("Gift Store", error?.response?.data?.message || "Could not load more gifts."); }
-    finally { setLoading(false); }
-  };
-
-  const loadMoreHistory = async () => {
-    if (!historyHasMore || loading) return;
-    setLoading(true);
-    try {
-      const next = historyPage + 1;
-      if (tab === "wallet") {
-        const params: Record<string, string | number> = { page: next, limit: 30 };
-        if (txFilter && txFilter !== "all") params.type = txFilter;
-        const data = await giftsApi.transactions(params);
-        setTransactions((previous) => [...previous, ...(data.items || [])]);
-        setHistoryPage(data.pagination?.page || next); setHistoryHasMore(Boolean(data.pagination?.hasMore));
-      } else if (tab === "sent" || tab === "received") {
-        const data = tab === "sent" ? await giftsApi.sent({ page: next, limit: 30 }) : await giftsApi.received({ page: next, limit: 30 });
-        setItems((previous) => [...previous, ...(data.items || [])]);
-        setHistoryPage(data.pagination?.page || next); setHistoryHasMore(Boolean(data.pagination?.hasMore));
-      }
-    } catch (error: any) { Alert.alert("Gifts", error?.response?.data?.message || "Could not load more history."); }
-    finally { setLoading(false); }
-  };
-
-  const toggleFavorite = async (gift: GiftRecord) => {
-    const key = giftKey(gift);
-    if (favoriteRequests.current.has(key)) return;
-    favoriteRequests.current.add(key);
-    const wasFavorite = favorites.some((g) => giftKey(g) === key) || Boolean(gift.isFavorited);
-    const nextFavorite = !wasFavorite;
-    const updateFavorite = (value: boolean) => {
-      setFavorites((prev) => value ? (prev.some((g) => giftKey(g) === key) ? prev : [{ ...gift, isFavorited: true }, ...prev]) : prev.filter((g) => giftKey(g) !== key));
-      setCatalog((prev) => prev.map((g) => giftKey(g) === key ? { ...g, isFavorited: value } : g));
-      setSelected((prev) => prev && giftKey(prev) === key ? { ...prev, isFavorited: value } : prev);
+  const featuredList = useMemo(() => {
+    const rank = (name: string) => {
+      const idx = FEATURED_ORDER.indexOf(name);
+      return idx === -1 ? FEATURED_ORDER.length : idx;
     };
-    updateFavorite(nextFavorite);
-    try {
-      const result = await giftsApi.toggleFavorite(gift.slug || key);
-      updateFavorite(Boolean(result?.isFavorited));
-    } catch (error: any) { updateFavorite(wasFavorite); Alert.alert("Favorites", error?.response?.data?.message || "Could not update favorites."); }
-    finally { favoriteRequests.current.delete(key); }
-  };
+    const queues = Object.entries(featured)
+      .sort(([a], [b]) => rank(a) - rank(b))
+      .map(([key, list]) => ({ key, items: [...(list || [])] }));
+    const seen = new Set<string>();
+    const out: { gift: GiftRecord; tag: string }[] = [];
+    while (queues.some((q) => q.items.length > 0)) {
+      queues.forEach(({ key, items: queue }) => {
+        let gift = queue.shift();
+        while (gift && seen.has(giftKey(gift))) gift = queue.shift();
+        if (!gift) return;
+        seen.add(giftKey(gift));
+        out.push({
+          gift,
+          tag:
+            FEATURED_LABELS[key] ||
+            (gift.isLimitedEdition
+              ? "Limited"
+              : gift.isAnimated
+                ? "Animated"
+                : gift.isNewArrival
+                  ? "New"
+                  : ""),
+        });
+      });
+    }
+    return out;
+  }, [featured]);
 
-  const claim = async () => {
-    if (!wallet?.canClaimDailyBonus || claiming) return;
-    setClaiming(true);
-    try {
-      const result = await giftsApi.claimDailyBonus();
-      setWallet(await giftsApi.wallet());
-      if (tab === "wallet") setTransactions((await giftsApi.transactions({ page: 1, limit: 30 })).items || []);
-      Alert.alert("Bonus claimed", result.message || `Added ${result.claimedAmount} coins.`);
-    } catch (error: any) { Alert.alert("Daily bonus", error?.response?.data?.message || "Could not claim the bonus."); }
-    finally { setClaiming(false); }
-  };
+  const favoriteIds = useMemo(
+    () => new Set(favorites.map((item) => giftKey(item))),
+    [favorites],
+  );
 
   const openDetail = async (gift: GiftRecord) => {
+    const requestId = ++detailRequestRef.current;
     setSelected(gift);
     setPersonalNote("");
     if (!contacts.length) {
-      void contactsStore.fetchContacts({ refresh: false }).then((list) => {
-        if (Array.isArray(list)) setContacts(list);
-      }).catch(() => {});
+      void contactsStore
+        .fetchContacts({ refresh: false })
+        .then((list) => {
+          if (Array.isArray(list)) setContacts(list);
+        })
+        .catch(() => {});
     }
-    try { setSelected(await giftsApi.detail(gift.slug || giftKey(gift))); }
-    catch { /* retain the already fetched catalog record */ }
+    try {
+      const full = await giftsApi.detail(gift.slug || giftKey(gift));
+      if (requestId === detailRequestRef.current) setSelected(full);
+    } catch {
+      // Keep cached catalog entry on transient detail fetch error.
+    }
+  };
+
+  const handleToggleFavorite = async (gift: GiftRecord) => {
+    try {
+      const next = await giftsStore.toggleFavorite(gift);
+      if (selected && giftKey(selected) === giftKey(gift)) {
+        setSelected((prev) => (prev ? { ...prev, isFavorited: next } : prev));
+      }
+    } catch (err: unknown) {
+      const msg = getGiftErrorMessage(err, "Could not update favorites.");
+      showGiftDialog("Favorites", msg);
+    }
+  };
+
+  const claimBonus = async () => {
+    if (!wallet?.canClaimDailyBonus || claiming) return;
+    setClaiming(true);
+    try {
+      const res = await giftsStore.claimDailyBonus();
+      showGiftDialog("Bonus claimed", res.message || `Added ${res.claimedAmount} Coins.`);
+    } catch (err: unknown) {
+      const msg = getGiftErrorMessage(err, "Could not claim the daily bonus.");
+      showGiftDialog("Daily bonus", msg);
+    } finally {
+      setClaiming(false);
+    }
   };
 
   const executeSendGift = async () => {
-    if (!selected || !selectedRecipientId || sendingGift || sendingGiftRef.current) return;
-    const balance = wallet?.balance ?? null;
+    if (!selected || !selectedRecipientId || sendingGift || sendingGiftRef.current) {
+      return;
+    }
+    if (selected.isActive === false) {
+      showGiftDialog("Unavailable", "This gift is currently unavailable.");
+      return;
+    }
+    const balance = wallet?.availableBalance ?? wallet?.balance ?? null;
     if (balance === null) {
-      Alert.alert("Wallet", "Wait for your wallet balance to load.");
+      showGiftDialog("Balance unavailable", "Wait for your balance to load.");
       return;
     }
     if (selected.coinPrice > balance) {
-      Alert.alert("Insufficient coins", `This gift costs ${selected.coinPrice} coins, and your balance is ${balance}.`);
+      setDialog({ title: "Insufficient Coins", message: `This gift costs ${selected.coinPrice} Coins. Your available balance is ${balance} Coins.`, tone: "warning", gift: { name: selected.name, price: selected.coinPrice, icon: selected.icon } });
       return;
     }
+
     sendingGiftRef.current = true;
     setSendingGift(true);
     const sig = `${giftKey(selected)}:${selectedRecipientId}:${personalNote.trim()}`;
@@ -315,7 +472,7 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
     pendingSendKeyRef.current = { sig, key };
 
     try {
-      const result = await giftsApi.send({
+      await giftsStore.sendGift({
         recipientId: selectedRecipientId,
         giftId: selected.id || selected._id || selected.slug,
         giftSlug: selected.slug,
@@ -324,227 +481,1482 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
         idempotencyKey: key,
       });
       pendingSendKeyRef.current = null;
-      setWallet(await giftsApi.wallet());
-      if (result.transaction) {
-        setTransactions((prev) => [result.transaction, ...prev]);
-      }
-      const targetUser = contacts.find((c) => c.id === selectedRecipientId);
-      Alert.alert("Gift sent", `Sent ${selected.name} to ${targetUser?.fullName || "your contact"}!`);
+      const recipient = contacts.find((c) => c.id === selectedRecipientId);
+      setDialog({ title: "Gift Sent!", message: "Your gift is on its way.", tone: "success", gift: { name: selected.name, icon: selected.icon }, recipient: recipient?.fullName || recipient?.username || "your contact" });
+      detailRequestRef.current += 1;
       setSelected(null);
       setPersonalNote("");
-    } catch (error: any) {
-      Alert.alert("Send gift", error?.response?.data?.message || "Could not send this gift.");
+    } catch (err: unknown) {
+      const msg = getGiftErrorMessage(err, "Could not send this gift. Check your balance and try again.");
+      showGiftDialog("Gift sending failed", msg);
     } finally {
       sendingGiftRef.current = false;
       setSendingGift(false);
     }
   };
 
-  const confirmStoreGiftSend = () => {
+  const confirmSendGift = () => {
     if (!selected || sendingGift) return;
+    if (selected.isActive === false) {
+      showGiftDialog("Unavailable", "This gift is currently unavailable.");
+      return;
+    }
     if (!selectedRecipientId) {
-      Alert.alert("Select recipient", "Choose a contact to send this gift to.");
+      setDialog({ title: "Select Recipient", message: "Choose a contact to receive this gift.", tone: "info", gift: { name: selected.name, price: selected.coinPrice, icon: selected.icon } });
       return;
     }
-    const balance = wallet?.balance ?? 0;
+    const balance = wallet?.availableBalance ?? wallet?.balance ?? null;
+    if (balance === null) {
+      showGiftDialog("Balance unavailable", "Your coin balance is still loading.");
+      return;
+    }
     if (selected.coinPrice > balance) {
-      Alert.alert("Insufficient coins", `This gift costs ${selected.coinPrice} coins. Your balance is ${balance}.`);
+      setDialog({ title: "Insufficient Coins", message: `This gift costs ${selected.coinPrice} Coins. Your available balance is ${balance} Coins.`, tone: "warning", gift: { name: selected.name, price: selected.coinPrice, icon: selected.icon } });
       return;
     }
-    const targetUser = contacts.find((c) => c.id === selectedRecipientId);
-    Alert.alert(
-      "Confirm purchase",
-      `Send ${selected.name} to ${targetUser?.fullName || "this contact"} for ${selected.coinPrice} Coins? Remaining balance: ${balance - selected.coinPrice} Coins.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Confirm & Send", onPress: () => void executeSendGift() },
-      ],
+    const recipient = contacts.find((c) => c.id === selectedRecipientId);
+    setDialog({ title: "Confirm Gift", message: `Send this gift for ${selected.coinPrice} Coins?`, tone: "confirm", gift: { name: selected.name, price: selected.coinPrice, icon: selected.icon }, recipient: recipient?.fullName || recipient?.username || "this contact", actions: [{ label: "Cancel", kind: "secondary" }, { label: "Send Gift", onPress: () => void executeSendGift() }] });
+  };
+
+  const renderGiftCard = (
+    gift: GiftRecord,
+    opts?: { tag?: string; cardWidth?: number },
+  ) => {
+    const key = giftKey(gift);
+    const isFav = favoriteIds.has(key) || Boolean(gift.isFavorited);
+    const unavailable = gift.isActive === false;
+    const tone = rarityTone(gift.rarity, p, colors);
+    const tag =
+      opts?.tag ||
+      (gift.isLimitedEdition
+        ? "Limited"
+        : gift.isAnimated
+          ? "Animated"
+          : gift.isNewArrival
+            ? "New"
+            : "");
+
+    return (
+      <View
+        key={key}
+        style={[
+          s.giftCard,
+          { width: opts?.cardWidth ?? gridCardWidth },
+          unavailable && { opacity: 0.6 },
+        ]}
+      >
+        <Pressable
+          onPress={() => void openDetail(gift)}
+          style={s.giftCardBody}
+          accessibilityRole="button"
+          accessibilityLabel={`${gift.name}, ${gift.coinPrice} Coins`}
+        >
+          <View style={s.giftArtBox}>
+            <GiftArtwork sourceUri={imageUrl(gift.image)} style={s.giftImage} fallbackStyle={s.giftEmoji} fallback={gift.icon || "🎁"} />
+          </View>
+
+          <SairaText style={s.giftName} numberOfLines={1}>
+            {gift.name}
+          </SairaText>
+
+          <View style={s.giftPriceRow}>
+            <Ionicons name="disc-outline" size={12} color={p.primary} />
+            <SairaText style={s.giftPrice}>{gift.coinPrice}</SairaText>
+          </View>
+
+          {gift.rarity || tag ? (
+            <View
+              style={[
+                s.giftTagPill,
+                { backgroundColor: alpha(tone, 0.12) },
+              ]}
+            >
+              <SairaText style={[s.giftTagText, { color: tone }]} numberOfLines={1}>
+                {unavailable ? "Unavailable" : tag || prettyRarity(gift.rarity)}
+              </SairaText>
+            </View>
+          ) : null}
+        </Pressable>
+
+        <Pressable
+          onPress={() => void handleToggleFavorite(gift)}
+          hitSlop={8}
+          style={s.favoriteBtn}
+          accessibilityRole="button"
+          accessibilityLabel={isFav ? "Remove favorite" : "Add favorite"}
+        >
+          <Ionicons
+            name={isFav ? "heart" : "heart-outline"}
+            size={16}
+            color={isFav ? p.danger : p.muted}
+          />
+        </Pressable>
+      </View>
     );
   };
 
-  const renderGift = (gift: GiftRecord) => {
-    const favorite = favorites.some((g) => giftKey(g) === giftKey(gift)) || Boolean(gift.isFavorited);
-    const tag = gift.isLimitedEdition ? "Limited" : gift.isNewArrival ? "New" : gift.isAnimated ? "Animated" : "";
-    return <View key={giftKey(gift)} style={s.giftCard}>
-      <Pressable onPress={() => void openDetail(gift)} style={s.giftOpen} accessibilityRole="button" accessibilityLabel={`${gift.name}, ${gift.coinPrice} coins`}>
-        {gift.image ? <Image source={{ uri: imageUrl(gift.image) }} style={s.giftImage} contentFit="contain" /> : <SairaText style={s.giftEmoji}>{gift.icon || "🎁"}</SairaText>}
-        <SairaText style={s.giftName} numberOfLines={1}>{gift.name}</SairaText>
-        <SairaText style={s.price}>◉ {gift.coinPrice}</SairaText>
-        {!!tag && <SairaText style={s.giftTag}>{tag}</SairaText>}
-      </Pressable>
-      <Pressable onPress={() => void toggleFavorite(gift)} style={s.favorite} accessibilityRole="button" accessibilityLabel={favorite ? "Remove favorite" : "Add favorite"}>
-        <Ionicons name={favorite ? "heart" : "heart-outline"} color={favorite ? p.danger : p.muted} size={19} />
-      </Pressable>
-    </View>;
-  };
-
-  const tabs: {key: Tab; title: string}[] = [
-    {key:"store", title:"Store"}, {key:"wallet", title:"Wallet"}, {key:"sent", title:"Sent"}, {key:"received", title:"Received"}, {key:"favorites", title:"Saved"},
-  ];
-
-  return <Screen>
-    <View style={s.header}>
-      <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Go back" style={s.iconButton}><Ionicons name="arrow-back" size={21} color={p.text} /></Pressable>
-      <View style={{flex:1}}><SairaText style={s.title}>{tab === "wallet" ? "Wallets" : "Gift Store"}</SairaText><SairaText style={s.subtitle}>{tab === "wallet" ? "Balance, daily bonus and transactions" : "Gifts, coins and your collection"}</SairaText></View>
-      <Pressable onPress={() => changeTab("wallet")} style={s.balanceButton} accessibilityRole="button" accessibilityLabel={`Wallet balance ${wallet?.balance ?? "loading"}`}><SairaText style={s.balance}>◉ {wallet?.balance ?? "—"}</SairaText></Pressable>
+  const renderStoreSkeleton = () => (
+    <View>
+      <View style={s.skeletonGrid}>
+        {[0, 1, 2, 3, 4, 5].map((idx) => (
+          <View key={idx} style={[s.skeletonCard, { width: gridCardWidth }]}>
+            <SkeletonBlock style={s.skeletonArt} baseColor={p.surface} shimmerColor={alpha(p.text, 0.08)} />
+            <SkeletonBlock style={s.skeletonLineWide} baseColor={p.surface} shimmerColor={alpha(p.text, 0.08)} />
+            <SkeletonBlock style={s.skeletonLineShort} baseColor={p.surface} shimmerColor={alpha(p.text, 0.08)} />
+          </View>
+        ))}
+      </View>
     </View>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabRow}>
-      {tabs.map((item) => <Pressable key={item.key} onPress={() => changeTab(item.key)} style={[s.tab, tab === item.key && s.activeTab]}><SairaText style={[s.tabText, tab === item.key && s.activeTabText]}>{item.title}</SairaText></Pressable>)}
-    </ScrollView>
-    <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={p.primary} colors={[p.primary]} />} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" onScroll={({nativeEvent}) => { const {contentOffset, contentSize, layoutMeasurement} = nativeEvent; if (tab === "store" && contentOffset.y + layoutMeasurement.height > contentSize.height - 320) void loadMore(); }} scrollEventThrottle={300}>
-      {!!loadError && <View style={s.errorCard}>
-        <SairaText style={s.errorText}>{loadError}</SairaText>
-        <Pressable onPress={() => void refresh()} style={s.retryBtn}><SairaText style={s.retryBtnText}>Retry</SairaText></Pressable>
-      </View>}
-      {tab === "store" && <>
-        <View style={s.searchBox}><Ionicons name="search" size={18} color={p.muted}/><SairaTextInput value={search} onChangeText={setSearch} placeholder="Search gifts" placeholderTextColor={p.muted} style={s.searchInput} returnKeyType="search" /></View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.sortRow}>
-          {[{key:"default",label:"Recommended"},{key:"trending",label:"Trending"},{key:"popular",label:"Popular"},{key:"cheapest",label:"Lowest price"},{key:"expensive",label:"Highest price"},{key:"newest",label:"Newest"}].map((choice) => <Pressable key={choice.key} onPress={() => setSortBy(choice.key)} style={[s.sortChip,sortBy===choice.key&&s.sortChipActive]}><SairaText style={[s.sortText,sortBy===choice.key&&s.sortTextActive]}>{choice.label}</SairaText></Pressable>)}
-        </ScrollView>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.categoryRow}>
-          <CategoryChip label="All" selected={!selectedCategory} onPress={() => setSelectedCategory("")} style={s} />
-          {categories.map((item) => <CategoryChip key={item.id} label={`${item.name}${item.itemCount ?? item.count ? ` · ${item.itemCount ?? item.count}` : ""}`} selected={selectedCategory === item.id} onPress={() => setSelectedCategory(item.id)} style={s}/>) }
-        </ScrollView>
-        {!search && !selectedCategory && Object.entries(featured).filter(([, gifts]) => gifts?.length).map(([name, gifts]) => <View key={name}>
-          <SairaText style={s.sectionTitle}>{name.replace(/([A-Z])/g," $1")}</SairaText><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.featuredRow}>{gifts.slice(0,8).map(renderGift)}</ScrollView>
-        </View>)}
-        <SairaText style={s.sectionTitle}>All gifts</SairaText>
-        <View style={s.grid}>{visibleCatalog.map(renderGift)}</View>
-        {loading && <ActivityIndicator color={p.primary} style={{marginVertical:16}}/>}
-        {!loading && visibleCatalog.length === 0 && <Empty label="No gifts found" text="Try another search or category." style={s}/>}
-        {hasMore && <Pressable onPress={() => void loadMore()} style={s.loadMore}><SairaText style={s.loadMoreText}>Load more gifts</SairaText></Pressable>}
-      </>}
-      {tab === "wallet" && <>
-        <View style={s.walletCard}>
-          <SairaText style={s.walletLabel}>AVAILABLE BALANCE ({wallet?.currency || "COINS"})</SairaText>
-          <SairaText style={s.walletAmount}>◉ {wallet ? (wallet.availableBalance ?? wallet.balance).toLocaleString() : "—"}</SairaText>
-          <View style={s.walletStats}>
-            <SairaText style={s.stat}>Credits {wallet?.totalCredits ?? wallet?.totalReceived ?? 0}</SairaText>
-            <SairaText style={s.stat}>Debits {wallet?.totalDebits ?? wallet?.totalSpent ?? 0}</SairaText>
-            <SairaText style={s.stat}>Gift Credits {wallet?.totalReceived ?? 0}</SairaText>
+  );
+
+  const renderStoreHeader = () => (
+    <View>
+      {!!error && (
+        <>
+          <Gap size={16} />
+          <Banner tone="danger" text={error} sairaOnly />
+          <View style={s.retryWrap}>
+            <ActionButton
+              label="Try again"
+              icon="arrow-redo-outline"
+              variant="ghost"
+              onPress={() => void giftsStore.ensureBaseLoaded({ ...baseQueryRef.current, force: true })}
+            />
           </View>
-        </View>
-        <View style={s.bonusCard}><View style={{flex:1}}><SairaText style={s.cardTitle}>Daily bonus</SairaText><SairaText style={s.subtitle}>{wallet?.canClaimDailyBonus ? "Your daily coins are ready to claim." : wallet?.nextClaimAvailableAt ? `Available ${new Date(wallet.nextClaimAvailableAt).toLocaleString()}` : "Not available yet."}</SairaText></View><Pressable disabled={!wallet?.canClaimDailyBonus || claiming} onPress={() => void claim()} style={[s.claimButton, (!wallet?.canClaimDailyBonus || claiming) && {opacity:.55}]}>{claiming ? <ActivityIndicator color={p.onPrimary}/> : <SairaText style={s.claimText}>Claim</SairaText>}</Pressable></View>
-        <View style={s.rechargeCard}>
-          <Ionicons name="information-circle-outline" size={18} color={p.muted} />
-          <View style={{flex:1}}>
-            <SairaText style={s.listTitle}>Paid coin recharge unavailable</SairaText>
-            <SairaText style={s.subtitle}>External payment orders are not integrated yet. Earn Coins from daily bonuses, received gifts, and admin credits.</SairaText>
+        </>
+      )}
+
+      {!search && !selectedCategory && featuredLoading && !featuredList.length && (
+        <>
+          <SectionTitle title="Featured gifts" icon="sparkles-outline" sairaOnly />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.featuredRow}>
+            {[0, 1, 2].map((idx) => <View key={idx} style={[s.skeletonCard, { width: Math.max(gridCardWidth, 108) }]}>
+              <SkeletonBlock style={s.skeletonArt} baseColor={p.surface} shimmerColor={alpha(p.text, 0.08)} />
+              <SkeletonBlock style={s.skeletonLineWide} baseColor={p.surface} shimmerColor={alpha(p.text, 0.08)} />
+              <SkeletonBlock style={s.skeletonLineShort} baseColor={p.surface} shimmerColor={alpha(p.text, 0.08)} />
+            </View>)}
+          </ScrollView>
+        </>
+      )}
+      {(!search && !selectedCategory && featuredList.length > 0) && (
+            <>
+              <SectionTitle
+                title="Featured gifts"
+                icon="sparkles-outline"
+                hint={`${featuredList.length} picks`}
+                sairaOnly
+              />
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={s.featuredRow}
+              >
+                {featuredList.slice(0, 8).map(({ gift, tag }) =>
+                  renderGiftCard(gift, { tag, cardWidth: Math.max(gridCardWidth, 108) }),
+                )}
+              </ScrollView>
+            </>
+          )}
+
+          {categoriesLoading && !categories.length && <><Gap size={20} /><SectionTitle title="Categories" icon="pricetags-outline" sairaOnly /><View style={s.skeletonChips}>{[78, 92, 84, 74].map((w, i) => <SkeletonBlock key={i} style={[s.skeletonChip, { width: w }]} baseColor={p.surface} shimmerColor={alpha(p.text, 0.08)} />)}</View></>}
+          {categories.length > 0 && (
+            <>
+              <Gap size={20} />
+              <SectionTitle
+                title="Categories"
+                icon="pricetags-outline"
+                hint={`${categories.length}`}
+                sairaOnly
+              />
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={s.chipScrollRow}
+              >
+                <Pressable
+                  onPress={() => setSelectedCategory("")}
+                  style={[s.filterChip, !selectedCategory && s.filterChipActive]}
+                  accessibilityRole="button"
+                >
+                  <Ionicons
+                    name="apps-outline"
+                    size={14}
+                    color={!selectedCategory ? p.onPrimary : p.primary}
+                  />
+                  <SairaText
+                    style={[
+                      s.filterChipText,
+                      !selectedCategory && s.filterChipTextActive,
+                    ]}
+                  >
+                    All
+                  </SairaText>
+                </Pressable>
+                {categories.map((cat: GiftCategory) => {
+                  const active = selectedCategory === cat.id;
+                  const count = cat.itemCount ?? cat.count;
+                  return (
+                    <Pressable
+                      key={cat.id}
+                      onPress={() =>
+                        setSelectedCategory((prev) => (prev === cat.id ? "" : cat.id))
+                      }
+                      style={[s.filterChip, active && s.filterChipActive]}
+                      accessibilityRole="button"
+                    >
+                      <Ionicons
+                        name={categoryIconName(cat.name)}
+                        size={14}
+                        color={active ? p.onPrimary : p.primary}
+                      />
+                      <SairaText
+                        style={[
+                          s.filterChipText,
+                          active && s.filterChipTextActive,
+                        ]}
+                      >
+                        {cat.name}
+                        {count ? ` (${count})` : ""}
+                      </SairaText>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </>
+          )}
+
+          <Gap size={20} />
+          <SectionTitle
+            title="All gifts"
+            icon="gift-outline"
+            hint={
+              catalogLoading
+                ? "Updating"
+                : `${visibleCatalog.length} ${visibleCatalog.length === 1 ? "gift" : "gifts"}`
+            }
+            sairaOnly
+          />
+
+          <View style={s.searchBox}>
+            <Ionicons name="search-outline" size={18} color={p.muted} />
+            <SairaTextInput
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Search gifts by name or category"
+              placeholderTextColor={p.muted}
+              style={s.searchInput}
+              returnKeyType="search"
+            />
+            {!!search && (
+              <Pressable
+                onPress={() => setSearch("")}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
+              >
+                <Ionicons name="close-circle" size={18} color={p.muted} />
+              </Pressable>
+            )}
           </View>
-        </View>
-        <SairaText style={s.sectionTitle}>Transactions</SairaText>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.sortRow}>
-          {([
-            {key:"all",label:"All"},
-            {key:"credits",label:"Credits"},
-            {key:"debits",label:"Debits"},
-            {key:"gift_sent",label:"Purchases"},
-            {key:"bonus",label:"Bonuses"},
-            {key:"refund",label:"Refunds"},
-          ] as {key:TxFilter;label:string}[]).map((choice) => (
-            <Pressable
-              key={choice.key}
-              onPress={() => {
-                setTxFilter(choice.key);
-                void loadTab("wallet", choice.key).catch((e:any)=>setLoadError(e?.response?.data?.message || "Could not filter transactions."));
-              }}
-              style={[s.sortChip, txFilter === choice.key && s.sortChipActive]}
-            >
-              <SairaText style={[s.sortText, txFilter === choice.key && s.sortTextActive]}>{choice.label}</SairaText>
-            </Pressable>
-          ))}
-        </ScrollView>
-        {transactions.map((tx) => <TransactionRow key={tx.id} tx={tx} onPress={() => setSelectedTx(tx)} style={s}/>)}
-        {!transactions.length && !loading && <Empty label="No transactions yet" text="Wallet activity will appear here." style={s}/>}
-        {historyHasMore && <Pressable onPress={() => void loadMoreHistory()} style={s.loadMore}><SairaText style={s.loadMoreText}>Load more transactions</SairaText></Pressable>}
-      </>}
-      {(tab === "sent" || tab === "received") && <>
-        <SairaText style={s.sectionTitle}>{tab === "sent" ? "Gifts you sent" : "Gifts you received"}</SairaText>
-        {items.map((item) => <HistoryRow key={item.id} item={item} kind={tab} style={s}/>)}
-        {!items.length && !loading && <Empty label={tab === "sent" ? "No gifts sent" : "No gifts received"} text="Your gift history will appear here." style={s}/>}
-        {historyHasMore && <Pressable onPress={() => void loadMoreHistory()} style={s.loadMore}><SairaText style={s.loadMoreText}>Load more gifts</SairaText></Pressable>}
-      </>}
-      {tab === "favorites" && <>
-        <SairaText style={s.sectionTitle}>Favorite gifts</SairaText><View style={s.grid}>{favorites.map(renderGift)}</View>
-        {!favorites.length && <Empty label="No saved gifts" text="Tap a heart on any gift to save it here." style={s}/>}
-      </>}
-      <Pressable onPress={() => void refresh()} style={s.refreshButton} accessibilityRole="button"><Ionicons name="refresh" size={16} color={p.primary}/><SairaText style={s.refreshText}>{refreshing ? "Refreshing…" : "Refresh"}</SairaText></Pressable>
-    </ScrollView>
-    {selected && <View style={s.detailOverlay}><Pressable style={StyleSheet.absoluteFill} onPress={() => !sendingGift && setSelected(null)}/><ScrollView contentContainerStyle={s.detailScroll}><View style={s.detailCard}>
-      <Pressable onPress={() => !sendingGift && setSelected(null)} style={s.detailClose}><Ionicons name="close" size={20} color={p.text}/></Pressable>
-      {selected.image ? <Image source={{uri:imageUrl(selected.image)}} style={s.detailImage} contentFit="contain"/> : <SairaText style={s.detailEmoji}>{selected.icon || "🎁"}</SairaText>}
-      <SairaText style={s.detailTitle}>{selected.name}</SairaText><SairaText style={s.detailMeta}>{selected.category || ""}{selected.rarity ? ` · ${selected.rarity}` : ""} · ◉ {selected.coinPrice}</SairaText>
-      {typeof selected.isActive === "boolean" && <SairaText style={[s.detailDescription,{color:selected.isActive?colors.success:p.danger}]}>{selected.isActive ? "Available" : "Unavailable"}</SairaText>}
-      <SairaText style={s.detailDescription}>{selected.description || ""}</SairaText>
-      <View style={s.recipientSection}>
-        <SairaText style={s.recipientLabel}>Send to contact</SairaText>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.recipientRow}>
-          {contacts.map((c) => {
-            const active = selectedRecipientId === c.id;
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={s.chipScrollRow}
+          >
+            {SORT_OPTIONS.map((choice) => {
+              const active = sortBy === choice.key;
+              return (
+                <Pressable
+                  key={choice.key}
+                  onPress={() => setSortBy(choice.key)}
+                  style={[s.sortChip, active && s.sortChipActive]}
+                  accessibilityRole="button"
+                >
+                  <SairaText
+                    style={[s.sortChipText, active && s.sortChipTextActive]}
+                  >
+                    {choice.label}
+                  </SairaText>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+    </View>
+  );
+
+  return (
+    <SafeAreaView style={settingsStyles.safe} edges={["top"]}>
+      <StatusBar style={p.isDarkBg ? "light" : "dark"} />
+
+      <ScreenHeader
+        sairaOnly
+        icon={tab === "wallet" ? "wallet-outline" : "gift-outline"}
+        title={tab === "wallet" ? "Wallets" : "Gift Store"}
+        subtitle={
+          tab === "wallet"
+            ? "Balance, bonuses and transactions"
+            : "Browse gifts and send with Coins"
+        }
+        onBack={goBack}
+        right={tab === "wallet" ? (
+            <HeaderPill
+              icon="wallet-outline"
+              label={
+                wallet
+                  ? `${(wallet.availableBalance ?? wallet.balance).toLocaleString()}`
+                  : "—"
+              }
+              color={wallet ? p.primary : p.muted}
+              accessibilityLabel={`Wallet balance ${wallet?.balance ?? "unavailable"} Coins`}
+            />
+          ) : undefined}
+      />
+
+      {/* Segment-style tab strip matching Account & Security surfaces */}
+      <View style={s.tabBarWrap}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={s.tabBarRow}
+        >
+          {visibleTabs.map((item) => {
+            const active = tab === item.key;
             return (
-              <Pressable key={c.id} onPress={() => setSelectedRecipientId(c.id)} style={[s.recipientChip, active && s.recipientChipActive]}>
-                <SairaText style={[s.recipientChipText, active && s.recipientChipTextActive]} numberOfLines={1}>{c.fullName || c.username}</SairaText>
+              <Pressable
+                key={item.key}
+                onPress={() => changeTab(item.key)}
+                style={[s.tabItem, active && s.tabItemActive]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+              >
+                <Ionicons
+                  name={item.icon}
+                  size={15}
+                  color={active ? p.text : p.muted}
+                />
+                <SairaText
+                  style={[
+                    s.tabItemText,
+                    active && { color: p.text, fontFamily: fonts.semiBold },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {item.label}
+                </SairaText>
               </Pressable>
             );
           })}
-          {!contacts.length && <SairaText style={s.subtitle}>No contacts found yet.</SairaText>}
         </ScrollView>
-        <SairaTextInput
-          value={personalNote}
-          onChangeText={setPersonalNote}
-          placeholder="Add a personal greeting (optional)"
-          placeholderTextColor={p.muted}
-          maxLength={160}
-          style={s.noteInput}
+      </View>
+
+      {tab === "store" ? (
+        <FlatList
+          key={`store-cols-${numColumns}`}
+          data={catalogLoading && !catalog.length ? [] : visibleCatalog}
+          keyExtractor={(item) => giftKey(item)}
+          numColumns={numColumns}
+          columnWrapperStyle={s.gridRow}
+          contentContainerStyle={[
+            settingsStyles.content,
+            s.compactContent,
+          ]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          ListHeaderComponent={renderStoreHeader()}
+          renderItem={({ item }) => renderGiftCard(item)}
+          onEndReachedThreshold={0.4}
+          onEndReached={() => {
+            if (hasMore && !loadingMore && !catalogLoading) {
+              void giftsStore.queryCatalog({
+                category: selectedCategory,
+                search,
+                sortBy,
+                page: page + 1,
+                append: true,
+              });
+            }
+          }}
+          ListEmptyComponent={
+            catalogLoading ? <View style={s.catalogLoadingSkeleton}>{renderStoreSkeleton()}</View> : (
+              <SettingsGroup compact>
+                <Setting
+                  sairaOnly
+                  icon="gift-outline"
+                  label="No gifts found"
+                  sub="Adjust your search or select another category to view more gifts."
+                  last
+                />
+              </SettingsGroup>
+            )
+          }
+          ListFooterComponent={
+            <>
+              {loadingMore ? (
+                <View style={[s.skeletonGrid, { marginTop: 14 }]}>
+                  {[0, 1, 2].map((idx) => (
+                    <View key={idx} style={[s.skeletonCard, { width: gridCardWidth }]}>
+                      <SkeletonBlock style={s.skeletonArt} baseColor={p.surface} shimmerColor={alpha(p.text, 0.08)} />
+                      <SkeletonBlock style={s.skeletonLineWide} baseColor={p.surface} shimmerColor={alpha(p.text, 0.08)} />
+                      <SkeletonBlock style={s.skeletonLineShort} baseColor={p.surface} shimmerColor={alpha(p.text, 0.08)} />
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+            </>
+          }
         />
-      </View>
-      {wallet && selected.coinPrice > wallet.balance ? (
-        <View style={s.insufficientRow}>
-          <SairaText style={s.insufficientText}>Need {selected.coinPrice - wallet.balance} more Coins.</SairaText>
-          {wallet.canClaimDailyBonus ? (
-            <Pressable onPress={() => void claim()} disabled={claiming} style={s.inlineClaimBtn}>
-              <SairaText style={s.inlineClaimText}>{claiming ? "Claiming..." : "Claim +100 Bonus"}</SairaText>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
-      <Pressable onPress={() => void toggleFavorite(selected)} style={s.detailFavorite}><Ionicons name={selected.isFavorited ? "heart" : "heart-outline"} size={18} color={p.primary}/><SairaText style={s.detailFavoriteText}>{selected.isFavorited ? "Remove from favorites" : "Add to favorites"}</SairaText></Pressable>
-      <Pressable
-        onPress={confirmStoreGiftSend}
-        disabled={sendingGift || (wallet !== null && selected.coinPrice > wallet.balance)}
-        style={[s.detailSend, (sendingGift || (wallet !== null && selected.coinPrice > wallet.balance)) && {opacity:.55}]}
+      ) : (
+        <ScrollView
+          contentContainerStyle={[settingsStyles.content, s.compactContent]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          onScroll={(event) => {
+            if (tab !== "sent" && tab !== "received") return;
+            const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+            const nearBottom = contentOffset.y + layoutMeasurement.height >= contentSize.height - 200;
+            const hasMoreHistory = tab === "sent" ? sentHasMore : receivedHasMore;
+            if (!nearBottom || !hasMoreHistory || loadingMore || historyPageLoadingRef.current) return;
+
+            historyPageLoadingRef.current = true;
+            void giftsStore.loadHistoryTab(tab, {
+              page: (tab === "sent" ? sentPage : receivedPage) + 1,
+              append: true,
+            }).finally(() => {
+              historyPageLoadingRef.current = false;
+            });
+          }}
+          scrollEventThrottle={200}
+        >
+          {!!error && (
+            <>
+              <Banner tone="danger" text={error} sairaOnly />
+              <Gap size={12} />
+            </>
+          )}
+
+          {tab === "wallet" && (
+            <>
+              <SectionTitle
+                title="Balance overview"
+                icon="wallet-outline"
+                hint={wallet?.currency || "Coins"}
+                sairaOnly
+              />
+              <SettingsGroup compact>
+                <Setting
+                  sairaOnly
+                  icon="wallet-outline"
+                  label="Available balance"
+                  sub="Ready to spend on gifts and marketplace items"
+                  right={
+                    <HeaderPill
+                      icon="disc-outline"
+                      label={
+                        wallet
+                          ? `${(wallet.availableBalance ?? wallet.balance).toLocaleString()} Coins`
+                          : "Checking"
+                      }
+                      color={wallet ? p.primary : p.muted}
+                    />
+                  }
+                />
+                <Setting
+                  sairaOnly
+                  icon="arrow-down-circle-outline"
+                  label="Total credits"
+                  sub="Bonuses, received gifts and wallet credits"
+                  right={
+                    <HeaderPill
+                      icon="add-circle-outline"
+                      label={`${wallet?.totalCredits ?? wallet?.totalReceived ?? 0}`}
+                      color={SUCCESS}
+                    />
+                  }
+                />
+                <Setting
+                  sairaOnly
+                  icon="arrow-up-circle-outline"
+                  label="Total debits"
+                  sub="Coins spent across gifts"
+                  right={
+                    <HeaderPill
+                      icon="remove-circle-outline"
+                      label={`${wallet?.totalDebits ?? wallet?.totalSpent ?? 0}`}
+                      color={p.muted}
+                    />
+                  }
+                />
+                <Setting
+                  sairaOnly
+                  icon="gift-outline"
+                  label="Gift credits earned"
+                  sub="Value from gifts sent to you"
+                  right={
+                    <HeaderPill
+                      icon="sparkles-outline"
+                      label={`${wallet?.totalReceived ?? 0}`}
+                      color={WARN}
+                    />
+                  }
+                  last
+                />
+              </SettingsGroup>
+
+              <Gap size={20} />
+              <SectionTitle
+                title="Daily reward"
+                icon="gift-outline"
+                sairaOnly
+              />
+              <SettingsGroup compact>
+                <Setting
+                  sairaOnly
+                  icon="sunny-outline"
+                  label="Daily coin bonus"
+                  sub={
+                    wallet?.canClaimDailyBonus
+                      ? "Your daily bonus is ready to claim now."
+                      : wallet?.nextClaimAvailableAt
+                        ? `Next claim ${new Date(wallet.nextClaimAvailableAt).toLocaleString()}`
+                        : "Already claimed for today."
+                  }
+                  last
+                >
+                  <View style={{ marginTop: 10 }}>
+                    <ActionButton
+                      label={
+                        wallet?.canClaimDailyBonus
+                          ? "Claim daily bonus"
+                          : "Bonus claimed"
+                      }
+                      icon="gift-outline"
+                      loading={claiming}
+                      disabled={!wallet?.canClaimDailyBonus || claiming}
+                      onPress={() => void claimBonus()}
+                    />
+                  </View>
+                </Setting>
+              </SettingsGroup>
+
+              <Gap size={16} />
+              <Banner
+                tone="info"
+                sairaOnly
+                text="Paid coin recharge is not enabled yet. Earn Coins from daily bonuses, received gifts, and admin credits."
+              />
+
+              <Gap size={20} />
+              <SectionTitle
+                title="Transactions"
+                icon="receipt-outline"
+                hint={transactions.length ? `${transactions.length}` : undefined}
+                sairaOnly
+              />
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={s.chipScrollRow}
+              >
+                {TX_FILTERS.map((choice) => {
+                  const active = txFilter === choice.key;
+                  return (
+                    <Pressable
+                      key={choice.key}
+                      onPress={() => {
+                        setTxFilter(choice.key);
+                        void giftsStore.loadWalletTab({ txType: choice.key });
+                      }}
+                      style={[s.sortChip, active && s.sortChipActive]}
+                    >
+                      <SairaText
+                        style={[s.sortChipText, active && s.sortChipTextActive]}
+                      >
+                        {choice.label}
+                      </SairaText>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+
+              {tabLoading && !transactions.length ? (
+                <SettingsGroup compact>
+                  {[0, 1, 2].map((i) => (
+                    <View
+                      key={i}
+                      style={[s.skeletonListRow, i < 2 && s.rowDivider]}
+                    >
+                      <View style={s.skeletonIconTile} />
+                      <View style={{ flex: 1, gap: 6 }}>
+                        <View style={s.skeletonLineWide} />
+                        <View style={s.skeletonLineShort} />
+                      </View>
+                    </View>
+                  ))}
+                </SettingsGroup>
+              ) : transactions.length === 0 ? (
+                <SettingsGroup compact>
+                  <Setting
+                    sairaOnly
+                    icon="receipt-outline"
+                    label="No transactions yet"
+                    sub="Wallet credits, bonuses, and gift purchases will appear here."
+                    last
+                  />
+                </SettingsGroup>
+              ) : (
+                <SettingsGroup compact>
+                  {transactions.map((tx, idx) => {
+                    const isCredit = [
+                      "bonus",
+                      "admin_credit",
+                      "gift_received",
+                      "refund",
+                    ].includes(tx.type);
+                    const metaParts = [
+                      tx.status,
+                      tx.reference,
+                      tx.createdAt
+                        ? new Date(tx.createdAt).toLocaleDateString()
+                        : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ");
+                    return (
+                      <Setting
+                        key={tx.id || tx._id || idx}
+                        sairaOnly
+                        icon={
+                          isCredit
+                            ? "arrow-down-outline"
+                            : "arrow-up-outline"
+                        }
+                        tint={
+                          isCredit
+                            ? [SUCCESS, alpha(SUCCESS, 0.14)]
+                            : undefined
+                        }
+                        label={tx.giftName || tx.type.replace(/_/g, " ")}
+                        sub={`${metaParts}${Number.isFinite(tx.balanceAfter) ? ` · Bal ${tx.balanceAfter}` : ""}`}
+                        onPress={() => setSelectedTx(tx)}
+                        last={idx === transactions.length - 1}
+                        right={
+                          <SairaText
+                            style={[
+                              s.amountText,
+                              { color: isCredit ? SUCCESS : p.text },
+                            ]}
+                          >
+                            {isCredit ? "+" : "−"}
+                            {tx.amount}
+                          </SairaText>
+                        }
+                      />
+                    );
+                  })}
+                </SettingsGroup>
+              )}
+
+              {txHasMore && (
+                <View style={{ marginTop: 12 }}>
+                  <ActionButton
+                    label="Load more transactions"
+                    icon="chevron-down-outline"
+                    variant="ghost"
+                    loading={loadingMore}
+                    disabled={loadingMore}
+                    onPress={() =>
+                      void giftsStore.loadWalletTab({
+                        txType: txFilter,
+                        page: txPage + 1,
+                        append: true,
+                      })
+                    }
+                  />
+                </View>
+              )}
+            </>
+          )}
+
+          {(tab === "sent" || tab === "received") && (
+            <>
+              <SectionTitle
+                title={tab === "sent" ? "Gifts you sent" : "Gifts you received"}
+                icon={tab === "sent" ? "paper-plane-outline" : "gift-outline"}
+                sairaOnly
+              />
+              {(() => {
+                const list = tab === "sent" ? sentHistory : receivedHistory;
+                const hasMoreList =
+                  tab === "sent" ? sentHasMore : receivedHasMore;
+                if (tabLoading && !list.length) {
+                  return (
+                    <SettingsGroup compact>
+                      {[0, 1, 2].map((i) => (
+                        <View
+                          key={i}
+                          style={[s.skeletonListRow, i < 2 && s.rowDivider]}
+                        >
+                          <View style={s.skeletonIconTile} />
+                          <View style={{ flex: 1, gap: 6 }}>
+                            <View style={s.skeletonLineWide} />
+                            <View style={s.skeletonLineShort} />
+                          </View>
+                        </View>
+                      ))}
+                    </SettingsGroup>
+                  );
+                }
+                if (!list.length) {
+                  return (
+                    <SettingsGroup compact>
+                      <Setting
+                        sairaOnly
+                        icon="gift-outline"
+                        label={
+                          tab === "sent"
+                            ? "No gifts sent yet"
+                            : "No gifts received yet"
+                        }
+                        sub="Your sent and received gift history appears here automatically."
+                        last
+                      />
+                    </SettingsGroup>
+                  );
+                }
+                return (
+                  <>
+                    <SettingsGroup compact>
+                      {list.map((entry, idx) => {
+                        const g = entry.gift || ({} as GiftRecord);
+                        return (
+                          <Setting
+                            key={entry.id || idx}
+                            sairaOnly
+                            leading={
+                              <View style={s.historyLeading}>
+                                <GiftArtwork sourceUri={imageUrl(g.image)} style={s.historyImg} fallbackStyle={{ fontSize: 22 }} fallback={g.icon || "🎁"} />
+                              </View>
+                            }
+                            label={g.name || "Gift"}
+                            sub={[
+                              tab === "sent"
+                                ? `To ${entry.recipient?.fullName || "group"}`
+                                : `From ${entry.sender?.fullName || "someone"}`,
+                              entry.createdAt
+                                ? new Date(entry.createdAt).toLocaleDateString()
+                                : "",
+                              entry.personalMessage ? `“${entry.personalMessage}”` : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                            last={idx === list.length - 1}
+                            right={
+                              <HeaderPill
+                                icon="disc-outline"
+                                label={`${g.coinPrice ?? "—"}`}
+                              />
+                            }
+                          />
+                        );
+                      })}
+                    </SettingsGroup>
+                    {hasMoreList && loadingMore ? (
+                      <View style={{ alignItems: "center", paddingVertical: 16 }}>
+                        <ActivityIndicator size="small" color={p.primary} />
+                      </View>
+                    ) : null}
+                  </>
+                );
+              })()}
+            </>
+          )}
+
+          {tab === "favorites" && (
+            <>
+              <SectionTitle
+                title="Saved gifts"
+                icon="heart-outline"
+                hint={favorites.length ? `${favorites.length}` : undefined}
+                sairaOnly
+              />
+              {!favorites.length ? (
+                <SettingsGroup compact>
+                  <Setting
+                    sairaOnly
+                    icon="heart-outline"
+                    label="No saved gifts yet"
+                    sub="Tap the heart icon on any gift to bookmark it here."
+                    last
+                  />
+                </SettingsGroup>
+              ) : (
+                <View style={s.favoritesGrid}>
+                  {favorites.map((gift) => renderGiftCard(gift))}
+                </View>
+              )}
+            </>
+          )}
+        </ScrollView>
+      )}
+
+      {/* Gift Details Modal */}
+      <Modal
+        visible={Boolean(selected)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!sendingGift) {
+            detailRequestRef.current += 1;
+            setSelected(null);
+          }
+        }}
       >
-        {sendingGift ? <ActivityIndicator color={p.onPrimary} /> : <SairaText style={s.detailSendText}>{!selectedRecipientId ? "Select a contact to send" : `Send gift · ◉ ${selected.coinPrice}`}</SairaText>}
-      </Pressable>
-    </View></ScrollView></View>}
-    <Modal visible={Boolean(selectedTx)} transparent animationType="fade" onRequestClose={() => setSelectedTx(null)}>
-      <View style={s.detailOverlay}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => setSelectedTx(null)} />
-        {selectedTx && (
-          <View style={s.detailCard}>
-            <Pressable onPress={() => setSelectedTx(null)} style={s.detailClose}><Ionicons name="close" size={20} color={p.text}/></Pressable>
-            <SairaText style={s.detailTitle}>{selectedTx.giftName || selectedTx.type.replace(/_/g, " ")}</SairaText>
-            <SairaText style={s.subtitle}>{selectedTx.reference || selectedTx.id}</SairaText>
-            <View style={s.txMetaList}>
-              <View style={s.txMetaRow}><SairaText style={s.subtitle}>Status</SairaText><SairaText style={s.listTitle}>{selectedTx.status || "completed"}</SairaText></View>
-              <View style={s.txMetaRow}><SairaText style={s.subtitle}>Amount</SairaText><SairaText style={s.listTitle}>{selectedTx.amount} Coins</SairaText></View>
-              <View style={s.txMetaRow}><SairaText style={s.subtitle}>Balance after</SairaText><SairaText style={s.listTitle}>{selectedTx.balanceAfter} Coins</SairaText></View>
-              <View style={s.txMetaRow}><SairaText style={s.subtitle}>Date</SairaText><SairaText style={s.listTitle}>{selectedTx.createdAt ? new Date(selectedTx.createdAt).toLocaleString() : "—"}</SairaText></View>
-              {selectedTx.sender?.fullName ? <View style={s.txMetaRow}><SairaText style={s.subtitle}>Sender</SairaText><SairaText style={s.listTitle}>{selectedTx.sender.fullName}</SairaText></View> : null}
-              {selectedTx.recipient?.fullName ? <View style={s.txMetaRow}><SairaText style={s.subtitle}>Recipient</SairaText><SairaText style={s.listTitle}>{selectedTx.recipient.fullName}</SairaText></View> : null}
-              {typeof selectedTx.metadata?.reason === "string" && selectedTx.metadata.reason ? <View style={s.txMetaRow}><SairaText style={s.subtitle}>Note</SairaText><SairaText style={s.listTitle}>{selectedTx.metadata.reason}</SairaText></View> : null}
+        <View style={s.modalBackdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => {
+              if (sendingGift) return;
+              detailRequestRef.current += 1;
+              setSelected(null);
+            }}
+          />
+          {selected && (
+            <ScrollView
+              contentContainerStyle={s.modalScroll}
+              keyboardShouldPersistTaps="handled"
+            >
+              <View style={s.modalCard}>
+                <View style={s.modalHeaderRow}>
+                  <SairaText style={s.modalTitle} numberOfLines={1}>
+                    {selected.name}
+                  </SairaText>
+                  <Pressable
+                    onPress={() => {
+                      if (sendingGift) return;
+                      detailRequestRef.current += 1;
+                      setSelected(null);
+                    }}
+                    style={s.modalCloseBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel="Close gift details"
+                  >
+                    <Ionicons name="close" size={20} color={p.text} />
+                  </Pressable>
+                </View>
+
+                <View style={s.detailArtWrap}>
+                  <GiftArtwork sourceUri={imageUrl(selected.image)} style={s.detailImage} fallbackStyle={s.detailEmoji} fallback={selected.icon || "🎁"} />
+                </View>
+
+                <View style={s.detailMetaRow}>
+                  <HeaderPill
+                    icon="disc-outline"
+                    label={`${selected.coinPrice} Coins`}
+                  />
+                  {selected.rarity ? (
+                    <HeaderPill
+                      icon="sparkles-outline"
+                      label={prettyRarity(selected.rarity)}
+                      color={rarityTone(selected.rarity, p, colors)}
+                    />
+                  ) : null}
+                  {typeof selected.isActive === "boolean" ? (
+                    <HeaderPill
+                      icon={
+                        selected.isActive
+                          ? "checkmark-circle-outline"
+                          : "close-circle-outline"
+                      }
+                      label={selected.isActive ? "Available" : "Unavailable"}
+                      color={selected.isActive ? SUCCESS : DANGER}
+                    />
+                  ) : null}
+                </View>
+
+                {!!selected.description && (
+                  <SairaText style={s.detailDesc}>
+                    {selected.description}
+                  </SairaText>
+                )}
+
+                <Gap size={14} />
+                <View style={{ width: "100%", gap: 8 }}>
+                  <SairaText style={s.fieldLabel}>Send to contact</SairaText>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={s.recipientRow}
+                  >
+                    {contacts.map((c) => {
+                      const active = selectedRecipientId === c.id;
+                      return (
+                        <Pressable
+                          key={c.id}
+                          onPress={() => setSelectedRecipientId(c.id)}
+                          style={[
+                            s.recipientChip,
+                            active && s.recipientChipActive,
+                          ]}
+                        >
+                          <SairaText
+                            style={[
+                              s.recipientChipText,
+                              active && { color: p.onPrimary, fontFamily: fonts.semiBold },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {c.fullName || c.username}
+                          </SairaText>
+                        </Pressable>
+                      );
+                    })}
+                    {!contacts.length && (
+                      <SairaText style={s.mutedText}>
+                        No contacts available yet.
+                      </SairaText>
+                    )}
+                  </ScrollView>
+
+                  <SairaTextInput
+                    value={personalNote}
+                    onChangeText={setPersonalNote}
+                    placeholder="Personal message (optional)"
+                    placeholderTextColor={p.muted}
+                    maxLength={160}
+                    style={s.noteInput}
+                  />
+                </View>
+
+                <Gap size={14} />
+                <View style={s.modalActions}>
+                  <ActionButton
+                    flex={1}
+                    label={selected.isFavorited ? "Saved" : "Save"}
+                    icon={selected.isFavorited ? "heart" : "heart-outline"}
+                    variant="ghost"
+                    onPress={() => void handleToggleFavorite(selected)}
+                  />
+                  <ActionButton
+                    flex={2}
+                    label={
+                      !selectedRecipientId
+                        ? "Select contact"
+                        : `Send · ${selected.coinPrice} Coins`
+                    }
+                    icon="paper-plane-outline"
+                    loading={sendingGift}
+                    disabled={
+                      sendingGift ||
+                      selected.isActive === false
+                    }
+                    onPress={confirmSendGift}
+                  />
+                </View>
+              </View>
+            </ScrollView>
+          )}
+        </View>
+      </Modal>
+
+      {/* Transaction Detail Modal */}
+      <Modal
+        visible={Boolean(selectedTx)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedTx(null)}
+      >
+        <View style={s.modalBackdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setSelectedTx(null)}
+          />
+          {selectedTx && (
+            <View style={s.modalCard}>
+              <View style={s.modalHeaderRow}>
+                <SairaText style={s.modalTitle} numberOfLines={1}>
+                  {selectedTx.giftName || selectedTx.type.replace(/_/g, " ")}
+                </SairaText>
+                <Pressable
+                  onPress={() => setSelectedTx(null)}
+                  style={s.modalCloseBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close transaction details"
+                >
+                  <Ionicons name="close" size={20} color={p.text} />
+                </Pressable>
+              </View>
+              <SairaText style={[s.mutedText, { marginBottom: 12 }]}>
+                {selectedTx.reference || selectedTx.id}
+              </SairaText>
+
+              <SettingsGroup compact style={{ width: "100%" }}>
+                <Setting
+                  sairaOnly
+                  label="Status"
+                  right={
+                    <HeaderPill
+                      icon="checkmark-circle-outline"
+                      label={selectedTx.status || "completed"}
+                      color={SUCCESS}
+                    />
+                  }
+                />
+                <Setting
+                  sairaOnly
+                  label="Amount"
+                  right={
+                    <SairaText style={s.amountText}>
+                      {selectedTx.amount} Coins
+                    </SairaText>
+                  }
+                />
+                <Setting
+                  sairaOnly
+                  label="Balance after"
+                  right={
+                    <SairaText style={s.amountText}>
+                      {selectedTx.balanceAfter} Coins
+                    </SairaText>
+                  }
+                />
+                <Setting
+                  sairaOnly
+                  label="Date"
+                  sub={
+                    selectedTx.createdAt
+                      ? new Date(selectedTx.createdAt).toLocaleString()
+                      : "—"
+                  }
+                  last={!selectedTx.sender?.fullName && !selectedTx.recipient?.fullName}
+                />
+                {selectedTx.sender?.fullName ? (
+                  <Setting
+                    sairaOnly
+                    label="Sender"
+                    sub={selectedTx.sender.fullName}
+                    last={!selectedTx.recipient?.fullName}
+                  />
+                ) : null}
+                {selectedTx.recipient?.fullName ? (
+                  <Setting
+                    sairaOnly
+                    label="Recipient"
+                    sub={selectedTx.recipient.fullName}
+                    last
+                  />
+                ) : null}
+              </SettingsGroup>
+
+              <Gap size={14} />
+              <ActionButton label="Close" onPress={() => setSelectedTx(null)} />
             </View>
-            <Pressable onPress={() => setSelectedTx(null)} style={s.detailSend}><SairaText style={s.detailSendText}>Close</SairaText></Pressable>
-          </View>
-        )}
-      </View>
-    </Modal>
-  </Screen>;
+          )}
+        </View>
+      </Modal>
+      <GiftStoreDialog config={dialog} onDismiss={() => setDialog(null)} />
+    </SafeAreaView>
+  );
 }
 
-function CategoryChip({label,selected,onPress,style}:any){return <Pressable onPress={onPress} style={[style.categoryChip,selected&&style.categoryChipActive]}><SairaText style={[style.categoryText,selected&&style.categoryTextActive]}>{label}</SairaText></Pressable>;}
-function Empty({label,text,style}:any){return <View style={style.empty}><Ionicons name="gift-outline" size={28} color={style.palette.muted}/><SairaText style={style.cardTitle}>{label}</SairaText><SairaText style={style.subtitle}>{text}</SairaText></View>;}
-function TransactionRow({tx,onPress,style}:any){const plus=["bonus","admin_credit","gift_received","refund"].includes(tx.type);const details=[tx.status,tx.reference,tx.createdAt?new Date(tx.createdAt).toLocaleDateString():""].filter(Boolean).join(" · ");return <Pressable onPress={onPress} style={style.listRow} accessibilityRole="button"><View style={style.listIcon}><Ionicons name={plus?"arrow-down":"arrow-up"} size={17} color={plus?style.colors.success:style.palette.primary}/></View><View style={{flex:1}}><SairaText style={style.listTitle}>{tx.giftName || tx.type.replace(/_/g," ")}</SairaText><SairaText style={style.subtitle}>{details}{Number.isFinite(tx.balanceAfter)?` · Bal ${tx.balanceAfter}`:""}</SairaText></View><SairaText style={[style.txAmount,{color:plus?style.colors.success:style.palette.text}]}>{plus?"+":"−"}{tx.amount}</SairaText></Pressable>;}
-function HistoryRow({item,kind,style}:any){const gift=item.gift || ({} as GiftRecord);return <View style={style.listRow}>{gift.image?<Image source={{uri:imageUrl(gift.image)}} style={style.historyImage} contentFit="contain"/>:<SairaText style={style.historyEmoji}>{gift.icon||"🎁"}</SairaText>}<View style={{flex:1}}><SairaText style={style.listTitle}>{gift.name||"Gift"}</SairaText><SairaText style={style.subtitle}>{kind==="sent"?`To ${item.recipient?.fullName||"group"}`:`From ${item.sender?.fullName||"someone"}`}{item.createdAt?` · ${new Date(item.createdAt).toLocaleDateString()}`:""}</SairaText>{item.personalMessage?<SairaText style={style.subtitle} numberOfLines={1}>{item.personalMessage}</SairaText>:null}</View><SairaText style={style.txAmount}>◉ {gift.coinPrice??"—"}</SairaText></View>;}
-
-function makeStyles(p:UiPalette, colors:AppColors){return StyleSheet.create({header:{flexDirection:"row",alignItems:"center",gap:12,paddingHorizontal:space.screen,paddingVertical:12,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:p.line},iconButton:{width:38,height:38,borderRadius:RADIUS.global,backgroundColor:p.surface,alignItems:"center",justifyContent:"center"},title:{fontFamily:fonts.bold,fontSize:20,lineHeight:26,color:p.text},subtitle:{fontSize:12,lineHeight:17,color:p.muted},balanceButton:{paddingHorizontal:11,paddingVertical:8,borderRadius:RADIUS.global,backgroundColor:p.surface},balance:{fontFamily:fonts.bold,color:p.primary,fontSize:13},tabRow:{gap:7,paddingHorizontal:space.screen,paddingVertical:10},tab:{paddingHorizontal:13,paddingVertical:8,borderRadius:RADIUS.global,backgroundColor:p.surface},activeTab:{backgroundColor:p.primary},tabText:{fontSize:12,color:p.text2},activeTabText:{color:p.onPrimary,fontFamily:fonts.semiBold},content:{paddingHorizontal:space.screen,paddingBottom:32},errorCard:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10,padding:12,marginTop:8,borderRadius:RADIUS.global,borderWidth:1,borderColor:p.danger,backgroundColor:alpha(p.danger,0.1)},errorText:{flex:1,fontSize:12,color:p.danger},retryBtn:{paddingHorizontal:10,paddingVertical:6,borderRadius:RADIUS.global,backgroundColor:p.danger},retryBtnText:{fontSize:11,fontFamily:fonts.semiBold,color:p.onPrimary},searchBox:{flexDirection:"row",alignItems:"center",gap:8,borderRadius:RADIUS.global,paddingHorizontal:12,backgroundColor:p.surface,marginBottom:12},searchInput:{flex:1,color:p.text,fontSize:14,paddingVertical:11},sortRow:{gap:7,paddingBottom:10},sortChip:{paddingHorizontal:10,paddingVertical:6,borderRadius:RADIUS.global,backgroundColor:p.surface},sortChipActive:{backgroundColor:p.primary},sortText:{fontSize:11,color:p.text2},sortTextActive:{color:p.onPrimary},categoryRow:{gap:8,paddingBottom:14},categoryChip:{paddingHorizontal:12,paddingVertical:7,borderRadius:RADIUS.global,borderWidth:1,borderColor:p.line},categoryChipActive:{backgroundColor:p.primary,borderColor:p.primary},categoryText:{fontSize:12,color:p.text2},categoryTextActive:{color:p.onPrimary},sectionTitle:{fontFamily:fonts.bold,fontSize:17,color:p.text,marginTop:12,marginBottom:10,textTransform:"capitalize"},featuredRow:{gap:9,paddingBottom:4},grid:{flexDirection:"row",flexWrap:"wrap",gap:9},giftCard:{width:"30%",minHeight:132,borderRadius:RADIUS.global,borderWidth:1,borderColor:p.line,backgroundColor:p.card,padding:8,alignItems:"center",position:"relative"},giftOpen:{alignItems:"center",width:"100%"},giftImage:{width:64,height:64},giftEmoji:{fontSize:38,height:64,textAlignVertical:"center"},giftName:{fontSize:12,color:p.text,fontFamily:fonts.semiBold,textAlign:"center",width:"100%"},price:{fontSize:11,color:p.primary,fontFamily:fonts.bold,marginTop:3},giftTag:{fontSize:9,color:p.muted,marginTop:2},favorite:{position:"absolute",right:5,top:5,padding:3,backgroundColor:p.card,borderRadius:RADIUS.global},walletCard:{backgroundColor:p.primary,borderRadius:RADIUS.global,padding:20,marginTop:10},walletLabel:{fontSize:11,color:p.onPrimary,letterSpacing:1},walletAmount:{fontFamily:fonts.bold,fontSize:32,color:p.onPrimary,marginVertical:8},walletStats:{flexDirection:"row",justifyContent:"space-between",gap:8,flexWrap:"wrap"},stat:{fontSize:12,color:p.onPrimary},bonusCard:{flexDirection:"row",alignItems:"center",gap:10,padding:15,marginTop:13,borderWidth:1,borderColor:p.line,borderRadius:RADIUS.global,backgroundColor:p.card},rechargeCard:{flexDirection:"row",alignItems:"flex-start",gap:10,padding:13,marginTop:10,borderWidth:1,borderColor:p.line,borderRadius:RADIUS.global,backgroundColor:p.surface},cardTitle:{fontFamily:fonts.semiBold,fontSize:14,color:p.text,marginTop:4},claimButton:{paddingHorizontal:14,paddingVertical:9,backgroundColor:p.primary,borderRadius:RADIUS.global},claimText:{fontFamily:fonts.semiBold,fontSize:12,color:p.onPrimary},listRow:{flexDirection:"row",alignItems:"center",gap:11,paddingVertical:11,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:p.line},listIcon:{width:36,height:36,borderRadius: RADIUS.full,backgroundColor:p.surface,alignItems:"center",justifyContent:"center"},listTitle:{fontFamily:fonts.semiBold,fontSize:13,color:p.text},txAmount:{fontFamily:fonts.bold,fontSize:13,color:p.text},historyImage:{width:42,height:42},historyEmoji:{fontSize:29,width:42,textAlign:"center"},empty:{alignItems:"center",paddingVertical:32,gap:5},loadMore:{alignItems:"center",paddingVertical:14},loadMoreText:{fontFamily:fonts.semiBold,color:p.primary},refreshButton:{alignSelf:"center",flexDirection:"row",alignItems:"center",gap:6,padding:12,marginTop:12},refreshText:{fontSize:12,color:p.primary},detailOverlay:{...StyleSheet.absoluteFill,justifyContent:"center",padding:20,backgroundColor:alpha(p.text,0.55)},detailScroll:{flexGrow:1,justifyContent:"center"},detailCard:{backgroundColor:p.card,borderRadius:RADIUS.global,padding:20,alignItems:"center",borderWidth:1,borderColor:p.line,width:"100%"},detailClose:{alignSelf:"flex-end",padding:4},detailImage:{width:120,height:120},detailEmoji:{fontSize:80},detailTitle:{fontFamily:fonts.bold,fontSize:20,color:p.text,textAlign:"center",marginTop:8},detailMeta:{fontFamily:fonts.semiBold,fontSize:13,color:p.primary,marginTop:4},detailDescription:{fontSize:13,lineHeight:19,color:p.text2,textAlign:"center",marginTop:8},recipientSection:{width:"100%",marginTop:14,gap:8},recipientLabel:{fontFamily:fonts.semiBold,fontSize:12,color:p.text},recipientRow:{gap:7},recipientChip:{paddingHorizontal:12,paddingVertical:7,borderRadius:RADIUS.global,borderWidth:1,borderColor:p.line,backgroundColor:p.surface,maxWidth:160},recipientChipActive:{borderColor:p.primary,backgroundColor:p.primary},recipientChipText:{fontSize:12,color:p.text},recipientChipTextActive:{color:p.onPrimary,fontFamily:fonts.semiBold},noteInput:{height:40,borderWidth:1,borderColor:p.line,borderRadius:RADIUS.global,paddingHorizontal:10,color:p.text,fontSize:12,backgroundColor:p.surface},insufficientRow:{width:"100%",flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:10,gap:8},insufficientText:{fontSize:12,color:p.danger,fontFamily:fonts.medium},inlineClaimBtn:{paddingHorizontal:10,paddingVertical:5,borderRadius:RADIUS.global,backgroundColor:colors.warning},inlineClaimText:{fontSize:11,fontFamily:fonts.semiBold,color:p.onPrimary},detailFavorite:{flexDirection:"row",alignItems:"center",gap:8,marginTop:12,padding:8},detailFavoriteText:{fontSize:13,color:p.primary},detailSend:{width:"100%",alignItems:"center",padding:12,backgroundColor:p.primary,borderRadius:RADIUS.global,marginTop:6},detailSendText:{fontFamily:fonts.semiBold,color:p.onPrimary,fontSize:13},txMetaList:{width:"100%",marginTop:14,marginBottom:12,gap:8,borderTopWidth:StyleSheet.hairlineWidth,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:p.line,paddingVertical:12},txMetaRow:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:12}});}
+function makeStyles(p: UiPalette, _colors: AppColors) {
+  return StyleSheet.create({
+    compactContent: { paddingTop: 12, paddingBottom: 32 },
+    tabBarWrap: {
+      paddingHorizontal: 16,
+      paddingTop: 10,
+      paddingBottom: 6,
+      backgroundColor: p.bg,
+    },
+    tabBarRow: {
+      flexGrow: 1,
+      flexDirection: "row",
+      padding: 3,
+      borderRadius: RADIUS.global,
+      backgroundColor: p.surface,
+      borderWidth: 1,
+      borderColor: p.line,
+      gap: 4,
+    },
+    tabItem: {
+      flex: 1,
+      minWidth: 68,
+      height: 36,
+      borderRadius: RADIUS.global,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 5,
+      paddingHorizontal: 10,
+    },
+    tabItemActive: {
+      backgroundColor: p.card,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: p.line,
+    },
+    tabItemText: {
+      fontFamily: fonts.medium,
+      fontSize: 12,
+      lineHeight: 16,
+      color: p.muted,
+      includeFontPadding: false,
+    },
+    retryWrap: {
+      marginTop: 8,
+    },
+    featuredRow: {
+      gap: 10,
+      paddingBottom: 4,
+    },
+    chipScrollRow: {
+      gap: 8,
+      paddingBottom: 10,
+    },
+    filterChip: {
+      minHeight: 38,
+      paddingHorizontal: 12,
+      borderRadius: RADIUS.global,
+      borderWidth: 1,
+      borderColor: p.line,
+      backgroundColor: p.card,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    filterChipActive: {
+      backgroundColor: p.primary,
+      borderColor: p.primary,
+    },
+    filterChipText: {
+      fontFamily: fonts.medium,
+      fontSize: 12,
+      color: p.text2,
+      includeFontPadding: false,
+    },
+    filterChipTextActive: {
+      color: p.onPrimary,
+      fontFamily: fonts.semiBold,
+    },
+    sortChip: {
+      minHeight: 34,
+      paddingHorizontal: 12,
+      borderRadius: RADIUS.global,
+      borderWidth: 1,
+      borderColor: p.line,
+      backgroundColor: p.surface,
+      justifyContent: "center",
+    },
+    sortChipActive: {
+      backgroundColor: p.primary,
+      borderColor: p.primary,
+    },
+    sortChipText: {
+      fontFamily: fonts.medium,
+      fontSize: 11.5,
+      color: p.text2,
+      includeFontPadding: false,
+    },
+    sortChipTextActive: {
+      color: p.onPrimary,
+      fontFamily: fonts.semiBold,
+    },
+    searchBox: {
+      minHeight: 44,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingHorizontal: 12,
+      borderRadius: RADIUS.global,
+      borderWidth: 1,
+      borderColor: p.line,
+      backgroundColor: p.surface,
+      marginBottom: 10,
+    },
+    searchInput: {
+      flex: 1,
+      fontFamily: fonts.regular,
+      fontSize: 13.5,
+      color: p.text,
+      paddingVertical: 8,
+    },
+    gridRow: {
+      gap: 10,
+      marginBottom: 10,
+    },
+    favoritesGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 10,
+    },
+    giftCard: {
+      borderRadius: RADIUS.global,
+      borderWidth: 1,
+      borderColor: p.line,
+      backgroundColor: p.card,
+      padding: 10,
+      position: "relative",
+    },
+    giftCardBody: {
+      alignItems: "center",
+      gap: 5,
+    },
+    giftArtBox: {
+      width: 60,
+      height: 60,
+      borderRadius: RADIUS.global,
+      backgroundColor: p.surface,
+      alignItems: "center",
+      justifyContent: "center",
+      marginTop: 4,
+    },
+    giftImage: {
+      width: 48,
+      height: 48,
+    },
+    giftEmoji: {
+      fontSize: 32,
+      lineHeight: 40,
+    },
+    giftName: {
+      fontFamily: fonts.semiBold,
+      fontSize: 12.5,
+      lineHeight: 17,
+      color: p.text,
+      textAlign: "center",
+      width: "100%",
+    },
+    giftPriceRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+    },
+    giftPrice: {
+      fontFamily: fonts.bold,
+      fontSize: 12,
+      color: p.primary,
+    },
+    giftTagPill: {
+      paddingHorizontal: 7,
+      paddingVertical: 2,
+      borderRadius: RADIUS.full,
+    },
+    giftTagText: {
+      fontFamily: fonts.semiBold,
+      fontSize: 10,
+      lineHeight: 14,
+    },
+    favoriteBtn: {
+      position: "absolute",
+      top: 6,
+      right: 6,
+      padding: 4,
+      borderRadius: RADIUS.full,
+      backgroundColor: p.surface,
+    },
+    amountText: {
+      fontFamily: fonts.semiBold,
+      fontSize: 13,
+      color: p.text,
+    },
+    historyLeading: {
+      width: 40,
+      height: 40,
+      borderRadius: RADIUS.global,
+      backgroundColor: p.surface,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    historyImg: {
+      width: 32,
+      height: 32,
+    },
+    skeletonRow: {
+      flexDirection: "row",
+      gap: 10,
+    },
+    skeletonGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 10,
+    },
+    skeletonCard: {
+      borderRadius: RADIUS.global,
+      borderWidth: 1,
+      borderColor: p.line,
+      backgroundColor: p.card,
+      padding: 10,
+      alignItems: "center",
+      gap: 8,
+    },
+    catalogLoadingSkeleton: { paddingTop: 16 },
+    skeletonArt: {
+      width: 56,
+      height: 56,
+      borderRadius: RADIUS.global,
+      backgroundColor: p.surface,
+    },
+    skeletonLineWide: {
+      width: "80%",
+      height: 11,
+      borderRadius: RADIUS.full,
+      backgroundColor: p.surface,
+    },
+    skeletonLineShort: {
+      width: "48%",
+      height: 9,
+      borderRadius: RADIUS.full,
+      backgroundColor: p.surface,
+    },
+    skeletonChips: {
+      flexDirection: "row",
+      gap: 8,
+    },
+    skeletonChip: {
+      height: 34,
+      borderRadius: RADIUS.global,
+      backgroundColor: p.surface,
+      borderWidth: 1,
+      borderColor: p.line,
+    },
+    skeletonListRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingVertical: 12,
+    },
+    skeletonIconTile: {
+      width: 40,
+      height: 40,
+      borderRadius: RADIUS.global,
+      backgroundColor: p.surface,
+    },
+    rowDivider: {
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: p.line,
+    },
+    modalBackdrop: {
+      flex: 1,
+      justifyContent: "center",
+      padding: 16,
+      backgroundColor: alpha(p.text, 0.45),
+    },
+    modalScroll: {
+      flexGrow: 1,
+      justifyContent: "center",
+    },
+    modalCard: {
+      backgroundColor: p.card,
+      borderRadius: RADIUS.global,
+      borderWidth: 1,
+      borderColor: p.line,
+      padding: 16,
+      alignItems: "center",
+    },
+    modalHeaderRow: {
+      width: "100%",
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 10,
+      marginBottom: 8,
+    },
+    modalTitle: {
+      flex: 1,
+      fontFamily: fonts.semiBold,
+      fontSize: 18,
+      lineHeight: 24,
+      color: p.text,
+    },
+    modalCloseBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: RADIUS.global,
+      backgroundColor: p.surface,
+      borderWidth: 1,
+      borderColor: p.line,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    detailArtWrap: {
+      width: 112,
+      height: 112,
+      borderRadius: RADIUS.global,
+      backgroundColor: p.surface,
+      borderWidth: 1,
+      borderColor: p.line,
+      alignItems: "center",
+      justifyContent: "center",
+      marginVertical: 8,
+    },
+    detailImage: {
+      width: 92,
+      height: 92,
+    },
+    detailEmoji: {
+      fontSize: 64,
+    },
+    detailMetaRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      justifyContent: "center",
+      gap: 8,
+      marginTop: 4,
+    },
+    detailDesc: {
+      fontFamily: fonts.regular,
+      fontSize: 13,
+      lineHeight: 19,
+      color: p.muted,
+      textAlign: "center",
+      marginTop: 10,
+    },
+    fieldLabel: {
+      fontFamily: fonts.medium,
+      fontSize: 12.5,
+      color: p.text,
+    },
+    recipientRow: {
+      gap: 8,
+    },
+    recipientChip: {
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: RADIUS.global,
+      borderWidth: 1,
+      borderColor: p.line,
+      backgroundColor: p.surface,
+      maxWidth: 160,
+    },
+    recipientChipActive: {
+      backgroundColor: p.primary,
+      borderColor: p.primary,
+    },
+    recipientChipText: {
+      fontFamily: fonts.medium,
+      fontSize: 12,
+      color: p.text,
+    },
+    mutedText: {
+      fontFamily: fonts.regular,
+      fontSize: 12,
+      color: p.muted,
+    },
+    noteInput: {
+      minHeight: 44,
+      borderRadius: RADIUS.global,
+      borderWidth: 1,
+      borderColor: p.line,
+      backgroundColor: p.surface,
+      paddingHorizontal: 12,
+      fontFamily: fonts.regular,
+      fontSize: 13,
+      color: p.text,
+    },
+    modalActions: {
+      width: "100%",
+      flexDirection: "row",
+      gap: 10,
+    },
+  });
+}

@@ -1,8 +1,30 @@
 import { Platform } from "react-native";
 import { E2EE_STATUS, mobileE2EEManager } from "../e2ee/e2eeManager";
-import { getExpoNotificationsModule } from "./notificationPermissions";
+import {
+  ensureAndroidDefaultNotificationChannel,
+  getExpoNotificationsModule,
+  getNotificationAvailability,
+} from "./notificationPermissions";
 
 const handledNotificationResponseIds = new Set<string>();
+
+export interface DeviceLinkPushBridgeStatus {
+  attached: boolean;
+  mode: "native_push" | "socket_fallback" | "unauthenticated" | "web_noop";
+  reason: string;
+  userId: string | null;
+}
+
+type ApprovalTapHandler = (data: Record<string, unknown>) => void;
+
+let activeSubscription: { remove?: () => void } | null = null;
+let activeTapHandler: ApprovalTapHandler | null = null;
+let activeBridgeStatus: DeviceLinkPushBridgeStatus = {
+  attached: false,
+  mode: "unauthenticated",
+  reason: "not_initialized",
+  userId: null,
+};
 
 export function isDeviceLinkNotificationData(
   data: Record<string, unknown> | null | undefined,
@@ -34,21 +56,95 @@ export function handleDeviceLinkNotificationTap(
   return true;
 }
 
+export function getDeviceLinkPushBridgeStatus(): DeviceLinkPushBridgeStatus {
+  return { ...activeBridgeStatus };
+}
+
+export function resetDeviceLinkPushBridgeForTests(): void {
+  activeSubscription?.remove?.();
+  activeSubscription = null;
+  activeTapHandler = null;
+  handledNotificationResponseIds.clear();
+  activeBridgeStatus = {
+    attached: false,
+    mode: "unauthenticated",
+    reason: "not_initialized",
+    userId: null,
+  };
+}
+
 /**
  * Registers notification-tap listeners for both background resume and killed-app cold start
  * so tapping a device approval push alert opens DeviceLinkApprovalModal directly.
+ *
+ * Safe against missing native modules (falls back cleanly to Socket.IO link bridge),
+ * duplicate invocations, and unauthenticated lifecycles.
  */
 export function attachDeviceLinkPushHandlers(opts?: {
-  onApprovalNotificationTap?: (data: Record<string, unknown>) => void;
+  isAuthenticated?: boolean;
+  userId?: string | null;
+  onApprovalNotificationTap?: ApprovalTapHandler;
 }): () => void {
-  if (Platform.OS === "web") return () => {};
-  const Notifications = getExpoNotificationsModule();
-  if (!Notifications) return () => {};
+  if (Platform.OS === "web") {
+    activeBridgeStatus = {
+      attached: false,
+      mode: "web_noop",
+      reason: "web_platform",
+      userId: opts?.userId ?? null,
+    };
+    return () => {};
+  }
 
+  // Respect authentication gating when explicitly supplied; clean up if unauthenticated.
+  if (opts?.isAuthenticated === false) {
+    activeSubscription?.remove?.();
+    activeSubscription = null;
+    activeTapHandler = null;
+    activeBridgeStatus = {
+      attached: false,
+      mode: "unauthenticated",
+      reason: "not_authenticated",
+      userId: null,
+    };
+    return () => {};
+  }
+
+  activeTapHandler = opts?.onApprovalNotificationTap ?? null;
+
+  const availability = getNotificationAvailability();
+  if (!availability.available) {
+    activeBridgeStatus = {
+      attached: false,
+      mode: "socket_fallback",
+      reason: availability.reason,
+      userId: opts?.userId ?? null,
+    };
+    return () => {
+      activeTapHandler = null;
+    };
+  }
+
+  const Notifications = getExpoNotificationsModule();
+  if (!Notifications) {
+    activeBridgeStatus = {
+      attached: false,
+      mode: "socket_fallback",
+      reason: "module_unavailable",
+      userId: opts?.userId ?? null,
+    };
+    return () => {
+      activeTapHandler = null;
+    };
+  }
+
+  // Ensure Android default notification channel lazily after auth when native module is ready.
+  void ensureAndroidDefaultNotificationChannel();
+
+  let alive = true;
   const processResponse = (
     response: import("expo-notifications").NotificationResponse | null | undefined,
   ) => {
-    if (!response) return;
+    if (!alive || !response) return;
     const identifier = response.notification?.request?.identifier;
     if (identifier) {
       if (handledNotificationResponseIds.has(identifier)) return;
@@ -58,25 +154,48 @@ export function attachDeviceLinkPushHandlers(opts?: {
       (response.notification?.request?.content?.data as Record<string, unknown> | undefined) ??
       undefined;
     if (handleDeviceLinkNotificationTap(rawData) && rawData) {
-      opts?.onApprovalNotificationTap?.(rawData);
+      activeTapHandler?.(rawData);
     }
   };
 
-  if (typeof Notifications.getLastNotificationResponseAsync === "function") {
-    void Notifications.getLastNotificationResponseAsync()
-      .then((last) => processResponse(last))
-      .catch(() => {});
+  // Prevent duplicate native listener registration across StrictMode / re-mounts.
+  if (!activeSubscription) {
+    if (typeof Notifications.getLastNotificationResponseAsync === "function") {
+      void Notifications.getLastNotificationResponseAsync()
+        .then((last) => processResponse(last))
+        .catch(() => {});
+    }
+
+    if (typeof Notifications.addNotificationResponseReceivedListener === "function") {
+      try {
+        activeSubscription = Notifications.addNotificationResponseReceivedListener(
+          (response) => {
+            processResponse(response);
+          },
+        );
+      } catch {
+        activeSubscription = null;
+      }
+    }
   }
 
-  let sub: { remove: () => void } | null = null;
-  if (typeof Notifications.addNotificationResponseReceivedListener === "function") {
-    sub = Notifications.addNotificationResponseReceivedListener((response) => {
-      processResponse(response);
-    });
-  }
+  activeBridgeStatus = {
+    attached: Boolean(activeSubscription),
+    mode: activeSubscription ? "native_push" : "socket_fallback",
+    reason: activeSubscription ? "ready" : "listener_registration_unavailable",
+    userId: opts?.userId ?? null,
+  };
 
   return () => {
-    sub?.remove?.();
-    sub = null;
+    alive = false;
+    activeSubscription?.remove?.();
+    activeSubscription = null;
+    activeTapHandler = null;
+    activeBridgeStatus = {
+      attached: false,
+      mode: "unauthenticated",
+      reason: "cleaned_up",
+      userId: null,
+    };
   };
 }

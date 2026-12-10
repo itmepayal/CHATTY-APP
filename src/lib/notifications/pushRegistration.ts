@@ -3,8 +3,10 @@ import * as Device from "expo-device";
 import { notificationsApi } from "../api/notifications.api";
 import { getDeviceId } from "../e2ee/e2eeDevice";
 import {
+  ensureAndroidDefaultNotificationChannel,
   getExpoNotificationsModule,
   getNativeNotificationPermission,
+  getNotificationAvailability,
 } from "./notificationPermissions";
 
 function getExpoConfigMeta(): { appVersion?: string; projectId?: string } {
@@ -150,17 +152,20 @@ export async function registerDevicePushIfPermitted(
       }
     }
 
+    const availability = getNotificationAvailability();
+    if (!availability.available) {
+      return { registered: false, reason: availability.reason };
+    }
+    if (!availability.isPhysicalDevice) {
+      return { registered: false, reason: "physical_device_required" };
+    }
+
     const Notifications = getExpoNotificationsModule();
     if (typeof Notifications?.getExpoPushTokenAsync !== "function") {
       return { registered: false, reason: "expo_notifications_unavailable" };
     }
 
-    if (Platform.OS === "android" && typeof Notifications.setNotificationChannelAsync === "function") {
-      await Notifications.setNotificationChannelAsync("default", {
-        name: "Chatty Notifications",
-        importance: Notifications.AndroidImportance?.HIGH ?? 4,
-      }).catch(() => {});
-    }
+    await ensureAndroidDefaultNotificationChannel();
 
     const tokenResp = await Notifications.getExpoPushTokenAsync(
       projectId ? { projectId } : undefined,

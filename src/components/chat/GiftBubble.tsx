@@ -2,12 +2,12 @@ import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
 import React, { useMemo } from "react";
 import { View, StyleSheet, Pressable } from "react-native";
-import { Image } from "expo-image";
 import { fonts, usePalette, type UiPalette } from "../ui";
 import { alpha, useTheme } from "../../theme/theme";
 import type { AppColors } from "../../theme/themes";
 import { BASE_URL } from "../../lib/api/client";
 import { getRarityToken } from "../badges/badgeTokens";
+import { GiftArtwork } from "../gifts/GiftArtwork";
 
 export type GiftData = {
   id?: string;
@@ -83,11 +83,11 @@ export default function GiftBubble({
       </View>
 
       <View style={styles.imageWrapper}>
-        <Image
-          source={{ uri: imageUrl }}
+        <GiftArtwork
+          sourceUri={gift.image ? imageUrl : undefined}
           style={styles.giftImage}
-          contentFit="contain"
-          transition={300}
+          fallbackStyle={styles.giftFallback}
+          fallback="🎁"
         />
       </View>
 
@@ -186,6 +186,11 @@ const makeStyles = (p: UiPalette, colors: AppColors) =>
     giftImage: {
       width: 80,
       height: 80,
+    },
+    giftFallback: {
+      fontSize: 54,
+      lineHeight: 72,
+      textAlign: "center",
     },
     giftName: {
       fontSize: 14,

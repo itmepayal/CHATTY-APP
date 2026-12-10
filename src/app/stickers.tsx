@@ -1,30 +1,39 @@
-import { RADIUS } from "../theme/radius";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  BackHandler,
+  FlatList,
+  Modal,
   Pressable,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   Switch,
-  TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
 import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
+import { fonts, usePalette, type UiPalette } from "../components/ui";
+import { SairaText, SairaTextInput } from "../components/ui/SairaText";
 import {
-  BottomSheet,
-  HeaderButton,
-  Screen,
-  ScreenTop,
-  fonts,
-  usePalette,
-  useScrolled,
-} from "../components/ui";
-import { SairaText } from "../components/ui/SairaText";
+  ActionButton,
+  Banner,
+  DANGER,
+  Gap,
+  HeaderPill,
+  NavRow,
+  ScreenHeader,
+  SectionTitle,
+  Setting,
+  SettingsGroup,
+  SUCCESS,
+  useSettingsStyles,
+} from "../components/settings/settings";
 import { useStickers } from "../hooks/useStickers";
 import { useToast } from "../hooks/useToast";
 import {
@@ -37,6 +46,7 @@ import {
   type StickerPack,
   type UploadableStickerFile,
 } from "../lib/api/stickers.api";
+import { RADIUS } from "../theme/radius";
 import { alpha } from "../theme/theme";
 
 type Tab = "Marketplace" | "Library" | "Favorites" | "Recent" | "Creator";
@@ -48,9 +58,23 @@ type MarketFilter =
   | "newest"
   | "free"
   | "premium";
-type MarketSort = "" | "popular" | "trending" | "newest" | "name" | "stickers_count";
+type MarketSort =
+  | ""
+  | "popular"
+  | "trending"
+  | "newest"
+  | "name"
+  | "stickers_count";
+type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
-const TABS: Tab[] = ["Marketplace", "Library", "Favorites", "Recent", "Creator"];
+const TABS: { key: Tab; label: string; icon: IconName }[] = [
+  { key: "Marketplace", label: "Marketplace", icon: "storefront-outline" },
+  { key: "Library", label: "Library", icon: "albums-outline" },
+  { key: "Favorites", label: "Saved", icon: "heart-outline" },
+  { key: "Recent", label: "Recent", icon: "time-outline" },
+  { key: "Creator", label: "Creator", icon: "color-wand-outline" },
+];
+
 const FILTER_OPTIONS: { value: MarketFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "featured", label: "Featured" },
@@ -60,8 +84,9 @@ const FILTER_OPTIONS: { value: MarketFilter; label: string }[] = [
   { value: "free", label: "Free" },
   { value: "premium", label: "Premium" },
 ];
+
 const SORT_OPTIONS: { value: MarketSort; label: string }[] = [
-  { value: "", label: "Default" },
+  { value: "", label: "Recommended" },
   { value: "popular", label: "Most Installed" },
   { value: "trending", label: "Trending" },
   { value: "newest", label: "Recent" },
@@ -69,7 +94,26 @@ const SORT_OPTIONS: { value: MarketSort; label: string }[] = [
   { value: "stickers_count", label: "Most Stickers" },
 ];
 
-type PaletteType = ReturnType<typeof usePalette>;
+const categoryIconName = (name: string): IconName => {
+  switch (name.trim().toLowerCase()) {
+    case "trending":
+      return "trending-up-outline";
+    case "popular":
+      return "flame-outline";
+    case "animated":
+      return "sparkles-outline";
+    case "emoji":
+      return "happy-outline";
+    case "love":
+      return "heart-outline";
+    case "funny":
+      return "sunny-outline";
+    case "reactions":
+      return "chatbubble-ellipses-outline";
+    default:
+      return "pricetag-outline";
+  }
+};
 
 function PackArtwork({
   pack,
@@ -78,7 +122,7 @@ function PackArtwork({
 }: {
   pack: StickerPack;
   size?: number;
-  p: PaletteType;
+  p: UiPalette;
 }) {
   const [failed, setFailed] = useState(false);
   const uri = resolveStickerUrl(
@@ -88,6 +132,7 @@ function PackArtwork({
       pack.stickers?.[0]?.thumbnailUrl ||
       pack.stickers?.[0]?.url,
   );
+
   if (!uri || failed) {
     return (
       <View
@@ -100,147 +145,42 @@ function PackArtwork({
           justifyContent: "center",
         }}
       >
-        <Ionicons name="happy-outline" size={Math.round(size * 0.45)} color={p.primary} />
+        <Ionicons
+          name="happy-outline"
+          size={Math.round(size * 0.46)}
+          color={p.primary}
+        />
       </View>
     );
   }
-  return (
-    <Image
-      source={{ uri }}
-      style={{ width: size, height: size, borderRadius: RADIUS.global }}
-      contentFit="contain"
-      onError={() => setFailed(true)}
-    />
-  );
-}
 
-function PackSkeleton({ p }: { p: PaletteType }) {
   return (
     <View
       style={{
-        width: 174,
+        width: size,
+        height: size,
         borderRadius: RADIUS.global,
-        padding: 12,
-        gap: 10,
-        backgroundColor: p.card,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: p.line,
+        backgroundColor: p.surface,
+        alignItems: "center",
+        justifyContent: "center",
+        overflow: "hidden",
       }}
     >
-      <View style={{ width: 52, height: 52, borderRadius: RADIUS.full, backgroundColor: p.surface }} />
-      <View style={{ height: 14, width: "75%", borderRadius: RADIUS.full, backgroundColor: p.surface }} />
-      <View style={{ height: 11, width: "55%", borderRadius: RADIUS.full, backgroundColor: p.surface }} />
-      <View style={{ height: 32, borderRadius: RADIUS.global, backgroundColor: p.surface }} />
+      <Image
+        source={{ uri }}
+        style={{ width: Math.round(size * 0.82), height: Math.round(size * 0.82) }}
+        contentFit="contain"
+        cachePolicy="memory-disk"
+        onError={() => setFailed(true)}
+      />
     </View>
-  );
-}
-
-function PackCard({
-  pack,
-  installed,
-  busy,
-  p,
-  styles,
-  onOpen,
-  onAction,
-}: {
-  pack: StickerPack;
-  installed: boolean;
-  busy: boolean;
-  p: PaletteType;
-  styles: ReturnType<typeof makeStyles>;
-  onOpen: (pack: StickerPack) => void;
-  onAction: (pack: StickerPack, installed: boolean) => void;
-}) {
-  const isPaid = Boolean(pack.isPremium && Number(pack.coinPrice || 0) > 0);
-  const priceLabel = isPaid ? `${Number(pack.coinPrice)} coins` : "Free";
-  return (
-    <Pressable
-      onPress={() => onOpen(pack)}
-      style={[styles.card, { backgroundColor: p.card, borderColor: p.line }]}
-      accessibilityRole="button"
-      accessibilityLabel={`${pack.name || "Sticker pack"} details`}
-    >
-      <View style={styles.cardTopRow}>
-        <PackArtwork pack={pack} size={52} p={p} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <SairaText numberOfLines={1} style={[styles.cardTitle, { color: p.text }]}>
-            {pack.name || "Sticker Pack"}
-          </SairaText>
-          <SairaText numberOfLines={1} style={[styles.cardMeta, { color: p.muted }]}>
-            {pack.stickersCount ?? pack.stickers?.length ?? 0} stickers
-            {pack.creatorName ? ` · ${pack.creatorName}` : ""}
-          </SairaText>
-        </View>
-      </View>
-
-      <View style={styles.pillRow}>
-        {pack.category ? (
-          <View style={[styles.miniPill, { backgroundColor: p.surface }]}>
-            <SairaText numberOfLines={1} style={{ color: p.text2, fontSize: 10, textTransform: "capitalize" }}>
-              {pack.category}
-            </SairaText>
-          </View>
-        ) : null}
-        <View
-          style={[
-            styles.miniPill,
-            { backgroundColor: alpha(isPaid ? p.primary : p.online, 0.14) },
-          ]}
-        >
-          <SairaText
-            style={{
-              color: isPaid ? p.primary : p.online,
-              fontSize: 10,
-              fontFamily: fonts.semiBold,
-            }}
-          >
-            {priceLabel}
-          </SairaText>
-        </View>
-        {pack.isAnimated ? (
-          <View style={[styles.miniPill, { backgroundColor: alpha(p.primary, 0.1) }]}>
-            <SairaText style={{ color: p.primary, fontSize: 10 }}>Animated</SairaText>
-          </View>
-        ) : null}
-      </View>
-
-      <Pressable
-        onPress={(event) => {
-          event.stopPropagation();
-          onAction(pack, installed);
-        }}
-        disabled={busy}
-        style={[
-          styles.btn,
-          {
-            backgroundColor: installed ? alpha(p.online, 0.16) : p.primary,
-            opacity: busy ? 0.65 : 1,
-          },
-        ]}
-        accessibilityRole="button"
-      >
-        {busy ? (
-          <ActivityIndicator size="small" color={installed ? p.online : p.card} />
-        ) : (
-          <SairaText
-            style={{
-              color: installed ? p.online : p.card,
-              fontSize: 12,
-              fontFamily: fonts.semiBold,
-            }}
-          >
-            {installed ? "Installed" : isPaid && !pack.isOwned ? `Buy ${Number(pack.coinPrice)}` : "Install"}
-          </SairaText>
-        )}
-      </Pressable>
-    </Pressable>
   );
 }
 
 function StickerTile({
   sticker,
   favorite,
+  tileWidth,
   p,
   styles,
   onPress,
@@ -248,7 +188,8 @@ function StickerTile({
 }: {
   sticker: Sticker;
   favorite: boolean;
-  p: PaletteType;
+  tileWidth: number;
+  p: UiPalette;
   styles: ReturnType<typeof makeStyles>;
   onPress?: () => void;
   onToggleFavorite: (sticker: Sticker) => void;
@@ -258,7 +199,10 @@ function StickerTile({
   return (
     <Pressable
       onPress={onPress || (() => onToggleFavorite(sticker))}
-      style={[styles.stickerTile, { backgroundColor: p.surface, borderColor: p.line }]}
+      style={[
+        styles.stickerTile,
+        { width: tileWidth, height: tileWidth, backgroundColor: p.card, borderColor: p.line },
+      ]}
       accessibilityRole="button"
       accessibilityLabel={sticker.name || "Sticker"}
     >
@@ -267,6 +211,7 @@ function StickerTile({
           source={{ uri }}
           style={styles.stickerImg}
           contentFit="contain"
+          cachePolicy="memory-disk"
           onError={() => setFailed(true)}
         />
       ) : (
@@ -278,9 +223,9 @@ function StickerTile({
           onToggleFavorite(sticker);
         }}
         hitSlop={8}
-        style={[styles.favCorner, { backgroundColor: alpha(p.card, 0.92) }]}
+        style={[styles.favCorner, { backgroundColor: p.surface }]}
         accessibilityRole="button"
-        accessibilityLabel={favorite ? "Remove from favorites" : "Add to favorites"}
+        accessibilityLabel={favorite ? "Remove from saved" : "Save sticker"}
       >
         <Ionicons
           name={favorite ? "heart" : "heart-outline"}
@@ -294,24 +239,25 @@ function StickerTile({
 
 export default function StickerMarketplaceScreen() {
   const p = usePalette();
+  const settingsStyles = useSettingsStyles();
   const s = useMemo(() => makeStyles(p), [p]);
   const router = useRouter();
   const toast = useToast();
   const state = useStickers();
-  const { scrolled, onScroll } = useScrolled();
+  const { width: windowWidth } = useWindowDimensions();
+
   const mountedRef = useRef(true);
+  const detailAbortRef = useRef<AbortController | null>(null);
 
   const [tab, setTab] = useState<Tab>("Marketplace");
   const [category, setCategory] = useState("all");
   const [filter, setFilter] = useState<MarketFilter>("all");
   const [sort, setSort] = useState<MarketSort>("");
-  const [refreshing, setRefreshing] = useState(false);
 
-  // Pack detail bottom sheet state
+  // Pack detail modal state
   const [selectedPack, setSelectedPack] = useState<StickerPack | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
-  const detailAbortRef = useRef<AbortController | null>(null);
 
   // Creator studio state
   const [packName, setPackName] = useState("");
@@ -325,6 +271,20 @@ export default function StickerMarketplaceScreen() {
   const [uploadingStickers, setUploadingStickers] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [submittingPack, setSubmittingPack] = useState(false);
+
+  const packColumns = windowWidth < 310 ? 1 : 2;
+  const contentWidth = Math.min(windowWidth, 640) - 32;
+  const packCardWidth = Math.floor(
+    (contentWidth - 10 * (packColumns - 1)) / packColumns,
+  );
+  const stickerColumns = windowWidth < 340 ? 3 : 4;
+  const stickerTileWidth = Math.floor(
+    (contentWidth - 10 * (stickerColumns - 1)) / stickerColumns,
+  );
+  const detailTileWidth = Math.floor(
+    (Math.min(windowWidth - 32, 560) - 32 - 8 * (stickerColumns - 1)) /
+      stickerColumns,
+  );
 
   useEffect(() => {
     mountedRef.current = true;
@@ -345,34 +305,44 @@ export default function StickerMarketplaceScreen() {
     [category, filter, sort],
   );
 
-  const { refresh: refreshStickers, loadCreatorPacks } = state;
+  const { ensureMarketplaceLoaded, loadCreatorPacks } = state;
 
+  // Automatic initial loading + silent background revalidation when returning to Sticker Marketplace.
   useFocusEffect(
     useCallback(() => {
-      void refreshStickers(currentBrowseParams);
+      void ensureMarketplaceLoaded({ packParams: currentBrowseParams });
       void loadCreatorPacks().catch(() => {});
-    }, [refreshStickers, loadCreatorPacks, currentBrowseParams]),
+    }, [ensureMarketplaceLoaded, loadCreatorPacks, currentBrowseParams]),
   );
 
-  const onPullRefresh = async () => {
-    setRefreshing(true);
-    try {
-      await Promise.allSettled([
-        state.refresh(currentBrowseParams),
-        state.loadCreatorPacks(),
-      ]);
-    } finally {
-      if (mountedRef.current) setRefreshing(false);
-    }
-  };
-
-  const goBack = () => {
+  const goBack = useCallback(() => {
     if (router.canGoBack()) {
       router.back();
     } else {
-      router.replace("/chats");
+      router.replace("/settings" as never);
     }
-  };
+  }, [router]);
+
+  const closePackDetails = useCallback(() => {
+    detailAbortRef.current?.abort();
+    detailAbortRef.current = null;
+    setSelectedPack(null);
+    setDetailError("");
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        if (selectedPack) {
+          closePackDetails();
+          return true;
+        }
+        goBack();
+        return true;
+      });
+      return () => sub.remove();
+    }, [closePackDetails, goBack, selectedPack]),
+  );
 
   const installedIds = useMemo(
     () => new Set(state.library.map((item) => getPackId(item)).filter(Boolean)),
@@ -414,13 +384,6 @@ export default function StickerMarketplaceScreen() {
     }
   }, []);
 
-  const closePackDetails = () => {
-    detailAbortRef.current?.abort();
-    detailAbortRef.current = null;
-    setSelectedPack(null);
-    setDetailError("");
-  };
-
   const executePurchase = async (pack: StickerPack) => {
     const id = getPackId(pack);
     try {
@@ -451,12 +414,12 @@ export default function StickerMarketplaceScreen() {
 
     if (isInstalled) {
       Alert.alert(
-        "Uninstall sticker pack",
+        "Remove sticker pack",
         `Remove "${pack.name || "this pack"}" from your library?`,
         [
           { text: "Cancel", style: "cancel" },
           {
-            text: "Uninstall",
+            text: "Remove",
             style: "destructive",
             onPress: () => {
               void (async () => {
@@ -474,7 +437,7 @@ export default function StickerMarketplaceScreen() {
                     toast.error(
                       error instanceof Error
                         ? error.message
-                        : "Could not uninstall pack.",
+                        : "Could not remove pack.",
                     );
                   }
                 }
@@ -495,14 +458,14 @@ export default function StickerMarketplaceScreen() {
       if (latestBalance !== null && latestBalance < coinPrice) {
         Alert.alert(
           "Insufficient coins",
-          `This pack costs ${coinPrice} coins, and your balance is ${latestBalance} coins.`,
+          `This pack costs ${coinPrice} Coins, and your balance is ${latestBalance} Coins.`,
         );
         return;
       }
       Alert.alert(
         "Confirm purchase",
-        `Purchase "${pack.name || "this pack"}" for ${coinPrice} coins?${
-          latestBalance !== null ? `\nCurrent balance: ${latestBalance} coins` : ""
+        `Purchase "${pack.name || "this pack"}" for ${coinPrice} Coins?${
+          latestBalance !== null ? `\nCurrent balance: ${latestBalance} Coins` : ""
         }`,
         [
           { text: "Cancel", style: "cancel" },
@@ -518,7 +481,7 @@ export default function StickerMarketplaceScreen() {
     try {
       await state.installPack(pack);
       if (!mountedRef.current) return;
-      toast.success(`Installed "${pack.name || "Sticker Pack"}".`);
+      toast.success(`Installed "${pack.name || "Sticker Pack"}". Ready in chat composer.`);
       setSelectedPack((current) =>
         current && getPackId(current) === id
           ? { ...current, isInstalled: true }
@@ -537,9 +500,7 @@ export default function StickerMarketplaceScreen() {
     try {
       const nowFav = await state.toggleFavorite(sticker);
       if (mountedRef.current) {
-        toast.info(
-          nowFav ? "Saved to Favorites." : "Removed from Favorites.",
-        );
+        toast.info(nowFav ? "Saved to Favorites." : "Removed from Favorites.");
       }
     } catch (error) {
       if (mountedRef.current) {
@@ -602,7 +563,11 @@ export default function StickerMarketplaceScreen() {
     );
   };
 
-  const applyBrowseQuery = (nextCategory: string, nextFilter: MarketFilter, nextSort: MarketSort) => {
+  const applyBrowseQuery = (
+    nextCategory: string,
+    nextFilter: MarketFilter,
+    nextSort: MarketSort,
+  ) => {
     setCategory(nextCategory);
     setFilter(nextFilter);
     setSort(nextSort);
@@ -716,16 +681,14 @@ export default function StickerMarketplaceScreen() {
     setUploadingStickers(true);
     setUploadProgress(0);
     try {
-      const uploaded = await stickersApi.upload(
-        targetPackId,
-        files,
-        (pct) => {
-          if (mountedRef.current) setUploadProgress(pct);
-        },
-      );
+      const uploaded = await stickersApi.upload(targetPackId, files, (pct) => {
+        if (mountedRef.current) setUploadProgress(pct);
+      });
       if (!mountedRef.current) return;
       const updatedList = await state.loadCreatorPacks().catch(() => state.creatorPacks);
-      const refreshedPack = updatedList.find((item) => getPackId(item) === targetPackId);
+      const refreshedPack = updatedList.find(
+        (item) => getPackId(item) === targetPackId,
+      );
       setActiveCreatorPack((prev) =>
         refreshedPack ||
         (prev
@@ -735,7 +698,9 @@ export default function StickerMarketplaceScreen() {
             }
           : prev),
       );
-      toast.success(`Uploaded ${uploaded.length} sticker${uploaded.length === 1 ? "" : "s"}.`);
+      toast.success(
+        `Uploaded ${uploaded.length} sticker${uploaded.length === 1 ? "" : "s"}.`,
+      );
     } catch (error) {
       if (mountedRef.current) {
         toast.error(
@@ -800,13 +765,14 @@ export default function StickerMarketplaceScreen() {
         : tab.toLowerCase()
     ] ||
     state.errors.discover ||
+    state.storeError ||
     "";
 
-  const discoverRails: { title: string; data: StickerPack[] }[] = [
-    { title: "Featured Packs", data: state.discover.featured },
-    { title: "Trending Now", data: state.discover.trending },
-    { title: "Popular Packs", data: state.discover.popular },
-    { title: "New Arrivals", data: state.discover.newest },
+  const discoverRails: { title: string; icon: IconName; data: StickerPack[] }[] = [
+    { title: "Featured packs", icon: "sparkles-outline", data: state.discover.featured },
+    { title: "Trending now", icon: "trending-up-outline", data: state.discover.trending },
+    { title: "Popular packs", icon: "flame-outline", data: state.discover.popular },
+    { title: "New arrivals", icon: "star-outline", data: state.discover.newest },
   ];
 
   const creatorCategories =
@@ -817,1107 +783,1376 @@ export default function StickerMarketplaceScreen() {
       : ["reactions", "animals", "memes", "greetings"];
 
   const selectedPackInstalled = selectedPack
-    ? Boolean(selectedPack.isInstalled || installedIds.has(getPackId(selectedPack)))
+    ? Boolean(
+        selectedPack.isInstalled || installedIds.has(getPackId(selectedPack)),
+      )
     : false;
   const selectedPackId = getPackId(selectedPack);
-  const selectedPackBusy = Boolean(selectedPackId && state.busyPackIds[selectedPackId]);
+  const selectedPackBusy = Boolean(
+    selectedPackId && state.busyPackIds[selectedPackId],
+  );
   const selectedPackIsPaid = Boolean(
     selectedPack?.isPremium && Number(selectedPack?.coinPrice || 0) > 0,
   );
 
-  return (
-    <Screen>
-      <ScreenTop
-        title="Sticker Marketplace"
-        subtitle={`${state.library.length} installed · ${state.favorites.length} favorites`}
-        scrolled={scrolled}
-        actions={
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Pressable
-              onPress={() => void state.loadWallet()}
-              style={[
-                s.walletPill,
-                { backgroundColor: alpha(p.primary, 0.14), borderColor: alpha(p.primary, 0.25) },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Refresh coin balance"
-            >
-              <Ionicons name="sparkles" size={14} color={p.primary} />
-              <SairaText style={{ color: p.primary, fontSize: 12, fontFamily: fonts.semiBold }}>
-                {state.walletLoading
-                  ? "..."
-                  : state.walletBalance !== null
-                    ? `${state.walletBalance}`
-                    : "--"}
-              </SairaText>
-            </Pressable>
-            <HeaderButton icon="arrow-back" label="Go back" onPress={goBack} />
-          </View>
-        }
-      />
+  const renderPackCard = (
+    pack: StickerPack,
+    cardWidth: number = packCardWidth,
+  ) => {
+    const id = getPackId(pack);
+    const installed = Boolean(pack.isInstalled || installedIds.has(id));
+    const busy = Boolean(id && state.busyPackIds[id]);
+    const isPaid = Boolean(pack.isPremium && Number(pack.coinPrice || 0) > 0);
+    const priceLabel = isPaid ? `${Number(pack.coinPrice)} Coins` : "Free";
+    const stickerCount = pack.stickersCount ?? pack.stickers?.length ?? 0;
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={s.tabs}
-        style={s.tabsBar}
-      >
-        {TABS.map((t) => {
-          const active = tab === t;
-          return (
-            <Pressable
-              key={t}
-              onPress={() => setTab(t)}
+    return (
+      <View key={id || pack.slug || pack.name} style={[s.packCard, { width: cardWidth }]}>
+        <Pressable
+          onPress={() => void openPackDetails(pack)}
+          style={s.packCardBody}
+          accessibilityRole="button"
+          accessibilityLabel={`${pack.name || "Sticker pack"} details`}
+        >
+          <View style={s.packTopRow}>
+            <PackArtwork pack={pack} size={50} p={p} />
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <SairaText style={s.packTitle} numberOfLines={1}>
+                {pack.name || "Sticker Pack"}
+              </SairaText>
+              <SairaText style={s.packMeta} numberOfLines={1}>
+                {stickerCount} stickers
+                {pack.creatorName ? ` · ${pack.creatorName}` : ""}
+              </SairaText>
+            </View>
+          </View>
+
+          <View style={s.packPillRow}>
+            {pack.category ? (
+              <View style={s.miniPill}>
+                <SairaText style={s.miniPillText} numberOfLines={1}>
+                  {pack.category}
+                </SairaText>
+              </View>
+            ) : null}
+            <View
               style={[
-                s.tab,
-                { backgroundColor: active ? alpha(p.primary, 0.16) : p.surface },
+                s.miniPill,
+                {
+                  backgroundColor: alpha(
+                    isPaid ? p.primary : SUCCESS,
+                    0.12,
+                  ),
+                },
               ]}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
             >
               <SairaText
-                style={{
-                  color: active ? p.primary : p.text2,
-                  fontSize: 13,
-                  fontFamily: active ? fonts.semiBold : fonts.regular,
-                }}
-              >
-                {t}
-              </SairaText>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-
-      <ScrollView
-        contentContainerStyle={s.body}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void onPullRefresh()}
-            tintColor={p.primary}
-          />
-        }
-      >
-        {activeError ? (
-          <View
-            style={[
-              s.errorCard,
-              {
-                backgroundColor: alpha(p.danger, 0.1),
-                borderColor: alpha(p.danger, 0.28),
-              },
-            ]}
-          >
-            <SairaText style={{ color: p.danger, flex: 1, fontSize: 13 }}>
-              {activeError}
-            </SairaText>
-            <Pressable
-              onPress={() => void onPullRefresh()}
-              style={[s.retryPill, { backgroundColor: p.card }]}
-            >
-              <SairaText style={{ color: p.primary, fontSize: 12, fontFamily: fonts.semiBold }}>
-                Retry
-              </SairaText>
-            </Pressable>
-          </View>
-        ) : null}
-
-        {tab === "Marketplace" ? (
-          <>
-            <View style={[s.searchBox, { backgroundColor: p.surface, borderColor: p.line }]}>
-              <Ionicons name="search-outline" size={18} color={p.muted} />
-              <TextInput
-                value={state.query}
-                onChangeText={state.setQuery}
-                placeholder="Search sticker packs or stickers..."
-                placeholderTextColor={p.muted}
-                style={[s.input, { color: p.text }]}
-              />
-              {state.loading.search ? (
-                <ActivityIndicator size="small" color={p.primary} />
-              ) : state.query ? (
-                <Pressable onPress={() => state.setQuery("")} hitSlop={8}>
-                  <Ionicons name="close-circle" size={18} color={p.muted} />
-                </Pressable>
-              ) : null}
-            </View>
-
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={s.chipRow}
-            >
-              <Pressable
-                onPress={() => applyBrowseQuery("all", filter, sort)}
                 style={[
-                  s.chip,
+                  s.miniPillText,
                   {
-                    backgroundColor:
-                      category === "all" ? alpha(p.primary, 0.16) : p.surface,
+                    color: isPaid ? p.primary : SUCCESS,
+                    fontFamily: fonts.semiBold,
                   },
                 ]}
+                numberOfLines={1}
               >
-                <SairaText
-                  style={{
-                    color: category === "all" ? p.primary : p.text2,
-                    fontSize: 12,
-                  }}
+                {priceLabel}
+              </SairaText>
+            </View>
+          </View>
+        </Pressable>
+
+        <Pressable
+          onPress={() => void handlePackAction(pack, installed)}
+          disabled={busy}
+          style={({ pressed }) => [
+            s.packActionBtn,
+            installed
+              ? {
+                  backgroundColor: alpha(SUCCESS, 0.14),
+                  borderColor: alpha(SUCCESS, 0.3),
+                }
+              : { backgroundColor: p.primary, borderColor: p.primary },
+            busy && { opacity: 0.65 },
+            pressed && !busy && { opacity: 0.82 },
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={
+            installed
+              ? `Installed ${pack.name || "pack"}`
+              : isPaid && !pack.isOwned
+                ? `Buy ${pack.name || "pack"}`
+                : `Install ${pack.name || "pack"}`
+          }
+        >
+          {busy ? (
+            <ActivityIndicator
+              size="small"
+              color={installed ? SUCCESS : p.onPrimary}
+            />
+          ) : (
+            <>
+              <Ionicons
+                name={installed ? "checkmark-circle" : "download-outline"}
+                size={14}
+                color={installed ? SUCCESS : p.onPrimary}
+              />
+              <SairaText
+                style={[
+                  s.packActionText,
+                  { color: installed ? SUCCESS : p.onPrimary },
+                ]}
+                numberOfLines={1}
+              >
+                {installed
+                  ? "Installed"
+                  : isPaid && !pack.isOwned
+                    ? `Buy · ${Number(pack.coinPrice)}`
+                    : "Install"}
+              </SairaText>
+            </>
+          )}
+        </Pressable>
+      </View>
+    );
+  };
+
+  const renderMarketplaceSkeleton = () => (
+    <View>
+      <SectionTitle title="Featured packs" icon="sparkles-outline" sairaOnly />
+      <View style={s.skeletonRow}>
+        {[0, 1].map((idx) => (
+          <View key={idx} style={[s.skeletonCard, { width: packCardWidth }]}>
+            <View style={s.skeletonTop}>
+              <View style={s.skeletonArt} />
+              <View style={{ flex: 1, gap: 6 }}>
+                <View style={s.skeletonLineWide} />
+                <View style={s.skeletonLineShort} />
+              </View>
+            </View>
+            <View style={s.skeletonBtn} />
+          </View>
+        ))}
+      </View>
+
+      <Gap size={20} />
+      <SectionTitle title="Categories" icon="pricetags-outline" sairaOnly />
+      <View style={s.skeletonChips}>
+        {[76, 92, 86, 78].map((w, idx) => (
+          <View key={idx} style={[s.skeletonChip, { width: w }]} />
+        ))}
+      </View>
+
+      <Gap size={20} />
+      <SectionTitle title="All sticker packs" icon="apps-outline" sairaOnly />
+      <View style={s.skeletonGrid}>
+        {[0, 1, 2, 3].map((idx) => (
+          <View key={idx} style={[s.skeletonCard, { width: packCardWidth }]}>
+            <View style={s.skeletonTop}>
+              <View style={s.skeletonArt} />
+              <View style={{ flex: 1, gap: 6 }}>
+                <View style={s.skeletonLineWide} />
+                <View style={s.skeletonLineShort} />
+              </View>
+            </View>
+            <View style={s.skeletonBtn} />
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+
+  const renderMarketplaceHeader = () => (
+    <View>
+      <SectionTitle
+        title="Marketplace summary"
+        icon="albums-outline"
+        hint={state.revalidating ? "Syncing" : `${state.library.length} installed`}
+        sairaOnly
+      />
+      <SettingsGroup compact>
+        <NavRow
+          sairaOnly
+          icon="albums-outline"
+          label="My sticker library"
+          sub={
+            state.library.length
+              ? `${state.library.length} pack${state.library.length === 1 ? "" : "s"} synced with chat composer`
+              : "Install sticker packs below to use them in chats"
+          }
+          value={`${state.library.length}`}
+          onPress={() => setTab("Library")}
+          last
+        />
+      </SettingsGroup>
+
+      {!!activeError && (
+        <>
+          <Gap size={16} />
+          <Banner tone="danger" text={activeError} sairaOnly />
+          <View style={s.retryWrap}>
+            <ActionButton
+              label="Try again"
+              icon="arrow-redo-outline"
+              variant="ghost"
+              onPress={() =>
+                void ensureMarketplaceLoaded({
+                  force: true,
+                  packParams: currentBrowseParams,
+                })
+              }
+            />
+          </View>
+        </>
+      )}
+
+      {state.initialLoading &&
+      !state.packs.length &&
+      !state.discover.featured.length ? (
+        <>
+          <Gap size={20} />
+          {renderMarketplaceSkeleton()}
+        </>
+      ) : (
+        <>
+          {state.categories.length > 0 && (
+            <>
+              <Gap size={20} />
+              <SectionTitle
+                title="Categories"
+                icon="pricetags-outline"
+                hint={`${state.categories.length}`}
+                sairaOnly
+              />
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={s.chipScrollRow}
+              >
+                <Pressable
+                  onPress={() => applyBrowseQuery("all", filter, sort)}
+                  style={[
+                    s.filterChip,
+                    category === "all" && s.filterChipActive,
+                  ]}
+                  accessibilityRole="button"
                 >
-                  All categories
-                </SairaText>
-              </Pressable>
-              {state.categories.map((item) => {
-                const slug = String(item.slug || item.id || item._id || item.name || "");
-                const active = category === slug;
-                const count =
-                  item.publishedPacksCount ?? item.packsCount ?? item.packCount ?? item.count ?? 0;
-                return (
-                  <Pressable
-                    key={slug}
-                    onPress={() => applyBrowseQuery(slug, filter, sort)}
+                  <Ionicons
+                    name="apps-outline"
+                    size={14}
+                    color={category === "all" ? p.onPrimary : p.primary}
+                  />
+                  <SairaText
                     style={[
-                      s.chip,
-                      {
-                        backgroundColor: active
-                          ? alpha(p.primary, 0.16)
-                          : p.surface,
-                      },
+                      s.filterChipText,
+                      category === "all" && s.filterChipTextActive,
                     ]}
                   >
-                    <SairaText
-                      style={{
-                        color: active ? p.primary : p.text2,
-                        fontSize: 12,
-                      }}
-                    >
-                      {item.name || slug} ({count})
-                    </SairaText>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-
-            {!state.query.trim() ? (
-              <View style={{ gap: 8 }}>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={s.chipRow}
-                >
-                  {FILTER_OPTIONS.map((opt) => {
-                    const active = filter === opt.value;
-                    return (
-                      <Pressable
-                        key={opt.value}
-                        onPress={() => applyBrowseQuery(category, opt.value, sort)}
-                        style={[
-                          s.filterChip,
-                          {
-                            borderColor: active ? p.primary : p.line,
-                            backgroundColor: active
-                              ? alpha(p.primary, 0.12)
-                              : p.card,
-                          },
-                        ]}
-                      >
-                        <SairaText
-                          style={{
-                            color: active ? p.primary : p.text2,
-                            fontSize: 11,
-                          }}
-                        >
-                          {opt.label}
-                        </SairaText>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={s.chipRow}
-                >
-                  {SORT_OPTIONS.map((opt) => {
-                    const active = sort === opt.value;
-                    return (
-                      <Pressable
-                        key={opt.value || "default"}
-                        onPress={() => applyBrowseQuery(category, filter, opt.value)}
-                        style={[
-                          s.filterChip,
-                          {
-                            borderColor: active ? p.primary : p.line,
-                            backgroundColor: active
-                              ? alpha(p.primary, 0.12)
-                              : p.card,
-                          },
-                        ]}
-                      >
-                        <Ionicons
-                          name="swap-vertical-outline"
-                          size={12}
-                          color={active ? p.primary : p.muted}
-                        />
-                        <SairaText
-                          style={{
-                            color: active ? p.primary : p.text2,
-                            fontSize: 11,
-                          }}
-                        >
-                          {opt.label}
-                        </SairaText>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
-              </View>
-            ) : null}
-
-            {(state.loading.discover || state.loading.packs) &&
-            state.packs.length === 0 &&
-            state.discover.featured.length === 0 ? (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={s.rail}
-              >
-                <PackSkeleton p={p} />
-                <PackSkeleton p={p} />
-                <PackSkeleton p={p} />
-              </ScrollView>
-            ) : null}
-
-            {state.query.trim() && state.searchStickers.length > 0 ? (
-              <View style={{ gap: 8 }}>
-                <SairaText style={[s.section, { color: p.text }]}>
-                  Matching Stickers ({state.searchStickers.length})
-                </SairaText>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={s.rail}
-                >
-                  {state.searchStickers.map((stk, idx) => (
-                    <View key={getStickerId(stk) || `search-stk-${idx}`} style={{ width: 82 }}>
-                      <StickerTile
-                        sticker={stk}
-                        favorite={favoriteIds.has(getStickerId(stk))}
-                        p={p}
-                        styles={s}
-                        onToggleFavorite={handleToggleFavorite}
-                      />
-                    </View>
-                  ))}
-                </ScrollView>
-              </View>
-            ) : null}
-
-            {!isFilteringMarketplace
-              ? discoverRails.map((rail) =>
-                  rail.data.length > 0 ? (
-                    <View key={rail.title} style={{ gap: 8 }}>
-                      <SairaText style={[s.section, { color: p.text }]}>
-                        {rail.title}
-                      </SairaText>
-                      <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        contentContainerStyle={s.rail}
-                      >
-                        {rail.data.map((pack) => {
-                          const id = getPackId(pack);
-                          const installed = Boolean(
-                            pack.isInstalled || installedIds.has(id),
-                          );
-                          return (
-                            <PackCard
-                              key={id}
-                              pack={pack}
-                              installed={installed}
-                              busy={Boolean(state.busyPackIds[id])}
-                              p={p}
-                              styles={s}
-                              onOpen={(item) => void openPackDetails(item)}
-                              onAction={(item, inst) =>
-                                void handlePackAction(item, inst)
-                              }
-                            />
-                          );
-                        })}
-                      </ScrollView>
-                    </View>
-                  ) : null,
-                )
-              : null}
-
-            <View style={s.sectionHeader}>
-              <SairaText style={[s.section, { color: p.text }]}>
-                {state.query.trim() ? "Matching Packs" : "Browse Packs"}
-              </SairaText>
-              <SairaText style={{ color: p.muted, fontSize: 12 }}>
-                {state.pagination.total > 0
-                  ? `${state.packs.length} of ${state.pagination.total}`
-                  : `${state.packs.length} packs`}
-              </SairaText>
-            </View>
-
-            {state.packs.length === 0 && !state.loading.packs && !state.loading.search ? (
-              <View style={[s.emptyCard, { backgroundColor: p.card, borderColor: p.line }]}>
-                <Ionicons name="sparkles-outline" size={30} color={p.muted} />
-                <SairaText style={{ color: p.text, fontFamily: fonts.semiBold }}>
-                  No sticker packs found
-                </SairaText>
-                <SairaText style={{ color: p.muted, fontSize: 12, textAlign: "center" }}>
-                  Try a different search term or clear your category/filter selection.
-                </SairaText>
-              </View>
-            ) : (
-              <View style={s.gridWrap}>
-                {state.packs.map((pack) => {
-                  const id = getPackId(pack);
-                  const installed = Boolean(
-                    pack.isInstalled || installedIds.has(id),
-                  );
-                  return (
-                    <View key={id} style={s.gridCard}>
-                      <PackCard
-                        pack={pack}
-                        installed={installed}
-                        busy={Boolean(state.busyPackIds[id])}
-                        p={p}
-                        styles={s}
-                        onOpen={(item) => void openPackDetails(item)}
-                        onAction={(item, inst) =>
-                          void handlePackAction(item, inst)
-                        }
-                      />
-                    </View>
-                  );
-                })}
-              </View>
-            )}
-
-            {state.pagination.hasMore && !state.query.trim() ? (
-              <Pressable
-                onPress={() => void state.loadMorePacks()}
-                disabled={Boolean(state.loading.packsMore)}
-                style={[
-                  s.loadMoreBtn,
-                  { backgroundColor: alpha(p.primary, 0.14), borderColor: alpha(p.primary, 0.25) },
-                ]}
-              >
-                {state.loading.packsMore ? (
-                  <ActivityIndicator size="small" color={p.primary} />
-                ) : (
-                  <SairaText style={{ color: p.primary, fontFamily: fonts.semiBold }}>
-                    Load more packs
-                  </SairaText>
-                )}
-              </Pressable>
-            ) : null}
-          </>
-        ) : null}
-
-        {tab === "Library" ? (
-          state.loading.library && state.library.length === 0 ? (
-            <ActivityIndicator color={p.primary} style={{ marginTop: 24 }} />
-          ) : state.library.length === 0 ? (
-            <View style={[s.emptyCard, { backgroundColor: p.card, borderColor: p.line }]}>
-              <Ionicons name="albums-outline" size={32} color={p.muted} />
-              <SairaText style={{ color: p.text, fontFamily: fonts.semiBold }}>
-                Your sticker library is empty
-              </SairaText>
-              <SairaText style={{ color: p.muted, fontSize: 12, textAlign: "center" }}>
-                Install sticker packs from Marketplace to use them in chats.
-              </SairaText>
-            </View>
-          ) : (
-            <View style={{ gap: 10 }}>
-              <SairaText style={{ color: p.muted, fontSize: 12 }}>
-                Pack order here stays synchronized with your Chat Sticker Picker.
-              </SairaText>
-              {state.library.map((pack, index) => {
-                const id = getPackId(pack);
-                const busy = Boolean(state.busyPackIds[id]);
-                return (
-                  <Pressable
-                    key={id}
-                    onPress={() => void openPackDetails(pack)}
-                    style={[s.libRow, { backgroundColor: p.card, borderColor: p.line }]}
-                  >
-                    <PackArtwork pack={pack} size={48} p={p} />
-                    <View style={{ flex: 1 }}>
-                      <SairaText numberOfLines={1} style={[s.cardTitle, { color: p.text }]}>
-                        {pack.name || "Sticker Pack"}
-                      </SairaText>
-                      <SairaText style={{ color: p.muted, fontSize: 12 }}>
-                        {pack.stickersCount ?? pack.stickers?.length ?? 0} stickers
-                      </SairaText>
-                    </View>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                      <Pressable
-                        onPress={() => void handleMoveLibraryPack(index, -1)}
-                        disabled={index === 0}
-                        style={[
-                          s.iconMini,
-                          {
-                            backgroundColor: p.surface,
-                            opacity: index === 0 ? 0.35 : 1,
-                          },
-                        ]}
-                        accessibilityLabel="Move pack up"
-                      >
-                        <Ionicons name="arrow-up" size={16} color={p.text} />
-                      </Pressable>
-                      <Pressable
-                        onPress={() => void handleMoveLibraryPack(index, 1)}
-                        disabled={index === state.library.length - 1}
-                        style={[
-                          s.iconMini,
-                          {
-                            backgroundColor: p.surface,
-                            opacity: index === state.library.length - 1 ? 0.35 : 1,
-                          },
-                        ]}
-                        accessibilityLabel="Move pack down"
-                      >
-                        <Ionicons name="arrow-down" size={16} color={p.text} />
-                      </Pressable>
-                      <Pressable
-                        onPress={() => void handlePackAction(pack, true)}
-                        disabled={busy}
-                        style={[
-                          s.iconMini,
-                          { backgroundColor: alpha(p.danger, 0.14) },
-                        ]}
-                        accessibilityLabel="Uninstall pack"
-                      >
-                        {busy ? (
-                          <ActivityIndicator size="small" color={p.danger} />
-                        ) : (
-                          <Ionicons name="trash-outline" size={16} color={p.danger} />
-                        )}
-                      </Pressable>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
-          )
-        ) : null}
-
-        {tab === "Favorites" ? (
-          state.loading.favorites && state.favorites.length === 0 ? (
-            <ActivityIndicator color={p.primary} style={{ marginTop: 24 }} />
-          ) : state.favorites.length === 0 ? (
-            <View style={[s.emptyCard, { backgroundColor: p.card, borderColor: p.line }]}>
-              <Ionicons name="heart-outline" size={32} color={p.muted} />
-              <SairaText style={{ color: p.text, fontFamily: fonts.semiBold }}>
-                No favorite stickers yet
-              </SairaText>
-              <SairaText style={{ color: p.muted, fontSize: 12, textAlign: "center" }}>
-                Open any pack or chat sticker and tap its heart icon to save favorites.
-              </SairaText>
-            </View>
-          ) : (
-            <View style={s.stickerGrid}>
-              {state.favorites.map((item, idx) => (
-                <View key={getStickerId(item) || `fav-${idx}`} style={s.stickerGridCell}>
-                  <StickerTile
-                    sticker={item}
-                    favorite
-                    p={p}
-                    styles={s}
-                    onToggleFavorite={handleToggleFavorite}
-                  />
-                </View>
-              ))}
-            </View>
-          )
-        ) : null}
-
-        {tab === "Recent" ? (
-          <View style={{ gap: 12 }}>
-            <View style={s.sectionHeader}>
-              <SairaText style={[s.section, { color: p.text }]}>
-                Recently Used ({state.recent.length})
-              </SairaText>
-              {state.recent.length > 0 ? (
-                <Pressable
-                  onPress={handleClearRecent}
-                  style={[s.clearBtn, { backgroundColor: alpha(p.danger, 0.12) }]}
-                >
-                  <Ionicons name="trash-outline" size={14} color={p.danger} />
-                  <SairaText style={{ color: p.danger, fontSize: 12, fontFamily: fonts.semiBold }}>
-                    Clear recent
+                    All
                   </SairaText>
                 </Pressable>
-              ) : null}
-            </View>
+                {state.categories.map((item) => {
+                  const slug = String(
+                    item.slug || item.id || item._id || item.name || "",
+                  );
+                  const active = category === slug;
+                  const count =
+                    item.publishedPacksCount ??
+                    item.packsCount ??
+                    item.packCount ??
+                    item.count ??
+                    0;
+                  return (
+                    <Pressable
+                      key={slug}
+                      onPress={() =>
+                        applyBrowseQuery(active ? "all" : slug, filter, sort)
+                      }
+                      style={[s.filterChip, active && s.filterChipActive]}
+                      accessibilityRole="button"
+                    >
+                      <Ionicons
+                        name={categoryIconName(item.name || slug)}
+                        size={14}
+                        color={active ? p.onPrimary : p.primary}
+                      />
+                      <SairaText
+                        style={[
+                          s.filterChipText,
+                          active && s.filterChipTextActive,
+                        ]}
+                      >
+                        {item.name || slug}
+                        {count ? ` (${count})` : ""}
+                      </SairaText>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </>
+          )}
 
-            {state.loading.recent && state.recent.length === 0 ? (
-              <ActivityIndicator color={p.primary} style={{ marginTop: 24 }} />
-            ) : state.recent.length === 0 ? (
-              <View style={[s.emptyCard, { backgroundColor: p.card, borderColor: p.line }]}>
-                <Ionicons name="time-outline" size={32} color={p.muted} />
-                <SairaText style={{ color: p.text, fontFamily: fonts.semiBold }}>
-                  No recently used stickers
-                </SairaText>
-                <SairaText style={{ color: p.muted, fontSize: 12, textAlign: "center" }}>
-                  Stickers you send in chats appear here automatically.
-                </SairaText>
-              </View>
-            ) : (
-              <View style={s.stickerGrid}>
-                {state.recent.map((item, idx) => (
-                  <View key={getStickerId(item) || `rec-${idx}`} style={s.stickerGridCell}>
-                    <StickerTile
-                      sticker={item}
-                      favorite={favoriteIds.has(getStickerId(item))}
-                      p={p}
-                      styles={s}
-                      onToggleFavorite={handleToggleFavorite}
-                    />
-                  </View>
-                ))}
-              </View>
+          {!isFilteringMarketplace &&
+            discoverRails.map((rail) =>
+              rail.data.length > 0 ? (
+                <View key={rail.title}>
+                  <Gap size={20} />
+                  <SectionTitle
+                    title={rail.title}
+                    icon={rail.icon}
+                    hint={`${rail.data.length}`}
+                    sairaOnly
+                  />
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={s.featuredRow}
+                  >
+                    {rail.data.slice(0, 8).map((pack) =>
+                      renderPackCard(pack, Math.max(packCardWidth, 162)),
+                    )}
+                  </ScrollView>
+                </View>
+              ) : null,
             )}
+
+          <Gap size={20} />
+          <SectionTitle
+            title={state.query.trim() ? "Matching packs" : "All sticker packs"}
+            icon="apps-outline"
+            hint={
+              state.loading.packs || state.loading.search
+                ? "Updating"
+                : state.pagination.total > 0
+                  ? `${state.packs.length} of ${state.pagination.total}`
+                  : `${state.packs.length} packs`
+            }
+            sairaOnly
+          />
+
+          <View style={s.searchBox}>
+            <Ionicons name="search-outline" size={18} color={p.muted} />
+            <SairaTextInput
+              value={state.query}
+              onChangeText={state.setQuery}
+              placeholder="Search sticker packs or stickers"
+              placeholderTextColor={p.muted}
+              style={s.searchInput}
+              returnKeyType="search"
+            />
+            {state.loading.search ? (
+              <ActivityIndicator size="small" color={p.primary} />
+            ) : state.query ? (
+              <Pressable
+                onPress={() => state.setQuery("")}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
+              >
+                <Ionicons name="close-circle" size={18} color={p.muted} />
+              </Pressable>
+            ) : null}
           </View>
-        ) : null}
 
-        {tab === "Creator" ? (
-          <View style={{ gap: 14 }}>
-            <View style={[s.creatorBox, { backgroundColor: p.card, borderColor: p.line }]}>
-              <SairaText style={[s.section, { color: p.text }]}>
-                Create Sticker Pack Draft
-              </SairaText>
-              <TextInput
-                value={packName}
-                onChangeText={setPackName}
-                placeholder="Pack name (required)"
-                placeholderTextColor={p.muted}
-                style={[
-                  s.creatorInput,
-                  { backgroundColor: p.surface, color: p.text, borderColor: p.line },
-                ]}
-              />
-              <TextInput
-                value={packDescription}
-                onChangeText={setPackDescription}
-                placeholder="Short description (optional)"
-                placeholderTextColor={p.muted}
-                style={[
-                  s.creatorInput,
-                  { backgroundColor: p.surface, color: p.text, borderColor: p.line },
-                ]}
-              />
-              <TextInput
-                value={packTags}
-                onChangeText={setPackTags}
-                placeholder="Tags, comma-separated (e.g. cute, vibe)"
-                placeholderTextColor={p.muted}
-                style={[
-                  s.creatorInput,
-                  { backgroundColor: p.surface, color: p.text, borderColor: p.line },
-                ]}
-              />
-
+          {!state.query.trim() && (
+            <>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
-                contentContainerStyle={s.chipRow}
+                contentContainerStyle={s.chipScrollRow}
               >
-                {creatorCategories.map((cat) => {
-                  const selected = packCategory === cat;
+                {FILTER_OPTIONS.map((opt) => {
+                  const active = filter === opt.value;
                   return (
                     <Pressable
-                      key={cat}
-                      onPress={() => setPackCategory(cat)}
-                      style={[
-                        s.chip,
-                        {
-                          backgroundColor: selected
-                            ? alpha(p.primary, 0.16)
-                            : p.surface,
-                        },
-                      ]}
+                      key={opt.value}
+                      onPress={() => applyBrowseQuery(category, opt.value, sort)}
+                      style={[s.sortChip, active && s.sortChipActive]}
                     >
                       <SairaText
-                        style={{
-                          color: selected ? p.primary : p.text2,
-                          fontSize: 12,
-                          textTransform: "capitalize",
-                        }}
+                        style={[
+                          s.sortChipText,
+                          active && s.sortChipTextActive,
+                        ]}
                       >
-                        {cat}
+                        {opt.label}
                       </SairaText>
                     </Pressable>
                   );
                 })}
               </ScrollView>
 
-              <View style={s.switchRow}>
-                <View style={{ flex: 1 }}>
-                  <SairaText style={{ color: p.text, fontFamily: fonts.semiBold }}>
-                    Premium pack
-                  </SairaText>
-                  <SairaText style={{ color: p.muted, fontSize: 11 }}>
-                    Charge coins when users unlock this pack
-                  </SairaText>
-                </View>
-                <Switch value={packPremium} onValueChange={setPackPremium} />
-              </View>
-
-              {packPremium ? (
-                <TextInput
-                  value={packCoinPrice}
-                  onChangeText={setPackCoinPrice}
-                  keyboardType="number-pad"
-                  placeholder="Coin price"
-                  placeholderTextColor={p.muted}
-                  style={[
-                    s.creatorInput,
-                    { backgroundColor: p.surface, color: p.text, borderColor: p.line },
-                  ]}
-                />
-              ) : null}
-
-              <Pressable
-                onPress={() => void handleCreateCreatorPack()}
-                disabled={creatingPack}
-                style={[
-                  s.btn,
-                  { backgroundColor: p.primary, opacity: creatingPack ? 0.65 : 1 },
-                ]}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={s.chipScrollRow}
               >
-                {creatingPack ? (
-                  <ActivityIndicator size="small" color={p.card} />
-                ) : (
-                  <SairaText style={{ color: p.card, fontFamily: fonts.semiBold }}>
-                    Create Draft Pack
-                  </SairaText>
-                )}
-              </Pressable>
-            </View>
-
-            {activeCreatorPack ? (
-              <View style={[s.creatorBox, { backgroundColor: p.card, borderColor: p.primary }]}>
-                <View style={s.sectionHeader}>
-                  <View style={{ flex: 1 }}>
-                    <SairaText style={{ color: p.text, fontFamily: fonts.bold, fontSize: 16 }}>
-                      {activeCreatorPack.name}
-                    </SairaText>
-                    <SairaText style={{ color: p.muted, fontSize: 12 }}>
-                      Status: {activeCreatorPack.status || "draft"} ·{" "}
-                      {activeCreatorPack.stickersCount ??
-                        activeCreatorPack.stickers?.length ??
-                        0}{" "}
-                      stickers uploaded (min 3 to submit)
-                    </SairaText>
-                  </View>
-                </View>
-
-                {uploadingStickers ? (
-                  <View style={{ gap: 6 }}>
-                    <SairaText style={{ color: p.primary, fontSize: 12 }}>
-                      Uploading stickers... {uploadProgress}%
-                    </SairaText>
-                    <View style={[s.progressTrack, { backgroundColor: p.surface }]}>
-                      <View
-                        style={[
-                          s.progressFill,
-                          {
-                            backgroundColor: p.primary,
-                            width: `${uploadProgress}%`,
-                          },
-                        ]}
-                      />
-                    </View>
-                  </View>
-                ) : null}
-
-                <View style={{ flexDirection: "row", gap: 10 }}>
-                  <Pressable
-                    onPress={() => void handleUploadStickers()}
-                    disabled={
-                      uploadingStickers ||
-                      activeCreatorPack.status === "pending" ||
-                      activeCreatorPack.status === "published"
-                    }
-                    style={[
-                      s.btn,
-                      {
-                        flex: 1,
-                        backgroundColor: alpha(p.primary, 0.14),
-                        opacity:
-                          uploadingStickers ||
-                          activeCreatorPack.status === "pending" ||
-                          activeCreatorPack.status === "published"
-                            ? 0.5
-                            : 1,
-                      },
-                    ]}
-                  >
-                    <SairaText style={{ color: p.primary, fontFamily: fonts.semiBold }}>
-                      Upload Stickers
-                    </SairaText>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => void handleSubmitCreatorPack()}
-                    disabled={
-                      submittingPack ||
-                      activeCreatorPack.status === "pending" ||
-                      activeCreatorPack.status === "published"
-                    }
-                    style={[
-                      s.btn,
-                      {
-                        flex: 1,
-                        backgroundColor: p.primary,
-                        opacity:
-                          submittingPack ||
-                          activeCreatorPack.status === "pending" ||
-                          activeCreatorPack.status === "published"
-                            ? 0.5
-                            : 1,
-                      },
-                    ]}
-                  >
-                    {submittingPack ? (
-                      <ActivityIndicator size="small" color={p.card} />
-                    ) : (
-                      <SairaText style={{ color: p.card, fontFamily: fonts.semiBold }}>
-                        {activeCreatorPack.status === "pending"
-                          ? "Under Review"
-                          : activeCreatorPack.status === "published"
-                            ? "Published"
-                            : "Submit for Review"}
-                      </SairaText>
-                    )}
-                  </Pressable>
-                </View>
-              </View>
-            ) : null}
-
-            <SairaText style={[s.section, { color: p.text }]}>
-              My Creator Packs ({state.creatorPacks.length})
-            </SairaText>
-
-            {state.creatorPacks.length === 0 ? (
-              <View style={[s.emptyCard, { backgroundColor: p.card, borderColor: p.line }]}>
-                <Ionicons name="color-wand-outline" size={30} color={p.muted} />
-                <SairaText style={{ color: p.text, fontFamily: fonts.semiBold }}>
-                  No creator packs yet
-                </SairaText>
-                <SairaText style={{ color: p.muted, fontSize: 12, textAlign: "center" }}>
-                  Create a draft pack above, upload PNG, WebP, GIF, or SVG stickers (up to 5 MB each), and submit for review.
-                </SairaText>
-              </View>
-            ) : (
-              state.creatorPacks.map((pack) => {
-                const id = getPackId(pack);
-                const selected = getPackId(activeCreatorPack) === id;
-                const statusTone =
-                  pack.status === "published"
-                    ? p.online
-                    : pack.status === "rejected" || pack.status === "disabled"
-                      ? p.danger
-                      : p.primary;
-                return (
-                  <Pressable
-                    key={id}
-                    onPress={() => setActiveCreatorPack(pack)}
-                    style={[
-                      s.libRow,
-                      {
-                        backgroundColor: p.card,
-                        borderColor: selected ? p.primary : p.line,
-                      },
-                    ]}
-                  >
-                    <PackArtwork pack={pack} size={46} p={p} />
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <SairaText numberOfLines={1} style={[s.cardTitle, { color: p.text }]}>
-                        {pack.name || "Draft Pack"}
-                      </SairaText>
-                      <SairaText style={{ color: p.muted, fontSize: 12 }}>
-                        {pack.stickersCount ?? pack.stickers?.length ?? 0} stickers
-                      </SairaText>
-                      {pack.status === "rejected" && pack.rejectionReason ? (
-                        <SairaText style={{ color: p.danger, fontSize: 11 }}>
-                          Reason: {pack.rejectionReason}
-                        </SairaText>
-                      ) : null}
-                    </View>
-                    <View
-                      style={[
-                        stylesForStatusPill.pill,
-                        { backgroundColor: alpha(statusTone, 0.14) },
-                      ]}
+                {SORT_OPTIONS.map((opt) => {
+                  const active = sort === opt.value;
+                  return (
+                    <Pressable
+                      key={opt.value || "default"}
+                      onPress={() => applyBrowseQuery(category, filter, opt.value)}
+                      style={[s.sortChip, active && s.sortChipActive]}
                     >
                       <SairaText
-                        style={{
-                          color: statusTone,
-                          fontSize: 11,
-                          textTransform: "capitalize",
-                          fontFamily: fonts.semiBold,
-                        }}
+                        style={[
+                          s.sortChipText,
+                          active && s.sortChipTextActive,
+                        ]}
                       >
-                        {pack.status || "draft"}
+                        {opt.label}
                       </SairaText>
-                    </View>
-                  </Pressable>
-                );
-              })
-            )}
-          </View>
-        ) : null}
-      </ScrollView>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </>
+          )}
 
-      <BottomSheet visible={Boolean(selectedPack)} onClose={closePackDetails}>
-        {selectedPack ? (
-          <View style={s.sheet}>
-            <View style={s.sheetHeader}>
-              <PackArtwork pack={selectedPack} size={56} p={p} />
-              <View style={{ flex: 1, gap: 2 }}>
-                <SairaText style={{ color: p.text, fontSize: 18, fontFamily: fonts.bold }}>
-                  {selectedPack.name || "Sticker Pack"}
+          {state.query.trim() && state.searchStickers.length > 0 && (
+            <View style={{ marginBottom: 14 }}>
+              <SectionTitle
+                title="Matching stickers"
+                icon="happy-outline"
+                hint={`${state.searchStickers.length}`}
+                sairaOnly
+              />
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={s.featuredRow}
+              >
+                {state.searchStickers.map((stk, idx) => (
+                  <StickerTile
+                    key={getStickerId(stk) || `search-stk-${idx}`}
+                    sticker={stk}
+                    favorite={favoriteIds.has(getStickerId(stk))}
+                    tileWidth={78}
+                    p={p}
+                    styles={s}
+                    onToggleFavorite={handleToggleFavorite}
+                  />
+                ))}
+              </ScrollView>
+            </View>
+          )}
+        </>
+      )}
+    </View>
+  );
+
+  return (
+    <SafeAreaView style={settingsStyles.safe} edges={["top"]}>
+      <StatusBar style={p.isDarkBg ? "light" : "dark"} />
+
+      <ScreenHeader
+        sairaOnly
+        icon="sparkles-outline"
+        title="Sticker Marketplace"
+        subtitle={`${state.library.length} installed · ${state.favorites.length} saved`}
+        onBack={goBack}
+        right={
+          state.initialLoading && state.walletBalance === null ? (
+            <ActivityIndicator size="small" color={p.primary} />
+          ) : (
+            <HeaderPill
+              icon="wallet-outline"
+              label={
+                state.walletBalance !== null
+                  ? `${state.walletBalance.toLocaleString()}`
+                  : "—"
+              }
+              color={state.walletBalance !== null ? p.primary : p.muted}
+              onPress={() => router.push("/wallet" as never)}
+              accessibilityLabel={`Wallet balance ${state.walletBalance ?? "unavailable"} Coins`}
+            />
+          )
+        }
+      />
+
+      {/* Segment-style tab strip matching Gift Store */}
+      <View style={s.tabBarWrap}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={s.tabBarRow}
+        >
+          {TABS.map((item) => {
+            const active = tab === item.key;
+            return (
+              <Pressable
+                key={item.key}
+                onPress={() => setTab(item.key)}
+                style={[s.tabItem, active && s.tabItemActive]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+              >
+                <Ionicons
+                  name={item.icon}
+                  size={15}
+                  color={active ? p.text : p.muted}
+                />
+                <SairaText
+                  style={[
+                    s.tabItemText,
+                    active && { color: p.text, fontFamily: fonts.semiBold },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {item.label}
                 </SairaText>
-                <SairaText style={{ color: p.muted, fontSize: 12 }}>
-                  {selectedPack.creatorName || "Chatty Studio"} ·{" "}
-                  {selectedPack.stickersCount ?? selectedPack.stickers?.length ?? 0} stickers
-                </SairaText>
-              </View>
-              <Pressable onPress={closePackDetails} hitSlop={8}>
-                <Ionicons name="close" size={22} color={p.text} />
               </Pressable>
-            </View>
+            );
+          })}
+        </ScrollView>
+      </View>
 
-            {selectedPack.description ? (
-              <SairaText style={{ color: p.text2, fontSize: 13 }}>
-                {selectedPack.description}
-              </SairaText>
-            ) : null}
+      {tab === "Marketplace" ? (
+        <FlatList
+          key={`packs-cols-${packColumns}`}
+          data={
+            state.initialLoading &&
+            !state.packs.length &&
+            !state.discover.featured.length
+              ? []
+              : state.packs
+          }
+          keyExtractor={(item) => getPackId(item) || item.slug || String(item.name)}
+          numColumns={packColumns}
+          columnWrapperStyle={packColumns > 1 ? s.gridRow : undefined}
+          contentContainerStyle={[settingsStyles.content, s.compactContent]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          ListHeaderComponent={renderMarketplaceHeader()}
+          renderItem={({ item }) => renderPackCard(item, packCardWidth)}
+          onEndReachedThreshold={0.4}
+          onEndReached={() => {
+            if (
+              state.pagination.hasMore &&
+              !state.loading.packs &&
+              !state.loading.packsMore &&
+              !state.query.trim()
+            ) {
+              void state.loadMorePacks();
+            }
+          }}
+          ListEmptyComponent={
+            state.initialLoading ? undefined : (
+              <SettingsGroup compact>
+                <Setting
+                  sairaOnly
+                  icon="sparkles-outline"
+                  label="No sticker packs found"
+                  sub="Try another search keyword or clear your category and filter selection."
+                  last
+                />
+              </SettingsGroup>
+            )
+          }
+          ListFooterComponent={
+            <>
+              {state.loading.packsMore ||
+              (state.loading.packs && state.packs.length > 0) ? (
+                <ActivityIndicator
+                  color={p.primary}
+                  style={{ marginVertical: 16 }}
+                />
+              ) : undefined}
+              {state.pagination.hasMore &&
+              !state.query.trim() &&
+              !state.loading.packsMore ? (
+                <View style={{ marginTop: 12 }}>
+                  <ActionButton
+                    label="Load more packs"
+                    icon="chevron-down-outline"
+                    variant="ghost"
+                    onPress={() => void state.loadMorePacks()}
+                  />
+                </View>
+              ) : undefined}
+            </>
+          }
+        />
+      ) : (
+        <ScrollView
+          contentContainerStyle={[settingsStyles.content, s.compactContent]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {!!activeError && (
+            <>
+              <Banner tone="danger" text={activeError} sairaOnly />
+              <Gap size={12} />
+            </>
+          )}
 
-            <View style={s.detailMetaRow}>
-              <SairaText style={{ color: p.primary, fontSize: 13, fontFamily: fonts.semiBold }}>
-                {selectedPackIsPaid
-                  ? `${Number(selectedPack.coinPrice)} coins`
-                  : "Free pack"}
-              </SairaText>
-              {state.walletBalance !== null ? (
-                <SairaText style={{ color: p.muted, fontSize: 12 }}>
-                  Your balance: {state.walletBalance} coins
-                </SairaText>
-              ) : null}
-            </View>
+          {tab === "Library" && (
+            <>
+              <SectionTitle
+                title="Installed sticker packs"
+                icon="albums-outline"
+                hint={`${state.library.length}`}
+                sairaOnly
+              />
+              {state.loading.library && !state.library.length ? (
+                <SettingsGroup compact>
+                  {[0, 1, 2].map((idx) => (
+                    <View
+                      key={idx}
+                      style={[s.skeletonListRow, idx < 2 && s.rowDivider]}
+                    >
+                      <View style={s.skeletonIconTile} />
+                      <View style={{ flex: 1, gap: 6 }}>
+                        <View style={s.skeletonLineWide} />
+                        <View style={s.skeletonLineShort} />
+                      </View>
+                    </View>
+                  ))}
+                </SettingsGroup>
+              ) : !state.library.length ? (
+                <SettingsGroup compact>
+                  <Setting
+                    sairaOnly
+                    icon="albums-outline"
+                    label="Your sticker library is empty"
+                    sub="Install packs from Marketplace to send stickers in any chat."
+                    last
+                  />
+                </SettingsGroup>
+              ) : (
+                <>
+                  <Banner
+                    tone="info"
+                    sairaOnly
+                    text="Pack order stays synchronized with the chat composer sticker picker."
+                  />
+                  <Gap size={12} />
+                  <SettingsGroup compact>
+                    {state.library.map((pack, idx) => {
+                      const id = getPackId(pack);
+                      const busy = Boolean(id && state.busyPackIds[id]);
+                      return (
+                        <Setting
+                          key={id || idx}
+                          sairaOnly
+                          leading={<PackArtwork pack={pack} size={42} p={p} />}
+                          label={pack.name || "Sticker Pack"}
+                          sub={`${pack.stickersCount ?? pack.stickers?.length ?? 0} stickers`}
+                          onPress={() => void openPackDetails(pack)}
+                          last={idx === state.library.length - 1}
+                          right={
+                            <View style={s.libActions}>
+                              <Pressable
+                                onPress={() => void handleMoveLibraryPack(idx, -1)}
+                                disabled={idx === 0}
+                                style={[
+                                  s.iconMini,
+                                  idx === 0 && { opacity: 0.35 },
+                                ]}
+                                accessibilityRole="button"
+                                accessibilityLabel="Move pack up"
+                              >
+                                <Ionicons name="arrow-up" size={15} color={p.text} />
+                              </Pressable>
+                              <Pressable
+                                onPress={() => void handleMoveLibraryPack(idx, 1)}
+                                disabled={idx === state.library.length - 1}
+                                style={[
+                                  s.iconMini,
+                                  idx === state.library.length - 1 && { opacity: 0.35 },
+                                ]}
+                                accessibilityRole="button"
+                                accessibilityLabel="Move pack down"
+                              >
+                                <Ionicons name="arrow-down" size={15} color={p.text} />
+                              </Pressable>
+                              <Pressable
+                                onPress={() => void handlePackAction(pack, true)}
+                                disabled={busy}
+                                style={[
+                                  s.iconMini,
+                                  { backgroundColor: alpha(DANGER, 0.14) },
+                                ]}
+                                accessibilityRole="button"
+                                accessibilityLabel="Remove pack"
+                              >
+                                {busy ? (
+                                  <ActivityIndicator size="small" color={DANGER} />
+                                ) : (
+                                  <Ionicons name="trash-outline" size={15} color={DANGER} />
+                                )}
+                              </Pressable>
+                            </View>
+                          }
+                        />
+                      );
+                    })}
+                  </SettingsGroup>
+                </>
+              )}
+            </>
+          )}
 
-            {detailError ? (
-              <View style={[s.errorCard, { backgroundColor: alpha(p.danger, 0.1), borderColor: alpha(p.danger, 0.25) }]}>
-                <SairaText style={{ color: p.danger, flex: 1, fontSize: 12 }}>
-                  {detailError}
-                </SairaText>
-                <Pressable onPress={() => void openPackDetails(selectedPack)}>
-                  <SairaText style={{ color: p.primary, fontSize: 12, fontFamily: fonts.semiBold }}>
-                    Retry
-                  </SairaText>
-                </Pressable>
-              </View>
-            ) : null}
-
-            {detailLoading ? (
-              <ActivityIndicator color={p.primary} style={{ marginVertical: 18 }} />
-            ) : (
-              <ScrollView contentContainerStyle={s.sheetGrid} style={{ maxHeight: 280 }}>
-                {(selectedPack.stickers || selectedPack.previewStickers || []).map((stk, i) => (
-                  <View key={getStickerId(stk) || `detail-stk-${i}`} style={s.sheetTileWrap}>
+          {tab === "Favorites" && (
+            <>
+              <SectionTitle
+                title="Saved stickers"
+                icon="heart-outline"
+                hint={`${state.favorites.length}`}
+                sairaOnly
+              />
+              {state.loading.favorites && !state.favorites.length ? (
+                <View style={s.tileGrid}>
+                  {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+                    <View
+                      key={i}
+                      style={[
+                        s.skeletonTile,
+                        { width: stickerTileWidth, height: stickerTileWidth },
+                      ]}
+                    />
+                  ))}
+                </View>
+              ) : !state.favorites.length ? (
+                <SettingsGroup compact>
+                  <Setting
+                    sairaOnly
+                    icon="heart-outline"
+                    label="No saved stickers yet"
+                    sub="Open a pack or tap a heart on any sticker to save it here."
+                    last
+                  />
+                </SettingsGroup>
+              ) : (
+                <View style={s.tileGrid}>
+                  {state.favorites.map((item, idx) => (
                     <StickerTile
-                      sticker={stk}
-                      favorite={favoriteIds.has(getStickerId(stk))}
+                      key={getStickerId(item) || `fav-${idx}`}
+                      sticker={item}
+                      favorite
+                      tileWidth={stickerTileWidth}
                       p={p}
                       styles={s}
                       onToggleFavorite={handleToggleFavorite}
                     />
-                  </View>
-                ))}
-              </ScrollView>
-            )}
-
-            <Pressable
-              onPress={() => void handlePackAction(selectedPack, selectedPackInstalled)}
-              disabled={selectedPackBusy}
-              style={[
-                s.btn,
-                {
-                  backgroundColor: selectedPackInstalled ? alpha(p.danger, 0.14) : p.primary,
-                  opacity: selectedPackBusy ? 0.65 : 1,
-                },
-              ]}
-            >
-              {selectedPackBusy ? (
-                <ActivityIndicator
-                  size="small"
-                  color={selectedPackInstalled ? p.danger : p.card}
-                />
-              ) : (
-                <SairaText
-                  style={{
-                    color: selectedPackInstalled ? p.danger : p.card,
-                    fontFamily: fonts.semiBold,
-                  }}
-                >
-                  {selectedPackInstalled
-                    ? "Uninstall Pack"
-                    : selectedPackIsPaid && !selectedPack.isOwned
-                      ? `Purchase for ${Number(selectedPack.coinPrice)} coins`
-                      : "Install Pack"}
-                </SairaText>
+                  ))}
+                </View>
               )}
-            </Pressable>
-          </View>
-        ) : null}
-      </BottomSheet>
-    </Screen>
+            </>
+          )}
+
+          {tab === "Recent" && (
+            <>
+              <SectionTitle
+                title="Recently used"
+                icon="time-outline"
+                hint={`${state.recent.length}`}
+                sairaOnly
+              />
+              {state.loading.recent && !state.recent.length ? (
+                <View style={s.tileGrid}>
+                  {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+                    <View
+                      key={i}
+                      style={[
+                        s.skeletonTile,
+                        { width: stickerTileWidth, height: stickerTileWidth },
+                      ]}
+                    />
+                  ))}
+                </View>
+              ) : !state.recent.length ? (
+                <SettingsGroup compact>
+                  <Setting
+                    sairaOnly
+                    icon="time-outline"
+                    label="No recently used stickers"
+                    sub="Stickers sent in conversations appear here automatically."
+                    last
+                  />
+                </SettingsGroup>
+              ) : (
+                <>
+                  <View style={s.tileGrid}>
+                    {state.recent.map((item, idx) => (
+                      <StickerTile
+                        key={getStickerId(item) || `rec-${idx}`}
+                        sticker={item}
+                        favorite={favoriteIds.has(getStickerId(item))}
+                        tileWidth={stickerTileWidth}
+                        p={p}
+                        styles={s}
+                        onToggleFavorite={handleToggleFavorite}
+                      />
+                    ))}
+                  </View>
+                  <Gap size={14} />
+                  <ActionButton
+                    label="Clear recent stickers"
+                    icon="trash-outline"
+                    variant="ghost"
+                    onPress={handleClearRecent}
+                  />
+                </>
+              )}
+            </>
+          )}
+
+          {tab === "Creator" && (
+            <>
+              <SectionTitle
+                title="Create sticker pack"
+                icon="color-wand-outline"
+                sairaOnly
+              />
+              <SettingsGroup compact>
+                <View style={s.creatorForm}>
+                  <SairaTextInput
+                    value={packName}
+                    onChangeText={setPackName}
+                    placeholder="Pack name (required)"
+                    placeholderTextColor={p.muted}
+                    style={s.creatorInput}
+                  />
+                  <SairaTextInput
+                    value={packDescription}
+                    onChangeText={setPackDescription}
+                    placeholder="Short description (optional)"
+                    placeholderTextColor={p.muted}
+                    style={s.creatorInput}
+                  />
+                  <SairaTextInput
+                    value={packTags}
+                    onChangeText={setPackTags}
+                    placeholder="Tags, comma-separated (e.g. cute, vibe)"
+                    placeholderTextColor={p.muted}
+                    style={s.creatorInput}
+                  />
+
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={s.chipScrollRow}
+                  >
+                    {creatorCategories.map((cat) => {
+                      const active = packCategory === cat;
+                      return (
+                        <Pressable
+                          key={cat}
+                          onPress={() => setPackCategory(cat)}
+                          style={[s.sortChip, active && s.sortChipActive]}
+                        >
+                          <SairaText
+                            style={[
+                              s.sortChipText,
+                              { textTransform: "capitalize" },
+                              active && s.sortChipTextActive,
+                            ]}
+                          >
+                            {cat}
+                          </SairaText>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+
+                  <View style={s.switchRow}>
+                    <View style={{ flex: 1 }}>
+                      <SairaText style={s.packTitle}>Premium pack</SairaText>
+                      <SairaText style={s.packMeta}>
+                        Charge Coins when users unlock this pack
+                      </SairaText>
+                    </View>
+                    <Switch
+                      value={packPremium}
+                      onValueChange={setPackPremium}
+                      trackColor={{ false: p.line, true: p.primary }}
+                      thumbColor={p.onPrimary}
+                    />
+                  </View>
+
+                  {packPremium ? (
+                    <SairaTextInput
+                      value={packCoinPrice}
+                      onChangeText={setPackCoinPrice}
+                      keyboardType="number-pad"
+                      placeholder="Coin price"
+                      placeholderTextColor={p.muted}
+                      style={s.creatorInput}
+                    />
+                  ) : null}
+
+                  <ActionButton
+                    label="Create draft pack"
+                    icon="add-circle-outline"
+                    loading={creatingPack}
+                    disabled={creatingPack}
+                    onPress={() => void handleCreateCreatorPack()}
+                  />
+                </View>
+              </SettingsGroup>
+
+              {activeCreatorPack ? (
+                <>
+                  <Gap size={20} />
+                  <SectionTitle
+                    title="Active draft"
+                    icon="cloud-upload-outline"
+                    hint={activeCreatorPack.status || "draft"}
+                    sairaOnly
+                  />
+                  <SettingsGroup compact>
+                    <Setting
+                      sairaOnly
+                      icon="images-outline"
+                      label={activeCreatorPack.name || "Draft Pack"}
+                      sub={`${
+                        activeCreatorPack.stickersCount ??
+                        activeCreatorPack.stickers?.length ??
+                        0
+                      } stickers uploaded (minimum 3 to submit)`}
+                      last
+                    >
+                      {uploadingStickers ? (
+                        <View style={{ gap: 6, marginTop: 10 }}>
+                          <SairaText style={s.packMeta}>
+                            Uploading stickers... {uploadProgress}%
+                          </SairaText>
+                          <View style={s.progressTrack}>
+                            <View
+                              style={[
+                                s.progressFill,
+                                { width: `${uploadProgress}%` },
+                              ]}
+                            />
+                          </View>
+                        </View>
+                      ) : null}
+                      <View style={[s.modalActions, { marginTop: 10 }]}>
+                        <ActionButton
+                          flex={1}
+                          label="Upload"
+                          icon="images-outline"
+                          variant="ghost"
+                          disabled={
+                            uploadingStickers ||
+                            activeCreatorPack.status === "pending" ||
+                            activeCreatorPack.status === "published"
+                          }
+                          onPress={() => void handleUploadStickers()}
+                        />
+                        <ActionButton
+                          flex={1}
+                          label={
+                            activeCreatorPack.status === "pending"
+                              ? "In review"
+                              : activeCreatorPack.status === "published"
+                                ? "Published"
+                                : "Submit"
+                          }
+                          icon="checkmark-done-outline"
+                          loading={submittingPack}
+                          disabled={
+                            submittingPack ||
+                            activeCreatorPack.status === "pending" ||
+                            activeCreatorPack.status === "published"
+                          }
+                          onPress={() => void handleSubmitCreatorPack()}
+                        />
+                      </View>
+                    </Setting>
+                  </SettingsGroup>
+                </>
+              ) : null}
+
+              <Gap size={20} />
+              <SectionTitle
+                title="My creator packs"
+                icon="folder-outline"
+                hint={`${state.creatorPacks.length}`}
+                sairaOnly
+              />
+              {!state.creatorPacks.length ? (
+                <SettingsGroup compact>
+                  <Setting
+                    sairaOnly
+                    icon="color-wand-outline"
+                    label="No creator packs yet"
+                    sub="Create a draft pack above, upload PNG, WebP, GIF, or SVG stickers (up to 5 MB each), and submit for review."
+                    last
+                  />
+                </SettingsGroup>
+              ) : (
+                <SettingsGroup compact>
+                  {state.creatorPacks.map((pack, idx) => {
+                    const id = getPackId(pack);
+                    const statusTone =
+                      pack.status === "published"
+                        ? SUCCESS
+                        : pack.status === "rejected" || pack.status === "disabled"
+                          ? DANGER
+                          : p.primary;
+                    return (
+                      <Setting
+                        key={id || idx}
+                        sairaOnly
+                        leading={<PackArtwork pack={pack} size={42} p={p} />}
+                        label={pack.name || "Draft Pack"}
+                        sub={[
+                          `${pack.stickersCount ?? pack.stickers?.length ?? 0} stickers`,
+                          pack.status === "rejected" && pack.rejectionReason
+                            ? `Reason: ${pack.rejectionReason}`
+                            : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                        onPress={() => setActiveCreatorPack(pack)}
+                        last={idx === state.creatorPacks.length - 1}
+                        right={
+                          <HeaderPill
+                            icon="ellipse"
+                            label={pack.status || "draft"}
+                            color={statusTone}
+                          />
+                        }
+                      />
+                    );
+                  })}
+                </SettingsGroup>
+              )}
+            </>
+          )}
+        </ScrollView>
+      )}
+
+      {/* Pack Details Modal matching Gift Store details */}
+      <Modal
+        visible={Boolean(selectedPack)}
+        transparent
+        animationType="fade"
+        onRequestClose={closePackDetails}
+      >
+        <View style={s.modalBackdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={closePackDetails}
+          />
+          {selectedPack && (
+            <View style={s.modalCard}>
+              <View style={s.modalHeaderRow}>
+                <PackArtwork pack={selectedPack} size={50} p={p} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <SairaText style={s.modalTitle} numberOfLines={1}>
+                    {selectedPack.name || "Sticker Pack"}
+                  </SairaText>
+                  <SairaText style={s.packMeta} numberOfLines={1}>
+                    {selectedPack.creatorName || "Chatty Studio"} ·{" "}
+                    {selectedPack.stickersCount ??
+                      selectedPack.stickers?.length ??
+                      0}{" "}
+                    stickers
+                  </SairaText>
+                </View>
+                <Pressable
+                  onPress={closePackDetails}
+                  style={s.modalCloseBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close sticker pack details"
+                >
+                  <Ionicons name="close" size={20} color={p.text} />
+                </Pressable>
+              </View>
+
+              <View style={s.detailMetaRow}>
+                <HeaderPill
+                  icon={selectedPackIsPaid ? "disc-outline" : "checkmark-circle-outline"}
+                  label={
+                    selectedPackIsPaid
+                      ? `${Number(selectedPack.coinPrice)} Coins`
+                      : "Free pack"
+                  }
+                  color={selectedPackIsPaid ? p.primary : SUCCESS}
+                />
+                <HeaderPill
+                  icon={
+                    selectedPackInstalled
+                      ? "checkmark-circle"
+                      : "download-outline"
+                  }
+                  label={selectedPackInstalled ? "Installed" : "Not installed"}
+                  color={selectedPackInstalled ? SUCCESS : p.muted}
+                />
+                {selectedPack.category ? (
+                  <HeaderPill
+                    icon="pricetag-outline"
+                    label={selectedPack.category}
+                  />
+                ) : null}
+              </View>
+
+              {selectedPack.description ? (
+                <SairaText style={s.detailDesc}>
+                  {selectedPack.description}
+                </SairaText>
+              ) : null}
+
+              {detailError ? (
+                <View style={{ width: "100%", marginTop: 10, gap: 8 }}>
+                  <Banner tone="danger" text={detailError} sairaOnly />
+                  <ActionButton
+                    label="Retry details"
+                    icon="arrow-redo-outline"
+                    variant="ghost"
+                    onPress={() => void openPackDetails(selectedPack)}
+                  />
+                </View>
+              ) : null}
+
+              {detailLoading ? (
+                <View style={s.detailSkeletonGrid}>
+                  {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+                    <View
+                      key={i}
+                      style={[
+                        s.skeletonTile,
+                        { width: detailTileWidth, height: detailTileWidth },
+                      ]}
+                    />
+                  ))}
+                </View>
+              ) : (
+                <ScrollView
+                  style={{ width: "100%", maxHeight: 280, marginTop: 12 }}
+                  contentContainerStyle={s.detailGrid}
+                  showsVerticalScrollIndicator={false}
+                >
+                  {(
+                    selectedPack.stickers ||
+                    selectedPack.previewStickers ||
+                    []
+                  ).map((stk, i) => (
+                    <StickerTile
+                      key={getStickerId(stk) || `detail-stk-${i}`}
+                      sticker={stk}
+                      favorite={favoriteIds.has(getStickerId(stk))}
+                      tileWidth={detailTileWidth}
+                      p={p}
+                      styles={s}
+                      onToggleFavorite={handleToggleFavorite}
+                    />
+                  ))}
+                </ScrollView>
+              )}
+
+              <Gap size={14} />
+              <ActionButton
+                label={
+                  selectedPackInstalled
+                    ? "Remove pack"
+                    : selectedPackIsPaid && !selectedPack.isOwned
+                      ? `Purchase · ${Number(selectedPack.coinPrice)} Coins`
+                      : "Install pack"
+                }
+                icon={
+                  selectedPackInstalled ? "trash-outline" : "download-outline"
+                }
+                variant={selectedPackInstalled ? "danger" : "primary"}
+                loading={selectedPackBusy}
+                disabled={selectedPackBusy}
+                onPress={() =>
+                  void handlePackAction(selectedPack, selectedPackInstalled)
+                }
+              />
+            </View>
+          )}
+        </View>
+      </Modal>
+    </SafeAreaView>
   );
 }
 
-const stylesForStatusPill = StyleSheet.create({
-  pill: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: RADIUS.full,
-  },
-});
-
-function makeStyles(p: PaletteType) {
+function makeStyles(p: UiPalette) {
   return StyleSheet.create({
-    walletPill: {
+    compactContent: { paddingTop: 12, paddingBottom: 32 },
+    tabBarWrap: {
+      paddingHorizontal: 16,
+      paddingTop: 10,
+      paddingBottom: 6,
+      backgroundColor: p.bg,
+    },
+    tabBarRow: {
+      flexGrow: 1,
+      flexDirection: "row",
+      padding: 3,
+      borderRadius: RADIUS.global,
+      backgroundColor: p.surface,
+      borderWidth: 1,
+      borderColor: p.line,
+      gap: 4,
+    },
+    tabItem: {
+      flex: 1,
+      minWidth: 74,
+      height: 36,
+      borderRadius: RADIUS.global,
       flexDirection: "row",
       alignItems: "center",
+      justifyContent: "center",
       gap: 5,
       paddingHorizontal: 10,
-      paddingVertical: 7,
-      borderRadius: RADIUS.full,
-      borderWidth: StyleSheet.hairlineWidth,
     },
-    tabsBar: { maxHeight: 46, marginBottom: 4 },
-    tabs: { gap: 8, paddingHorizontal: 16, paddingBottom: 8 },
-    tab: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: RADIUS.global },
-    body: { padding: 16, gap: 16, paddingBottom: 108 },
-    errorCard: {
+    tabItemActive: {
+      backgroundColor: p.card,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: p.line,
+    },
+    tabItemText: {
+      fontFamily: fonts.medium,
+      fontSize: 12,
+      lineHeight: 16,
+      color: p.muted,
+      includeFontPadding: false,
+    },
+    retryWrap: { marginTop: 8 },
+    featuredRow: { gap: 10, paddingBottom: 4 },
+    chipScrollRow: { gap: 8, paddingBottom: 10 },
+    filterChip: {
+      minHeight: 38,
+      paddingHorizontal: 12,
+      borderRadius: RADIUS.global,
+      borderWidth: 1,
+      borderColor: p.line,
+      backgroundColor: p.card,
       flexDirection: "row",
       alignItems: "center",
-      gap: 10,
-      padding: 12,
-      borderRadius: RADIUS.global,
-      borderWidth: StyleSheet.hairlineWidth,
+      gap: 6,
     },
-    retryPill: {
+    filterChipActive: {
+      backgroundColor: p.primary,
+      borderColor: p.primary,
+    },
+    filterChipText: {
+      fontFamily: fonts.medium,
+      fontSize: 12,
+      color: p.text2,
+      includeFontPadding: false,
+    },
+    filterChipTextActive: {
+      color: p.onPrimary,
+      fontFamily: fonts.semiBold,
+    },
+    sortChip: {
+      minHeight: 34,
       paddingHorizontal: 12,
-      paddingVertical: 6,
       borderRadius: RADIUS.global,
+      borderWidth: 1,
+      borderColor: p.line,
+      backgroundColor: p.surface,
+      justifyContent: "center",
+    },
+    sortChipActive: {
+      backgroundColor: p.primary,
+      borderColor: p.primary,
+    },
+    sortChipText: {
+      fontFamily: fonts.medium,
+      fontSize: 11.5,
+      color: p.text2,
+      includeFontPadding: false,
+    },
+    sortChipTextActive: {
+      color: p.onPrimary,
+      fontFamily: fonts.semiBold,
     },
     searchBox: {
+      minHeight: 44,
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
-      borderRadius: RADIUS.global,
-      borderWidth: StyleSheet.hairlineWidth,
       paddingHorizontal: 12,
+      borderRadius: RADIUS.global,
+      borderWidth: 1,
+      borderColor: p.line,
+      backgroundColor: p.surface,
+      marginBottom: 10,
+    },
+    searchInput: {
+      flex: 1,
+      fontFamily: fonts.regular,
+      fontSize: 13.5,
+      color: p.text,
       paddingVertical: 8,
     },
-    input: { flex: 1, fontFamily: fonts.regular, fontSize: 14, paddingVertical: 2 },
-    chipRow: { gap: 8 },
-    chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: RADIUS.full },
-    filterChip: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 4,
-      paddingHorizontal: 10,
-      paddingVertical: 5,
-      borderRadius: RADIUS.full,
-      borderWidth: StyleSheet.hairlineWidth,
-    },
-    sectionHeader: {
-      flexDirection: "row",
-      alignItems: "center",
+    gridRow: { gap: 10, marginBottom: 10 },
+    packCard: {
+      borderRadius: RADIUS.global,
+      borderWidth: 1,
+      borderColor: p.line,
+      backgroundColor: p.card,
+      padding: 12,
+      gap: 10,
       justifyContent: "space-between",
-      gap: 8,
     },
-    section: { fontSize: 15, fontFamily: fonts.bold },
-    rail: { gap: 10 },
-    gridWrap: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-    gridCard: { width: "48%" },
-    card: {
-      width: 174,
-      maxWidth: "100%",
+    packCardBody: { gap: 8 },
+    packTopRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+    packTitle: {
+      fontFamily: fonts.semiBold,
+      fontSize: 13.5,
+      lineHeight: 18,
+      color: p.text,
+    },
+    packMeta: {
+      fontFamily: fonts.regular,
+      fontSize: 11.5,
+      lineHeight: 15,
+      color: p.muted,
+    },
+    packPillRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 6,
+    },
+    miniPill: {
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: RADIUS.full,
+      backgroundColor: p.surface,
+    },
+    miniPillText: {
+      fontFamily: fonts.medium,
+      fontSize: 10.5,
+      lineHeight: 14,
+      color: p.text2,
+      textTransform: "capitalize",
+    },
+    packActionBtn: {
+      minHeight: 36,
       borderRadius: RADIUS.global,
-      padding: 12,
-      gap: 9,
-      borderWidth: StyleSheet.hairlineWidth,
-    },
-    cardTopRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-    cardTitle: { fontSize: 14, fontFamily: fonts.semiBold },
-    cardMeta: { fontSize: 11 },
-    pillRow: { flexDirection: "row", flexWrap: "wrap", gap: 5 },
-    miniPill: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: RADIUS.full },
-    btn: {
-      borderRadius: RADIUS.global,
-      paddingVertical: 10,
-      paddingHorizontal: 12,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    loadMoreBtn: {
-      borderRadius: RADIUS.global,
-      borderWidth: StyleSheet.hairlineWidth,
-      paddingVertical: 12,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    emptyCard: {
-      borderRadius: RADIUS.global,
-      borderWidth: StyleSheet.hairlineWidth,
-      padding: 24,
-      alignItems: "center",
-      gap: 8,
-    },
-    libRow: {
+      borderWidth: 1,
       flexDirection: "row",
       alignItems: "center",
-      gap: 12,
-      borderRadius: RADIUS.global,
-      borderWidth: StyleSheet.hairlineWidth,
-      padding: 12,
-    },
-    iconMini: {
-      width: 34,
-      height: 34,
-      borderRadius: RADIUS.global,
-      alignItems: "center",
       justifyContent: "center",
-    },
-    clearBtn: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 5,
+      gap: 6,
       paddingHorizontal: 10,
-      paddingVertical: 6,
-      borderRadius: RADIUS.global,
     },
-    stickerGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-    stickerGridCell: { width: "22.5%" },
+    packActionText: {
+      fontFamily: fonts.semiBold,
+      fontSize: 12,
+      includeFontPadding: false,
+    },
+    tileGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 10,
+    },
     stickerTile: {
-      width: "100%",
-      aspectRatio: 1,
       borderRadius: RADIUS.global,
-      borderWidth: StyleSheet.hairlineWidth,
+      borderWidth: 1,
       alignItems: "center",
       justifyContent: "center",
       padding: 6,
+      position: "relative",
     },
     stickerImg: { width: "80%", height: "80%" },
     favCorner: {
@@ -1926,35 +2161,186 @@ function makeStyles(p: PaletteType) {
       right: 4,
       width: 22,
       height: 22,
-      borderRadius: RADIUS.global,
+      borderRadius: RADIUS.full,
       alignItems: "center",
       justifyContent: "center",
     },
-    creatorBox: {
+    libActions: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    iconMini: {
+      width: 32,
+      height: 32,
       borderRadius: RADIUS.global,
-      borderWidth: StyleSheet.hairlineWidth,
-      padding: 14,
+      backgroundColor: p.surface,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    creatorForm: {
+      paddingVertical: 12,
       gap: 10,
     },
     creatorInput: {
+      minHeight: 44,
       borderRadius: RADIUS.global,
-      borderWidth: StyleSheet.hairlineWidth,
+      borderWidth: 1,
+      borderColor: p.line,
+      backgroundColor: p.surface,
       paddingHorizontal: 12,
-      paddingVertical: 10,
       fontFamily: fonts.regular,
       fontSize: 13,
+      color: p.text,
     },
-    switchRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-    progressTrack: { height: 6, borderRadius: RADIUS.full, overflow: "hidden" },
-    progressFill: { height: 6, borderRadius: RADIUS.full },
-    sheet: { padding: 16, gap: 12 },
-    sheetHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
-    detailMetaRow: {
+    switchRow: {
       flexDirection: "row",
       alignItems: "center",
-      justifyContent: "space-between",
+      gap: 10,
     },
-    sheetGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingVertical: 6 },
-    sheetTileWrap: { width: "23%" },
+    progressTrack: {
+      height: 6,
+      borderRadius: RADIUS.full,
+      backgroundColor: p.surface,
+      overflow: "hidden",
+    },
+    progressFill: {
+      height: 6,
+      borderRadius: RADIUS.full,
+      backgroundColor: p.primary,
+    },
+    skeletonRow: { flexDirection: "row", gap: 10 },
+    skeletonGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+    skeletonCard: {
+      borderRadius: RADIUS.global,
+      borderWidth: 1,
+      borderColor: p.line,
+      backgroundColor: p.card,
+      padding: 12,
+      gap: 10,
+    },
+    skeletonTop: { flexDirection: "row", alignItems: "center", gap: 10 },
+    skeletonArt: {
+      width: 50,
+      height: 50,
+      borderRadius: RADIUS.global,
+      backgroundColor: p.surface,
+    },
+    skeletonLineWide: {
+      width: "82%",
+      height: 11,
+      borderRadius: RADIUS.full,
+      backgroundColor: p.surface,
+    },
+    skeletonLineShort: {
+      width: "54%",
+      height: 9,
+      borderRadius: RADIUS.full,
+      backgroundColor: p.surface,
+    },
+    skeletonBtn: {
+      width: "100%",
+      height: 34,
+      borderRadius: RADIUS.global,
+      backgroundColor: p.surface,
+    },
+    skeletonChips: { flexDirection: "row", gap: 8 },
+    skeletonChip: {
+      height: 34,
+      borderRadius: RADIUS.global,
+      backgroundColor: p.surface,
+      borderWidth: 1,
+      borderColor: p.line,
+    },
+    skeletonListRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingVertical: 12,
+    },
+    skeletonIconTile: {
+      width: 42,
+      height: 42,
+      borderRadius: RADIUS.global,
+      backgroundColor: p.surface,
+    },
+    skeletonTile: {
+      borderRadius: RADIUS.global,
+      borderWidth: 1,
+      borderColor: p.line,
+      backgroundColor: p.surface,
+    },
+    rowDivider: {
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: p.line,
+    },
+    modalBackdrop: {
+      flex: 1,
+      justifyContent: "center",
+      padding: 16,
+      backgroundColor: alpha(p.text, 0.45),
+    },
+    modalCard: {
+      backgroundColor: p.card,
+      borderRadius: RADIUS.global,
+      borderWidth: 1,
+      borderColor: p.line,
+      padding: 16,
+      alignItems: "center",
+    },
+    modalHeaderRow: {
+      width: "100%",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+    },
+    modalTitle: {
+      fontFamily: fonts.semiBold,
+      fontSize: 17,
+      lineHeight: 22,
+      color: p.text,
+    },
+    modalCloseBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: RADIUS.global,
+      backgroundColor: p.surface,
+      borderWidth: 1,
+      borderColor: p.line,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    detailMetaRow: {
+      width: "100%",
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+      marginTop: 12,
+    },
+    detailDesc: {
+      width: "100%",
+      fontFamily: fonts.regular,
+      fontSize: 12.5,
+      lineHeight: 18,
+      color: p.muted,
+      marginTop: 10,
+    },
+    detailSkeletonGrid: {
+      width: "100%",
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+      marginTop: 12,
+    },
+    detailGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+    },
+    modalActions: {
+      width: "100%",
+      flexDirection: "row",
+      gap: 10,
+    },
   });
 }

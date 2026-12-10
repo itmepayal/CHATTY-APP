@@ -43,6 +43,15 @@ export type GiftCategory = { id: string; name: string; count?: number; itemCount
 const dataOf = <T>(response: { data?: { data?: T } }): T =>
   response.data?.data as T;
 
+export function getGiftErrorMessage(error: unknown, fallback: string): string {
+  const status = (error as { response?: { status?: number } })?.response?.status;
+  if (!status) return "Unable to connect. Check your internet connection and try again.";
+  if (status === 401 || status === 403) return "Please sign in again to continue.";
+  if (status === 404) return "This gift information is no longer available.";
+  if (status >= 500) return "The Gift Store is temporarily unavailable. Try again shortly.";
+  return fallback;
+}
+
 export const giftsApi = {
   async catalog(params: Record<string, string | number | boolean | undefined> = {}) {
     return dataOf<{ items: GiftRecord[]; gifts: GiftRecord[]; pagination: GiftPage<GiftRecord>["pagination"] }>(

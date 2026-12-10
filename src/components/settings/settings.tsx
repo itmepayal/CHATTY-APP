@@ -69,12 +69,14 @@ export function ScreenHeader({
   subtitle,
   right,
   onBack,
+  sairaOnly = false,
 }: {
   icon?: IconName;
   title: string;
   subtitle?: string;
   right?: React.ReactNode;
   onBack?: () => void;
+  sairaOnly?: boolean;
 }) {
   const router = useRouter();
   const p = usePalette();
@@ -106,7 +108,10 @@ export function ScreenHeader({
           {title}
         </SairaText>
         {subtitle ? (
-          <SairaText style={s.headerSub} numberOfLines={1}>
+          <SairaText
+            style={[s.headerSub, sairaOnly && { fontFamily: fonts.regular }]}
+            numberOfLines={1}
+          >
             {subtitle}
           </SairaText>
         ) : null}
@@ -616,6 +621,7 @@ export function NavRow({
   value,
   danger,
   last,
+  sairaOnly = false,
   onPress,
 }: {
   icon?: IconName;
@@ -625,6 +631,7 @@ export function NavRow({
   value?: string;
   danger?: boolean;
   last?: boolean;
+  sairaOnly?: boolean;
   onPress: () => void;
 }) {
   const p = usePalette();
@@ -637,6 +644,7 @@ export function NavRow({
       sub={sub}
       danger={danger}
       last={last}
+      sairaOnly={sairaOnly}
       onPress={onPress}
       accessibilityLabel={`${label}${sub ? `. ${sub}` : ""}${value ? `. ${value}` : ""}`}
       right={
@@ -1083,9 +1091,11 @@ const TONES = {
 export function Banner({
   tone = "info",
   text,
+  sairaOnly = false,
 }: {
   tone?: keyof typeof TONES;
   text: string;
+  sairaOnly?: boolean;
 }) {
   const s = useSettingsStyles();
   const t = TONES[tone];
@@ -1103,7 +1113,9 @@ export function Banner({
       <View style={[s.bannerIcon, { backgroundColor: alpha(t.color, 0.16) }]}>
         <Ionicons name={t.icon as IconName} size={16} color={t.color} />
       </View>
-      <SairaText style={s.bannerText}>{text}</SairaText>
+      <SairaText style={[s.bannerText, sairaOnly && { fontFamily: fonts.medium }]}>
+        {text}
+      </SairaText>
     </View>
   );
 }

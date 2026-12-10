@@ -94,11 +94,59 @@ const ALLOWED_MIME_TYPES = new Set([
 ]);
 const ALLOWED_EXT_RE = /\.(png|webp|gif|svg)$/i;
 
-export const resolveStickerUrl = (value?: string | null): string => {
+const LOCALHOST_URL_RE =
+  /^https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?(\/.*)?$/i;
+
+export const resolveStickerUrl = (
+  value?: string | null,
+  serverOrigin: string = SERVER_ORIGIN,
+): string => {
   if (typeof value !== "string" || !value.trim()) return "";
   const uri = value.trim();
-  if (/^(https?:|file:|content:|data:)/i.test(uri)) return uri;
-  return `${SERVER_ORIGIN}${uri.startsWith("/") ? "" : "/"}${uri}`;
+  if (/^(file:|content:|data:)/i.test(uri)) return uri;
+
+  const localhostMatch = uri.match(LOCALHOST_URL_RE);
+  if (localhostMatch && serverOrigin) {
+    const cleanPath = localhostMatch[1] || "/";
+    return `${serverOrigin}${cleanPath.startsWith("/") ? "" : "/"}${cleanPath}`;
+  }
+
+  if (/^https?:\/\//i.test(uri)) return uri;
+  const cleanPath = uri.startsWith("/") ? uri : `/${uri}`;
+  const normalizedPath = cleanPath.startsWith("/public/assets/")
+    ? cleanPath.replace(/^\/public/, "")
+    : cleanPath;
+  return `${serverOrigin}${normalizedPath}`;
+};
+
+function appendFormatFallbacks(uri: string, out: string[]): void {
+  if (!uri || /^(file:|content:|data:)/i.test(uri)) return;
+  if (/\.webp(\?.*)?$/i.test(uri)) {
+    out.push(uri.replace(/\.webp(\?.*)?$/i, ".png$1"));
+  } else if (/\.gif(\?.*)?$/i.test(uri)) {
+    out.push(uri.replace(/\.gif(\?.*)?$/i, ".webp$1"));
+  }
+}
+
+export const getStickerImageCandidates = (
+  primaryUrl?: string | null,
+  fallbackUrl?: string | null,
+  serverOrigin: string = SERVER_ORIGIN,
+): string[] => {
+  const candidates: string[] = [];
+  const primary = resolveStickerUrl(primaryUrl, serverOrigin);
+  const secondary = resolveStickerUrl(fallbackUrl, serverOrigin);
+
+  if (primary) {
+    candidates.push(primary);
+    appendFormatFallbacks(primary, candidates);
+  }
+  if (secondary && secondary !== primary) {
+    candidates.push(secondary);
+    appendFormatFallbacks(secondary, candidates);
+  }
+
+  return Array.from(new Set(candidates.filter(Boolean)));
 };
 
 export const getStickerId = (

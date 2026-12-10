@@ -31,7 +31,13 @@ export type StickersStoreState = {
   walletLoading: boolean;
   busyPackIds: Record<string, boolean>;
   initialized: boolean;
+  initialLoading: boolean;
+  revalidating: boolean;
+  error: string;
+  lastFetchedAt: number | null;
 };
+
+const STALE_TTL_MS = 30_000;
 
 const EMPTY_DISCOVER: StickerDiscover = {
   featured: [],
@@ -61,10 +67,15 @@ const initialState = (): StickersStoreState => ({
   walletLoading: false,
   busyPackIds: {},
   initialized: false,
+  initialLoading: false,
+  revalidating: false,
+  error: "",
+  lastFetchedAt: null,
 });
 
 let state: StickersStoreState = initialState();
 let storeEpoch = 0;
+let basePromise: Promise<void> | null = null;
 let socketUnsub: (() => void) | null = null;
 const listeners = new Set<() => void>();
 
@@ -167,12 +178,99 @@ export const stickersStore = {
 
   reset() {
     storeEpoch += 1;
+    basePromise = null;
     if (socketUnsub) {
       socketUnsub();
       socketUnsub = null;
     }
     state = initialState();
     emit();
+  },
+
+  hasCachedMarketplace(): boolean {
+    return (
+      state.lastFetchedAt !== null &&
+      (state.packs.length > 0 ||
+        state.categories.length > 0 ||
+        state.discover.featured.length > 0 ||
+        state.library.length > 0)
+    );
+  },
+
+  /**
+   * Automatically loads initial marketplace + library data (showing skeletons only
+   * when no cached data exists) and silently revalidates stale cache on return.
+   */
+  async ensureMarketplaceLoaded(opts?: {
+    force?: boolean;
+    packParams?: Record<string, string | number | undefined>;
+  }): Promise<void> {
+    const hasCache = stickersStore.hasCachedMarketplace();
+    const isFresh =
+      hasCache &&
+      state.lastFetchedAt !== null &&
+      Date.now() - state.lastFetchedAt < STALE_TTL_MS;
+
+    if (!opts?.force && isFresh) {
+      return;
+    }
+    if (basePromise && !opts?.force) {
+      return basePromise;
+    }
+
+    const epoch = storeEpoch;
+    setState({
+      initialLoading: !hasCache,
+      revalidating: hasCache,
+      error: "",
+    });
+
+    basePromise = (async () => {
+      try {
+        const packParams = { limit: 24, page: 1, ...(opts?.packParams || {}) };
+        const results = await Promise.allSettled([
+          stickersStore.loadDiscover(),
+          stickersStore.loadPacks(packParams),
+          stickersStore.loadCategories(),
+          stickersStore.loadLibrary(),
+          stickersStore.loadFavorites(),
+          stickersStore.loadRecent(),
+          stickersStore.loadWallet(),
+          stickersStore.loadCreatorPacks(),
+        ]);
+        if (epoch !== storeEpoch) return;
+
+        const [discoverRes, packsRes] = results;
+        if (
+          discoverRes.status === "rejected" &&
+          packsRes.status === "rejected"
+        ) {
+          const reason = packsRes.reason || discoverRes.reason;
+          const msg =
+            (reason as { response?: { data?: { message?: string } }; message?: string })
+              ?.response?.data?.message ||
+            (reason as { message?: string })?.message ||
+            "Could not load Sticker Marketplace. Check your connection and try again.";
+          setState({
+            initialLoading: false,
+            revalidating: false,
+            error: msg,
+          });
+          return;
+        }
+
+        setState({
+          initialLoading: false,
+          revalidating: false,
+          error: "",
+          lastFetchedAt: Date.now(),
+        });
+      } finally {
+        basePromise = null;
+      }
+    })();
+
+    return basePromise;
   },
 
   setDiscover(discover: StickerDiscover) {

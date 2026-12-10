@@ -57,7 +57,12 @@
       "@maplibre/maplibre-react-native",
       "./plugins/withCleartextTraffic",
       "expo-sharing",
-      "expo-notifications"
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "default"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

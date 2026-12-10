@@ -171,6 +171,11 @@ export function useStickers() {
     [run],
   );
   const loadWallet = useCallback(() => stickersStore.loadWallet(), []);
+  const ensureMarketplaceLoaded = useCallback(
+    (opts?: { force?: boolean; packParams?: Record<string, string | number | undefined> }) =>
+      stickersStore.ensureMarketplaceLoaded(opts),
+    [],
+  );
 
   const search = useCallback(
     (term: string) => {
@@ -303,11 +308,15 @@ export function useStickers() {
     walletBalance: store.walletBalance,
     walletLoading: store.walletLoading,
     busyPackIds: store.busyPackIds,
+    initialLoading: store.initialLoading,
+    revalidating: store.revalidating,
+    storeError: store.error,
     searchStickers,
     loading,
     errors,
     query,
     setQuery,
+    ensureMarketplaceLoaded,
     loadDiscover,
     loadPacks,
     loadMorePacks,

@@ -1,7 +1,6 @@
 import { RADIUS } from "../../theme/radius";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Pressable,
   ScrollView,
@@ -25,6 +24,7 @@ import {
   useStickersStore,
 } from "../../lib/stickers/stickersStore";
 import { alpha } from "../../theme/theme";
+import { GiftSkeletonBlock } from "../gifts/GiftSkeletonBlock";
 
 type Props = {
   visible: boolean;
@@ -60,10 +60,11 @@ export function StickerPickerSheet({ visible, onClose, onSelect }: Props) {
     requestRef.current?.abort();
     const controller = new AbortController();
     requestRef.current = controller;
+    const currentData = stickersStore.getState();
     const hasCached =
-      store.library.length > 0 ||
-      store.favorites.length > 0 ||
-      store.recent.length > 0;
+      currentData.library.length > 0 ||
+      currentData.favorites.length > 0 ||
+      currentData.recent.length > 0;
     if (!hasCached) setLoading(true);
     setError("");
     try {
@@ -86,7 +87,7 @@ export function StickerPickerSheet({ visible, onClose, onSelect }: Props) {
         }
       }
     }
-  }, [store.library.length, store.favorites.length, store.recent.length]);
+  }, []);
 
   useEffect(() => {
     if (!visible) return;
@@ -186,56 +187,84 @@ export function StickerPickerSheet({ visible, onClose, onSelect }: Props) {
           </Pressable>
         </View>
 
-        <View style={s.tabs}>
-          {(["Packs", "Recent", "Favorites"] as PickerTab[]).map((x) => {
-            const count =
-              x === "Packs"
-                ? store.library.length
-                : x === "Recent"
-                  ? store.recent.length
-                  : store.favorites.length;
-            const active = tab === x;
-            return (
-              <Pressable
-                key={x}
-                onPress={() => setTab(x)}
-                style={[s.tab, active && s.active]}
-                accessibilityRole="button"
-              >
-                <SairaText
-                  style={[
-                    s.tabText,
-                    active && { color: p.primary, fontFamily: fonts.semiBold },
-                  ]}
+        {loading ? (
+          <View accessibilityLabel="Loading stickers">
+            <View style={s.tabs}>
+              {[0, 1, 2].map((i) => (
+                <GiftSkeletonBlock key={i} style={[s.tabSkeleton, { width: [88, 82, 96][i] }]} baseColor={p.surface} shimmerColor={alpha(p.text, 0.08)} />
+              ))}
+            </View>
+            <View style={s.searchBox}>
+              <GiftSkeletonBlock style={s.searchSkeletonIcon} baseColor={p.muted} shimmerColor={alpha(p.text, 0.12)} />
+              <GiftSkeletonBlock style={s.searchSkeletonText} baseColor={p.muted} shimmerColor={alpha(p.text, 0.12)} />
+            </View>
+            {tab === "Packs" && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.packs}>
+                {[0, 1, 2].map((i) => (
+                  <GiftSkeletonBlock key={i} style={[s.packSkeleton, { width: [112, 92, 126][i] }]} baseColor={p.surface} shimmerColor={alpha(p.text, 0.08)} />
+                ))}
+              </ScrollView>
+            )}
+            <ScrollView contentContainerStyle={s.grid}>
+              {Array.from({ length: 12 }, (_, i) => (
+                <GiftSkeletonBlock key={i} style={s.tile} baseColor={p.surface} shimmerColor={alpha(p.text, 0.08)} />
+              ))}
+            </ScrollView>
+          </View>
+        ) : (
+          <>
+            <View style={s.tabs}>
+              {(["Packs", "Recent", "Favorites"] as PickerTab[]).map((x) => {
+                const count =
+                  x === "Packs"
+                    ? store.library.length
+                    : x === "Recent"
+                      ? store.recent.length
+                      : store.favorites.length;
+                const active = tab === x;
+                return (
+                  <Pressable
+                    key={x}
+                    onPress={() => setTab(x)}
+                    style={[s.tab, active && s.active]}
+                    accessibilityRole="button"
+                  >
+                    <SairaText
+                      style={[
+                        s.tabText,
+                        active && { color: p.primary, fontFamily: fonts.semiBold },
+                      ]}
+                    >
+                      {x} ({count})
+                    </SairaText>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <View style={s.searchBox}>
+              <Ionicons name="search-outline" size={16} color={p.muted} />
+              <TextInput
+                value={filterText}
+                onChangeText={setFilterText}
+                placeholder="Filter stickers..."
+                placeholderTextColor={p.muted}
+                style={s.searchInput}
+              />
+              {filterText ? (
+                <Pressable
+                  onPress={() => setFilterText("")}
+                  hitSlop={8}
+                  accessibilityLabel="Clear filter"
                 >
-                  {x} ({count})
-                </SairaText>
-              </Pressable>
-            );
-          })}
-        </View>
+                  <Ionicons name="close-circle" size={16} color={p.muted} />
+                </Pressable>
+              ) : null}
+            </View>
+          </>
+        )}
 
-        <View style={s.searchBox}>
-          <Ionicons name="search-outline" size={16} color={p.muted} />
-          <TextInput
-            value={filterText}
-            onChangeText={setFilterText}
-            placeholder="Filter stickers..."
-            placeholderTextColor={p.muted}
-            style={s.searchInput}
-          />
-          {filterText ? (
-            <Pressable
-              onPress={() => setFilterText("")}
-              hitSlop={8}
-              accessibilityLabel="Clear filter"
-            >
-              <Ionicons name="close-circle" size={16} color={p.muted} />
-            </Pressable>
-          ) : null}
-        </View>
-
-        {tab === "Packs" && store.library.length > 0 && (
+        {!loading && tab === "Packs" && store.library.length > 0 && (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -278,11 +307,7 @@ export function StickerPickerSheet({ visible, onClose, onSelect }: Props) {
           </ScrollView>
         )}
 
-        {loading ? (
-          <View style={s.center}>
-            <ActivityIndicator color={p.primary} />
-          </View>
-        ) : error && rawStickers.length === 0 ? (
+        {!loading && error && rawStickers.length === 0 ? (
           <View style={s.center}>
             <SairaText style={{ color: p.danger, textAlign: "center" }}>
               {error}
@@ -296,7 +321,7 @@ export function StickerPickerSheet({ visible, onClose, onSelect }: Props) {
               </SairaText>
             </Pressable>
           </View>
-        ) : (
+        ) : !loading ? (
           <ScrollView contentContainerStyle={s.grid}>
             {visibleStickers.length ? (
               visibleStickers.map((item, i) => {
@@ -359,7 +384,7 @@ export function StickerPickerSheet({ visible, onClose, onSelect }: Props) {
               </View>
             )}
           </ScrollView>
-        )}
+        ) : null}
 
         <Pressable
           onPress={openMarketplace}
@@ -390,6 +415,7 @@ function makeStyles(p: ReturnType<typeof usePalette>) {
     sub: { color: p.muted, fontSize: 11 },
     close: { padding: 8, backgroundColor: p.surface, borderRadius: RADIUS.global },
     tabs: { flexDirection: "row", gap: 8 },
+    tabSkeleton: { height: 32, borderRadius: RADIUS.global },
     tab: {
       paddingHorizontal: 12,
       paddingVertical: 7,
@@ -415,6 +441,8 @@ function makeStyles(p: ReturnType<typeof usePalette>) {
       fontSize: 13,
       paddingVertical: 2,
     },
+    searchSkeletonIcon: { width: 16, height: 16, borderRadius: RADIUS.full },
+    searchSkeletonText: { width: "42%", height: 12, borderRadius: RADIUS.full },
     packs: { gap: 7, paddingVertical: 8 },
     pack: {
       maxWidth: 138,
@@ -427,6 +455,7 @@ function makeStyles(p: ReturnType<typeof usePalette>) {
       backgroundColor: p.surface,
     },
     packThumb: { width: 18, height: 18 },
+    packSkeleton: { height: 32, borderRadius: RADIUS.global },
     packText: { color: p.text, fontSize: 11 },
     grid: {
       flexDirection: "row",

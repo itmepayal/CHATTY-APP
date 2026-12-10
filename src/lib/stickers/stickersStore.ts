@@ -236,7 +236,6 @@ export const stickersStore = {
           stickersStore.loadFavorites(),
           stickersStore.loadRecent(),
           stickersStore.loadWallet(),
-          stickersStore.loadCreatorPacks(),
         ]);
         if (epoch !== storeEpoch) return;
 

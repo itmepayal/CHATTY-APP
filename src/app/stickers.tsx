@@ -1,32 +1,38 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
-  Alert,
   BackHandler,
   FlatList,
   Modal,
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { fonts, usePalette, type UiPalette } from "../components/ui";
 import { SairaText, SairaTextInput } from "../components/ui/SairaText";
+import GiftStoreDialog, {
+  type GiftDialogConfig,
+} from "../components/gifts/GiftStoreDialog";
+import { GiftSkeletonBlock } from "../components/gifts/GiftSkeletonBlock";
 import {
   ActionButton,
   Banner,
   DANGER,
   Gap,
   HeaderPill,
-  NavRow,
   ScreenHeader,
   SectionTitle,
   Setting,
@@ -41,15 +47,13 @@ import {
   getStickerId,
   resolveStickerUrl,
   stickersApi,
-  validateStickerFiles,
   type Sticker,
   type StickerPack,
-  type UploadableStickerFile,
 } from "../lib/api/stickers.api";
 import { RADIUS } from "../theme/radius";
 import { alpha } from "../theme/theme";
 
-type Tab = "Marketplace" | "Library" | "Favorites" | "Recent" | "Creator";
+type Tab = "Marketplace" | "Library" | "Favorites" | "Recent";
 type MarketFilter =
   | "all"
   | "featured"
@@ -72,7 +76,6 @@ const TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: "Library", label: "Library", icon: "albums-outline" },
   { key: "Favorites", label: "Saved", icon: "heart-outline" },
   { key: "Recent", label: "Recent", icon: "time-outline" },
-  { key: "Creator", label: "Creator", icon: "color-wand-outline" },
 ];
 
 const FILTER_OPTIONS: { value: MarketFilter; label: string }[] = [
@@ -168,7 +171,10 @@ function PackArtwork({
     >
       <Image
         source={{ uri }}
-        style={{ width: Math.round(size * 0.82), height: Math.round(size * 0.82) }}
+        style={{
+          width: Math.round(size * 0.82),
+          height: Math.round(size * 0.82),
+        }}
         contentFit="contain"
         cachePolicy="memory-disk"
         onError={() => setFailed(true)}
@@ -201,7 +207,12 @@ function StickerTile({
       onPress={onPress || (() => onToggleFavorite(sticker))}
       style={[
         styles.stickerTile,
-        { width: tileWidth, height: tileWidth, backgroundColor: p.card, borderColor: p.line },
+        {
+          width: tileWidth,
+          height: tileWidth,
+          backgroundColor: p.card,
+          borderColor: p.line,
+        },
       ]}
       accessibilityRole="button"
       accessibilityLabel={sticker.name || "Sticker"}
@@ -248,6 +259,7 @@ export default function StickerMarketplaceScreen() {
 
   const mountedRef = useRef(true);
   const detailAbortRef = useRef<AbortController | null>(null);
+  const loadingNextPageRef = useRef(false);
 
   const [tab, setTab] = useState<Tab>("Marketplace");
   const [category, setCategory] = useState("all");
@@ -258,19 +270,7 @@ export default function StickerMarketplaceScreen() {
   const [selectedPack, setSelectedPack] = useState<StickerPack | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
-
-  // Creator studio state
-  const [packName, setPackName] = useState("");
-  const [packDescription, setPackDescription] = useState("");
-  const [packCategory, setPackCategory] = useState("reactions");
-  const [packTags, setPackTags] = useState("");
-  const [packPremium, setPackPremium] = useState(false);
-  const [packCoinPrice, setPackCoinPrice] = useState("50");
-  const [activeCreatorPack, setActiveCreatorPack] = useState<StickerPack | null>(null);
-  const [creatingPack, setCreatingPack] = useState(false);
-  const [uploadingStickers, setUploadingStickers] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
-  const [submittingPack, setSubmittingPack] = useState(false);
+  const [dialog, setDialog] = useState<GiftDialogConfig | null>(null);
 
   const packColumns = windowWidth < 310 ? 1 : 2;
   const contentWidth = Math.min(windowWidth, 640) - 32;
@@ -305,14 +305,13 @@ export default function StickerMarketplaceScreen() {
     [category, filter, sort],
   );
 
-  const { ensureMarketplaceLoaded, loadCreatorPacks } = state;
+  const { ensureMarketplaceLoaded } = state;
 
   // Automatic initial loading + silent background revalidation when returning to Sticker Marketplace.
   useFocusEffect(
     useCallback(() => {
       void ensureMarketplaceLoaded({ packParams: currentBrowseParams });
-      void loadCreatorPacks().catch(() => {});
-    }, [ensureMarketplaceLoaded, loadCreatorPacks, currentBrowseParams]),
+    }, [ensureMarketplaceLoaded, currentBrowseParams]),
   );
 
   const goBack = useCallback(() => {
@@ -349,7 +348,10 @@ export default function StickerMarketplaceScreen() {
     [state.library],
   );
   const favoriteIds = useMemo(
-    () => new Set(state.favorites.map((item) => getStickerId(item)).filter(Boolean)),
+    () =>
+      new Set(
+        state.favorites.map((item) => getStickerId(item)).filter(Boolean),
+      ),
     [state.favorites],
   );
 
@@ -413,39 +415,37 @@ export default function StickerMarketplaceScreen() {
     if (!id || state.busyPackIds[id]) return;
 
     if (isInstalled) {
-      Alert.alert(
-        "Remove sticker pack",
-        `Remove "${pack.name || "this pack"}" from your library?`,
-        [
-          { text: "Cancel", style: "cancel" },
+      setDialog({
+        title: "Remove sticker pack?",
+        message: `Remove “${pack.name || "this pack"}” from your library?`,
+        tone: "confirm",
+        actions: [
+          { label: "Cancel", kind: "secondary" },
           {
-            text: "Remove",
-            style: "destructive",
-            onPress: () => {
-              void (async () => {
-                try {
-                  await state.uninstallPack(id);
-                  if (!mountedRef.current) return;
-                  toast.success(`Removed "${pack.name || "pack"}".`);
-                  setSelectedPack((current) =>
-                    current && getPackId(current) === id
-                      ? { ...current, isInstalled: false }
-                      : current,
+            label: "Remove",
+            onPress: async () => {
+              try {
+                await state.uninstallPack(id);
+                if (!mountedRef.current) return;
+                toast.success(`Removed "${pack.name || "pack"}".`);
+                setSelectedPack((current) =>
+                  current && getPackId(current) === id
+                    ? { ...current, isInstalled: false }
+                    : current,
+                );
+              } catch (error) {
+                if (mountedRef.current) {
+                  toast.error(
+                    error instanceof Error
+                      ? error.message
+                      : "Could not remove pack.",
                   );
-                } catch (error) {
-                  if (mountedRef.current) {
-                    toast.error(
-                      error instanceof Error
-                        ? error.message
-                        : "Could not remove pack.",
-                    );
-                  }
                 }
-              })();
+              }
             },
           },
         ],
-      );
+      });
       return;
     }
 
@@ -456,32 +456,39 @@ export default function StickerMarketplaceScreen() {
           ? state.walletBalance
           : await state.loadWallet();
       if (latestBalance !== null && latestBalance < coinPrice) {
-        Alert.alert(
-          "Insufficient coins",
-          `This pack costs ${coinPrice} Coins, and your balance is ${latestBalance} Coins.`,
-        );
+        setDialog({
+          title: "Insufficient Coins",
+          message: `This pack costs ${coinPrice} Coins. Your available balance is ${latestBalance} Coins.`,
+          tone: "warning",
+          actions: [{ label: "Got it", kind: "primary" }],
+        });
         return;
       }
-      Alert.alert(
-        "Confirm purchase",
-        `Purchase "${pack.name || "this pack"}" for ${coinPrice} Coins?${
-          latestBalance !== null ? `\nCurrent balance: ${latestBalance} Coins` : ""
+      setDialog({
+        title: "Confirm purchase",
+        message: `Purchase “${pack.name || "this pack"}” for ${coinPrice} Coins?${
+          latestBalance !== null
+            ? ` Current balance: ${latestBalance} Coins.`
+            : ""
         }`,
-        [
-          { text: "Cancel", style: "cancel" },
+        tone: "confirm",
+        actions: [
+          { label: "Cancel", kind: "secondary" },
           {
-            text: `Buy (${coinPrice})`,
+            label: `Buy · ${coinPrice} Coins`,
             onPress: () => void executePurchase(pack),
           },
         ],
-      );
+      });
       return;
     }
 
     try {
       await state.installPack(pack);
       if (!mountedRef.current) return;
-      toast.success(`Installed "${pack.name || "Sticker Pack"}". Ready in chat composer.`);
+      toast.success(
+        `Installed "${pack.name || "Sticker Pack"}". Ready in chat composer.`,
+      );
       setSelectedPack((current) =>
         current && getPackId(current) === id
           ? { ...current, isInstalled: true }
@@ -534,33 +541,31 @@ export default function StickerMarketplaceScreen() {
 
   const handleClearRecent = () => {
     if (!state.recent.length) return;
-    Alert.alert(
-      "Clear recent stickers",
-      "Remove all recently used stickers from your history?",
-      [
-        { text: "Cancel", style: "cancel" },
+    setDialog({
+      title: "Clear recent stickers?",
+      message: "Remove all recently used stickers from your history?",
+      tone: "warning",
+      actions: [
+        { label: "Cancel", kind: "secondary" },
         {
-          text: "Clear",
-          style: "destructive",
-          onPress: () => {
-            void (async () => {
-              try {
-                await state.clearRecent();
-                if (mountedRef.current) toast.success("Recent stickers cleared.");
-              } catch (error) {
-                if (mountedRef.current) {
-                  toast.error(
-                    error instanceof Error
-                      ? error.message
-                      : "Could not clear recent stickers.",
-                  );
-                }
+          label: "Clear",
+          onPress: async () => {
+            try {
+              await state.clearRecent();
+              if (mountedRef.current) toast.success("Recent stickers cleared.");
+            } catch (error) {
+              if (mountedRef.current) {
+                toast.error(
+                  error instanceof Error
+                    ? error.message
+                    : "Could not clear recent stickers.",
+                );
               }
-            })();
+            }
           },
         },
       ],
-    );
+    });
   };
 
   const applyBrowseQuery = (
@@ -582,174 +587,6 @@ export default function StickerMarketplaceScreen() {
       .catch(() => {});
   };
 
-  const handleCreateCreatorPack = async () => {
-    const cleanName = packName.trim();
-    if (!cleanName || creatingPack) {
-      if (!cleanName) toast.error("Enter a name for your sticker pack.");
-      return;
-    }
-    const parsedPrice = packPremium ? Math.max(1, Number(packCoinPrice) || 50) : 0;
-    const tags = packTags
-      .split(",")
-      .map((t) => t.trim())
-      .filter(Boolean);
-
-    setCreatingPack(true);
-    try {
-      const created = await stickersApi.createPack({
-        name: cleanName,
-        description: packDescription.trim() || undefined,
-        category: packCategory,
-        tags: tags.length ? tags : undefined,
-        isPremium: packPremium,
-        coinPrice: parsedPrice,
-      });
-      if (!mountedRef.current) return;
-      setActiveCreatorPack(created);
-      setPackName("");
-      setPackDescription("");
-      setPackTags("");
-      await state.loadCreatorPacks().catch(() => {});
-      toast.success(`Draft "${created.name || cleanName}" created!`);
-    } catch (error) {
-      if (mountedRef.current) {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : "Could not create draft pack.",
-        );
-      }
-    } finally {
-      if (mountedRef.current) setCreatingPack(false);
-    }
-  };
-
-  const handleUploadStickers = async () => {
-    const targetPackId = getPackId(activeCreatorPack);
-    if (!targetPackId || uploadingStickers) return;
-
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert(
-        "Permission required",
-        "Allow photo library access to choose sticker images.",
-      );
-      return;
-    }
-
-    const picked = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsMultipleSelection: true,
-      selectionLimit: 30,
-      quality: 1,
-    });
-    if (picked.canceled || !picked.assets.length) return;
-
-    const files: UploadableStickerFile[] = picked.assets.map((asset, i) => {
-      const fileName =
-        asset.fileName ||
-        asset.uri.split("/").pop() ||
-        `sticker-${i + 1}.png`;
-      const mime =
-        asset.mimeType ||
-        (/\.webp$/i.test(fileName)
-          ? "image/webp"
-          : /\.gif$/i.test(fileName)
-            ? "image/gif"
-            : /\.svg$/i.test(fileName)
-              ? "image/svg+xml"
-              : "image/png");
-      return {
-        uri: asset.uri,
-        name: fileName,
-        type: mime,
-        size: asset.fileSize,
-      };
-    });
-
-    try {
-      validateStickerFiles(files);
-    } catch (validationError) {
-      toast.error(
-        validationError instanceof Error
-          ? validationError.message
-          : "Invalid sticker file selection.",
-      );
-      return;
-    }
-
-    setUploadingStickers(true);
-    setUploadProgress(0);
-    try {
-      const uploaded = await stickersApi.upload(targetPackId, files, (pct) => {
-        if (mountedRef.current) setUploadProgress(pct);
-      });
-      if (!mountedRef.current) return;
-      const updatedList = await state.loadCreatorPacks().catch(() => state.creatorPacks);
-      const refreshedPack = updatedList.find(
-        (item) => getPackId(item) === targetPackId,
-      );
-      setActiveCreatorPack((prev) =>
-        refreshedPack ||
-        (prev
-          ? {
-              ...prev,
-              stickersCount: (prev.stickersCount || 0) + uploaded.length,
-            }
-          : prev),
-      );
-      toast.success(
-        `Uploaded ${uploaded.length} sticker${uploaded.length === 1 ? "" : "s"}.`,
-      );
-    } catch (error) {
-      if (mountedRef.current) {
-        toast.error(
-          error instanceof Error ? error.message : "Could not upload stickers.",
-        );
-      }
-    } finally {
-      if (mountedRef.current) {
-        setUploadingStickers(false);
-        setUploadProgress(0);
-      }
-    }
-  };
-
-  const handleSubmitCreatorPack = async () => {
-    const targetPackId = getPackId(activeCreatorPack);
-    if (!targetPackId || submittingPack) return;
-    const count =
-      activeCreatorPack?.stickersCount ??
-      activeCreatorPack?.stickers?.length ??
-      0;
-    if (count < 3) {
-      Alert.alert(
-        "Minimum 3 stickers required",
-        `Upload at least 3 stickers before submitting (${count}/3 uploaded).`,
-      );
-      return;
-    }
-
-    setSubmittingPack(true);
-    try {
-      const submitted = await stickersApi.submit(targetPackId);
-      if (!mountedRef.current) return;
-      setActiveCreatorPack(submitted);
-      await state.loadCreatorPacks().catch(() => {});
-      toast.success("Submitted pack for admin review!");
-    } catch (error) {
-      if (mountedRef.current) {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : "Could not submit pack for review.",
-        );
-      }
-    } finally {
-      if (mountedRef.current) setSubmittingPack(false);
-    }
-  };
-
   const isFilteringMarketplace =
     Boolean(state.query.trim()) ||
     category !== "all" ||
@@ -768,19 +605,32 @@ export default function StickerMarketplaceScreen() {
     state.storeError ||
     "";
 
-  const discoverRails: { title: string; icon: IconName; data: StickerPack[] }[] = [
-    { title: "Featured packs", icon: "sparkles-outline", data: state.discover.featured },
-    { title: "Trending now", icon: "trending-up-outline", data: state.discover.trending },
-    { title: "Popular packs", icon: "flame-outline", data: state.discover.popular },
-    { title: "New arrivals", icon: "star-outline", data: state.discover.newest },
+  const discoverRails: {
+    title: string;
+    icon: IconName;
+    data: StickerPack[];
+  }[] = [
+    {
+      title: "Featured packs",
+      icon: "sparkles-outline",
+      data: state.discover.featured,
+    },
+    {
+      title: "Trending now",
+      icon: "trending-up-outline",
+      data: state.discover.trending,
+    },
+    {
+      title: "Popular packs",
+      icon: "flame-outline",
+      data: state.discover.popular,
+    },
+    {
+      title: "New arrivals",
+      icon: "star-outline",
+      data: state.discover.newest,
+    },
   ];
-
-  const creatorCategories =
-    state.categories.length > 0
-      ? state.categories
-          .map((c) => c.slug || c.name || "reactions")
-          .filter(Boolean)
-      : ["reactions", "animals", "memes", "greetings"];
 
   const selectedPackInstalled = selectedPack
     ? Boolean(
@@ -807,25 +657,26 @@ export default function StickerMarketplaceScreen() {
     const stickerCount = pack.stickersCount ?? pack.stickers?.length ?? 0;
 
     return (
-      <View key={id || pack.slug || pack.name} style={[s.packCard, { width: cardWidth }]}>
+      <View
+        key={id || pack.slug || pack.name}
+        style={[s.packCard, { width: cardWidth }]}
+      >
         <Pressable
           onPress={() => void openPackDetails(pack)}
           style={s.packCardBody}
           accessibilityRole="button"
           accessibilityLabel={`${pack.name || "Sticker pack"} details`}
         >
-          <View style={s.packTopRow}>
-            <PackArtwork pack={pack} size={50} p={p} />
-            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <SairaText style={s.packTitle} numberOfLines={1}>
-                {pack.name || "Sticker Pack"}
-              </SairaText>
-              <SairaText style={s.packMeta} numberOfLines={1}>
-                {stickerCount} stickers
-                {pack.creatorName ? ` · ${pack.creatorName}` : ""}
-              </SairaText>
-            </View>
+          <View style={s.packArtBox}>
+            <PackArtwork pack={pack} size={68} p={p} />
           </View>
+          <SairaText style={s.packTitle} numberOfLines={2}>
+            {pack.name || "Sticker Pack"}
+          </SairaText>
+          <SairaText style={s.packMeta} numberOfLines={1}>
+            {stickerCount} stickers
+            {pack.creatorName ? ` · ${pack.creatorName}` : ""}
+          </SairaText>
 
           <View style={s.packPillRow}>
             {pack.category ? (
@@ -839,10 +690,7 @@ export default function StickerMarketplaceScreen() {
               style={[
                 s.miniPill,
                 {
-                  backgroundColor: alpha(
-                    isPaid ? p.primary : SUCCESS,
-                    0.12,
-                  ),
+                  backgroundColor: alpha(isPaid ? p.primary : SUCCESS, 0.12),
                 },
               ]}
             >
@@ -917,75 +765,71 @@ export default function StickerMarketplaceScreen() {
     );
   };
 
+  const renderPackSkeleton = (key: string | number) => (
+    <View key={key} style={[s.skeletonPackCard, { width: packCardWidth }]}>
+      <GiftSkeletonBlock
+        style={s.skeletonPackArt}
+        baseColor={p.surface}
+        shimmerColor={alpha(p.text, 0.08)}
+      />
+      <GiftSkeletonBlock
+        style={s.skeletonPackTitle}
+        baseColor={p.surface}
+        shimmerColor={alpha(p.text, 0.08)}
+      />
+      <GiftSkeletonBlock
+        style={s.skeletonPackMeta}
+        baseColor={p.surface}
+        shimmerColor={alpha(p.text, 0.08)}
+      />
+      <View style={s.skeletonPills}>
+        <GiftSkeletonBlock
+          style={s.skeletonPill}
+          baseColor={p.surface}
+          shimmerColor={alpha(p.text, 0.08)}
+        />
+        <GiftSkeletonBlock
+          style={[s.skeletonPill, { width: 48 }]}
+          baseColor={p.surface}
+          shimmerColor={alpha(p.text, 0.08)}
+        />
+      </View>
+      <GiftSkeletonBlock
+        style={s.skeletonBtn}
+        baseColor={p.surface}
+        shimmerColor={alpha(p.text, 0.08)}
+      />
+    </View>
+  );
+
   const renderMarketplaceSkeleton = () => (
     <View>
-      <SectionTitle title="Featured packs" icon="sparkles-outline" sairaOnly />
-      <View style={s.skeletonRow}>
-        {[0, 1].map((idx) => (
-          <View key={idx} style={[s.skeletonCard, { width: packCardWidth }]}>
-            <View style={s.skeletonTop}>
-              <View style={s.skeletonArt} />
-              <View style={{ flex: 1, gap: 6 }}>
-                <View style={s.skeletonLineWide} />
-                <View style={s.skeletonLineShort} />
-              </View>
-            </View>
-            <View style={s.skeletonBtn} />
-          </View>
+      <SectionTitle title="Categories" icon="pricetags-outline" sairaOnly />
+      <View style={s.skeletonChips}>
+        {[76, 92, 86, 78].map((w, idx) => (
+          <GiftSkeletonBlock
+            key={idx}
+            style={[s.skeletonChip, { width: w }]}
+            baseColor={p.surface}
+            shimmerColor={alpha(p.text, 0.08)}
+          />
         ))}
       </View>
 
       <Gap size={20} />
-      <SectionTitle title="Categories" icon="pricetags-outline" sairaOnly />
-      <View style={s.skeletonChips}>
-        {[76, 92, 86, 78].map((w, idx) => (
-          <View key={idx} style={[s.skeletonChip, { width: w }]} />
-        ))}
-      </View>
+      <SectionTitle title="Featured packs" icon="sparkles-outline" sairaOnly />
+      <View style={s.skeletonRow}>{[0, 1].map(renderPackSkeleton)}</View>
 
       <Gap size={20} />
       <SectionTitle title="All sticker packs" icon="apps-outline" sairaOnly />
       <View style={s.skeletonGrid}>
-        {[0, 1, 2, 3].map((idx) => (
-          <View key={idx} style={[s.skeletonCard, { width: packCardWidth }]}>
-            <View style={s.skeletonTop}>
-              <View style={s.skeletonArt} />
-              <View style={{ flex: 1, gap: 6 }}>
-                <View style={s.skeletonLineWide} />
-                <View style={s.skeletonLineShort} />
-              </View>
-            </View>
-            <View style={s.skeletonBtn} />
-          </View>
-        ))}
+        {[0, 1, 2, 3].map((idx) => renderPackSkeleton(idx))}
       </View>
     </View>
   );
 
   const renderMarketplaceHeader = () => (
     <View>
-      <SectionTitle
-        title="Marketplace summary"
-        icon="albums-outline"
-        hint={state.revalidating ? "Syncing" : `${state.library.length} installed`}
-        sairaOnly
-      />
-      <SettingsGroup compact>
-        <NavRow
-          sairaOnly
-          icon="albums-outline"
-          label="My sticker library"
-          sub={
-            state.library.length
-              ? `${state.library.length} pack${state.library.length === 1 ? "" : "s"} synced with chat composer`
-              : "Install sticker packs below to use them in chats"
-          }
-          value={`${state.library.length}`}
-          onPress={() => setTab("Library")}
-          last
-        />
-      </SettingsGroup>
-
       {!!activeError && (
         <>
           <Gap size={16} />
@@ -1108,9 +952,11 @@ export default function StickerMarketplaceScreen() {
                     showsHorizontalScrollIndicator={false}
                     contentContainerStyle={s.featuredRow}
                   >
-                    {rail.data.slice(0, 8).map((pack) =>
-                      renderPackCard(pack, Math.max(packCardWidth, 162)),
-                    )}
+                    {rail.data
+                      .slice(0, 8)
+                      .map((pack) =>
+                        renderPackCard(pack, Math.max(packCardWidth, 162)),
+                      )}
                   </ScrollView>
                 </View>
               ) : null,
@@ -1166,14 +1012,13 @@ export default function StickerMarketplaceScreen() {
                   return (
                     <Pressable
                       key={opt.value}
-                      onPress={() => applyBrowseQuery(category, opt.value, sort)}
+                      onPress={() =>
+                        applyBrowseQuery(category, opt.value, sort)
+                      }
                       style={[s.sortChip, active && s.sortChipActive]}
                     >
                       <SairaText
-                        style={[
-                          s.sortChipText,
-                          active && s.sortChipTextActive,
-                        ]}
+                        style={[s.sortChipText, active && s.sortChipTextActive]}
                       >
                         {opt.label}
                       </SairaText>
@@ -1192,14 +1037,13 @@ export default function StickerMarketplaceScreen() {
                   return (
                     <Pressable
                       key={opt.value || "default"}
-                      onPress={() => applyBrowseQuery(category, filter, opt.value)}
+                      onPress={() =>
+                        applyBrowseQuery(category, filter, opt.value)
+                      }
                       style={[s.sortChip, active && s.sortChipActive]}
                     >
                       <SairaText
-                        style={[
-                          s.sortChipText,
-                          active && s.sortChipTextActive,
-                        ]}
+                        style={[s.sortChipText, active && s.sortChipTextActive]}
                       >
                         {opt.label}
                       </SairaText>
@@ -1249,7 +1093,7 @@ export default function StickerMarketplaceScreen() {
       <ScreenHeader
         sairaOnly
         icon="sparkles-outline"
-        title="Sticker Marketplace"
+        title="Sticker Store"
         subtitle={`${state.library.length} installed · ${state.favorites.length} saved`}
         onBack={goBack}
         right={
@@ -1271,7 +1115,6 @@ export default function StickerMarketplaceScreen() {
         }
       />
 
-      {/* Segment-style tab strip matching Gift Store */}
       <View style={s.tabBarWrap}>
         <ScrollView
           horizontal
@@ -1318,7 +1161,9 @@ export default function StickerMarketplaceScreen() {
               ? []
               : state.packs
           }
-          keyExtractor={(item) => getPackId(item) || item.slug || String(item.name)}
+          keyExtractor={(item) =>
+            getPackId(item) || item.slug || String(item.name)
+          }
           numColumns={packColumns}
           columnWrapperStyle={packColumns > 1 ? s.gridRow : undefined}
           contentContainerStyle={[settingsStyles.content, s.compactContent]}
@@ -1332,13 +1177,39 @@ export default function StickerMarketplaceScreen() {
               state.pagination.hasMore &&
               !state.loading.packs &&
               !state.loading.packsMore &&
-              !state.query.trim()
+              !loadingNextPageRef.current
             ) {
-              void state.loadMorePacks();
+              loadingNextPageRef.current = true;
+              void state.loadMorePacks().finally(() => {
+                loadingNextPageRef.current = false;
+              });
             }
           }}
           ListEmptyComponent={
-            state.initialLoading ? undefined : (
+            state.initialLoading ? undefined : activeError ? (
+              <SettingsGroup compact>
+                <Setting
+                  sairaOnly
+                  icon="cloud-offline-outline"
+                  label="Sticker packs could not be loaded"
+                  sub="Check your connection and try again."
+                  last
+                />
+                <View style={s.retryWrap}>
+                  <ActionButton
+                    label="Try again"
+                    icon="arrow-redo-outline"
+                    variant="ghost"
+                    onPress={() =>
+                      void ensureMarketplaceLoaded({
+                        force: true,
+                        packParams: currentBrowseParams,
+                      })
+                    }
+                  />
+                </View>
+              </SettingsGroup>
+            ) : (
               <SettingsGroup compact>
                 <Setting
                   sairaOnly
@@ -1358,18 +1229,6 @@ export default function StickerMarketplaceScreen() {
                   color={p.primary}
                   style={{ marginVertical: 16 }}
                 />
-              ) : undefined}
-              {state.pagination.hasMore &&
-              !state.query.trim() &&
-              !state.loading.packsMore ? (
-                <View style={{ marginTop: 12 }}>
-                  <ActionButton
-                    label="Load more packs"
-                    icon="chevron-down-outline"
-                    variant="ghost"
-                    onPress={() => void state.loadMorePacks()}
-                  />
-                </View>
               ) : undefined}
             </>
           }
@@ -1402,10 +1261,22 @@ export default function StickerMarketplaceScreen() {
                       key={idx}
                       style={[s.skeletonListRow, idx < 2 && s.rowDivider]}
                     >
-                      <View style={s.skeletonIconTile} />
+                      <GiftSkeletonBlock
+                        style={s.skeletonIconTile}
+                        baseColor={p.surface}
+                        shimmerColor={alpha(p.text, 0.08)}
+                      />
                       <View style={{ flex: 1, gap: 6 }}>
-                        <View style={s.skeletonLineWide} />
-                        <View style={s.skeletonLineShort} />
+                        <GiftSkeletonBlock
+                          style={s.skeletonLineWide}
+                          baseColor={p.surface}
+                          shimmerColor={alpha(p.text, 0.08)}
+                        />
+                        <GiftSkeletonBlock
+                          style={s.skeletonLineShort}
+                          baseColor={p.surface}
+                          shimmerColor={alpha(p.text, 0.08)}
+                        />
                       </View>
                     </View>
                   ))}
@@ -1444,7 +1315,9 @@ export default function StickerMarketplaceScreen() {
                           right={
                             <View style={s.libActions}>
                               <Pressable
-                                onPress={() => void handleMoveLibraryPack(idx, -1)}
+                                onPress={() =>
+                                  void handleMoveLibraryPack(idx, -1)
+                                }
                                 disabled={idx === 0}
                                 style={[
                                   s.iconMini,
@@ -1453,22 +1326,36 @@ export default function StickerMarketplaceScreen() {
                                 accessibilityRole="button"
                                 accessibilityLabel="Move pack up"
                               >
-                                <Ionicons name="arrow-up" size={15} color={p.text} />
+                                <Ionicons
+                                  name="arrow-up"
+                                  size={15}
+                                  color={p.text}
+                                />
                               </Pressable>
                               <Pressable
-                                onPress={() => void handleMoveLibraryPack(idx, 1)}
+                                onPress={() =>
+                                  void handleMoveLibraryPack(idx, 1)
+                                }
                                 disabled={idx === state.library.length - 1}
                                 style={[
                                   s.iconMini,
-                                  idx === state.library.length - 1 && { opacity: 0.35 },
+                                  idx === state.library.length - 1 && {
+                                    opacity: 0.35,
+                                  },
                                 ]}
                                 accessibilityRole="button"
                                 accessibilityLabel="Move pack down"
                               >
-                                <Ionicons name="arrow-down" size={15} color={p.text} />
+                                <Ionicons
+                                  name="arrow-down"
+                                  size={15}
+                                  color={p.text}
+                                />
                               </Pressable>
                               <Pressable
-                                onPress={() => void handlePackAction(pack, true)}
+                                onPress={() =>
+                                  void handlePackAction(pack, true)
+                                }
                                 disabled={busy}
                                 style={[
                                   s.iconMini,
@@ -1478,9 +1365,16 @@ export default function StickerMarketplaceScreen() {
                                 accessibilityLabel="Remove pack"
                               >
                                 {busy ? (
-                                  <ActivityIndicator size="small" color={DANGER} />
+                                  <ActivityIndicator
+                                    size="small"
+                                    color={DANGER}
+                                  />
                                 ) : (
-                                  <Ionicons name="trash-outline" size={15} color={DANGER} />
+                                  <Ionicons
+                                    name="trash-outline"
+                                    size={15}
+                                    color={DANGER}
+                                  />
                                 )}
                               </Pressable>
                             </View>
@@ -1505,12 +1399,14 @@ export default function StickerMarketplaceScreen() {
               {state.loading.favorites && !state.favorites.length ? (
                 <View style={s.tileGrid}>
                   {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
-                    <View
+                    <GiftSkeletonBlock
                       key={i}
                       style={[
                         s.skeletonTile,
                         { width: stickerTileWidth, height: stickerTileWidth },
                       ]}
+                      baseColor={p.surface}
+                      shimmerColor={alpha(p.text, 0.08)}
                     />
                   ))}
                 </View>
@@ -1553,12 +1449,14 @@ export default function StickerMarketplaceScreen() {
               {state.loading.recent && !state.recent.length ? (
                 <View style={s.tileGrid}>
                   {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
-                    <View
+                    <GiftSkeletonBlock
                       key={i}
                       style={[
                         s.skeletonTile,
                         { width: stickerTileWidth, height: stickerTileWidth },
                       ]}
+                      baseColor={p.surface}
+                      shimmerColor={alpha(p.text, 0.08)}
                     />
                   ))}
                 </View>
@@ -1598,233 +1496,10 @@ export default function StickerMarketplaceScreen() {
               )}
             </>
           )}
-
-          {tab === "Creator" && (
-            <>
-              <SectionTitle
-                title="Create sticker pack"
-                icon="color-wand-outline"
-                sairaOnly
-              />
-              <SettingsGroup compact>
-                <View style={s.creatorForm}>
-                  <SairaTextInput
-                    value={packName}
-                    onChangeText={setPackName}
-                    placeholder="Pack name (required)"
-                    placeholderTextColor={p.muted}
-                    style={s.creatorInput}
-                  />
-                  <SairaTextInput
-                    value={packDescription}
-                    onChangeText={setPackDescription}
-                    placeholder="Short description (optional)"
-                    placeholderTextColor={p.muted}
-                    style={s.creatorInput}
-                  />
-                  <SairaTextInput
-                    value={packTags}
-                    onChangeText={setPackTags}
-                    placeholder="Tags, comma-separated (e.g. cute, vibe)"
-                    placeholderTextColor={p.muted}
-                    style={s.creatorInput}
-                  />
-
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={s.chipScrollRow}
-                  >
-                    {creatorCategories.map((cat) => {
-                      const active = packCategory === cat;
-                      return (
-                        <Pressable
-                          key={cat}
-                          onPress={() => setPackCategory(cat)}
-                          style={[s.sortChip, active && s.sortChipActive]}
-                        >
-                          <SairaText
-                            style={[
-                              s.sortChipText,
-                              { textTransform: "capitalize" },
-                              active && s.sortChipTextActive,
-                            ]}
-                          >
-                            {cat}
-                          </SairaText>
-                        </Pressable>
-                      );
-                    })}
-                  </ScrollView>
-
-                  <View style={s.switchRow}>
-                    <View style={{ flex: 1 }}>
-                      <SairaText style={s.packTitle}>Premium pack</SairaText>
-                      <SairaText style={s.packMeta}>
-                        Charge Coins when users unlock this pack
-                      </SairaText>
-                    </View>
-                    <Switch
-                      value={packPremium}
-                      onValueChange={setPackPremium}
-                      trackColor={{ false: p.line, true: p.primary }}
-                      thumbColor={p.onPrimary}
-                    />
-                  </View>
-
-                  {packPremium ? (
-                    <SairaTextInput
-                      value={packCoinPrice}
-                      onChangeText={setPackCoinPrice}
-                      keyboardType="number-pad"
-                      placeholder="Coin price"
-                      placeholderTextColor={p.muted}
-                      style={s.creatorInput}
-                    />
-                  ) : null}
-
-                  <ActionButton
-                    label="Create draft pack"
-                    icon="add-circle-outline"
-                    loading={creatingPack}
-                    disabled={creatingPack}
-                    onPress={() => void handleCreateCreatorPack()}
-                  />
-                </View>
-              </SettingsGroup>
-
-              {activeCreatorPack ? (
-                <>
-                  <Gap size={20} />
-                  <SectionTitle
-                    title="Active draft"
-                    icon="cloud-upload-outline"
-                    hint={activeCreatorPack.status || "draft"}
-                    sairaOnly
-                  />
-                  <SettingsGroup compact>
-                    <Setting
-                      sairaOnly
-                      icon="images-outline"
-                      label={activeCreatorPack.name || "Draft Pack"}
-                      sub={`${
-                        activeCreatorPack.stickersCount ??
-                        activeCreatorPack.stickers?.length ??
-                        0
-                      } stickers uploaded (minimum 3 to submit)`}
-                      last
-                    >
-                      {uploadingStickers ? (
-                        <View style={{ gap: 6, marginTop: 10 }}>
-                          <SairaText style={s.packMeta}>
-                            Uploading stickers... {uploadProgress}%
-                          </SairaText>
-                          <View style={s.progressTrack}>
-                            <View
-                              style={[
-                                s.progressFill,
-                                { width: `${uploadProgress}%` },
-                              ]}
-                            />
-                          </View>
-                        </View>
-                      ) : null}
-                      <View style={[s.modalActions, { marginTop: 10 }]}>
-                        <ActionButton
-                          flex={1}
-                          label="Upload"
-                          icon="images-outline"
-                          variant="ghost"
-                          disabled={
-                            uploadingStickers ||
-                            activeCreatorPack.status === "pending" ||
-                            activeCreatorPack.status === "published"
-                          }
-                          onPress={() => void handleUploadStickers()}
-                        />
-                        <ActionButton
-                          flex={1}
-                          label={
-                            activeCreatorPack.status === "pending"
-                              ? "In review"
-                              : activeCreatorPack.status === "published"
-                                ? "Published"
-                                : "Submit"
-                          }
-                          icon="checkmark-done-outline"
-                          loading={submittingPack}
-                          disabled={
-                            submittingPack ||
-                            activeCreatorPack.status === "pending" ||
-                            activeCreatorPack.status === "published"
-                          }
-                          onPress={() => void handleSubmitCreatorPack()}
-                        />
-                      </View>
-                    </Setting>
-                  </SettingsGroup>
-                </>
-              ) : null}
-
-              <Gap size={20} />
-              <SectionTitle
-                title="My creator packs"
-                icon="folder-outline"
-                hint={`${state.creatorPacks.length}`}
-                sairaOnly
-              />
-              {!state.creatorPacks.length ? (
-                <SettingsGroup compact>
-                  <Setting
-                    sairaOnly
-                    icon="color-wand-outline"
-                    label="No creator packs yet"
-                    sub="Create a draft pack above, upload PNG, WebP, GIF, or SVG stickers (up to 5 MB each), and submit for review."
-                    last
-                  />
-                </SettingsGroup>
-              ) : (
-                <SettingsGroup compact>
-                  {state.creatorPacks.map((pack, idx) => {
-                    const id = getPackId(pack);
-                    const statusTone =
-                      pack.status === "published"
-                        ? SUCCESS
-                        : pack.status === "rejected" || pack.status === "disabled"
-                          ? DANGER
-                          : p.primary;
-                    return (
-                      <Setting
-                        key={id || idx}
-                        sairaOnly
-                        leading={<PackArtwork pack={pack} size={42} p={p} />}
-                        label={pack.name || "Draft Pack"}
-                        sub={[
-                          `${pack.stickersCount ?? pack.stickers?.length ?? 0} stickers`,
-                          pack.status === "rejected" && pack.rejectionReason
-                            ? `Reason: ${pack.rejectionReason}`
-                            : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                        onPress={() => setActiveCreatorPack(pack)}
-                        last={idx === state.creatorPacks.length - 1}
-                        right={
-                          <HeaderPill
-                            icon="ellipse"
-                            label={pack.status || "draft"}
-                            color={statusTone}
-                          />
-                        }
-                      />
-                    );
-                  })}
-                </SettingsGroup>
-              )}
-            </>
-          )}
         </ScrollView>
       )}
+
+      <GiftStoreDialog config={dialog} onDismiss={() => setDialog(null)} />
 
       {/* Pack Details Modal matching Gift Store details */}
       <Modal
@@ -1866,7 +1541,11 @@ export default function StickerMarketplaceScreen() {
 
               <View style={s.detailMetaRow}>
                 <HeaderPill
-                  icon={selectedPackIsPaid ? "disc-outline" : "checkmark-circle-outline"}
+                  icon={
+                    selectedPackIsPaid
+                      ? "disc-outline"
+                      : "checkmark-circle-outline"
+                  }
                   label={
                     selectedPackIsPaid
                       ? `${Number(selectedPack.coinPrice)} Coins`
@@ -1909,15 +1588,19 @@ export default function StickerMarketplaceScreen() {
                 </View>
               ) : null}
 
-              {detailLoading ? (
+              {detailLoading &&
+              !selectedPack.stickers?.length &&
+              !selectedPack.previewStickers?.length ? (
                 <View style={s.detailSkeletonGrid}>
                   {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
-                    <View
+                    <GiftSkeletonBlock
                       key={i}
                       style={[
                         s.skeletonTile,
                         { width: detailTileWidth, height: detailTileWidth },
                       ]}
+                      baseColor={p.surface}
+                      shimmerColor={alpha(p.text, 0.08)}
                     />
                   ))}
                 </View>
@@ -2086,27 +1769,41 @@ function makeStyles(p: UiPalette) {
     },
     gridRow: { gap: 10, marginBottom: 10 },
     packCard: {
+      minHeight: 204,
       borderRadius: RADIUS.global,
       borderWidth: 1,
       borderColor: p.line,
       backgroundColor: p.card,
-      padding: 12,
-      gap: 10,
+      padding: 9,
+      gap: 7,
       justifyContent: "space-between",
     },
-    packCardBody: { gap: 8 },
-    packTopRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+    packCardBody: { flex: 1, alignItems: "center", gap: 5 },
+    packArtBox: {
+      width: "100%",
+      height: 78,
+      marginBottom: 2,
+      borderRadius: RADIUS.global,
+      backgroundColor: alpha(p.primary, 0.06),
+      alignItems: "center",
+      justifyContent: "center",
+    },
     packTitle: {
       fontFamily: fonts.semiBold,
-      fontSize: 13.5,
-      lineHeight: 18,
+      fontSize: 12.5,
+      lineHeight: 16,
       color: p.text,
+      textAlign: "center",
+      width: "100%",
+      minHeight: 32,
     },
     packMeta: {
       fontFamily: fonts.regular,
       fontSize: 11.5,
       lineHeight: 15,
       color: p.muted,
+      textAlign: "center",
+      width: "100%",
     },
     packPillRow: {
       flexDirection: "row",
@@ -2178,54 +1875,32 @@ function makeStyles(p: UiPalette) {
       alignItems: "center",
       justifyContent: "center",
     },
-    creatorForm: {
-      paddingVertical: 12,
-      gap: 10,
-    },
-    creatorInput: {
-      minHeight: 44,
-      borderRadius: RADIUS.global,
-      borderWidth: 1,
-      borderColor: p.line,
-      backgroundColor: p.surface,
-      paddingHorizontal: 12,
-      fontFamily: fonts.regular,
-      fontSize: 13,
-      color: p.text,
-    },
-    switchRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 10,
-    },
-    progressTrack: {
-      height: 6,
-      borderRadius: RADIUS.full,
-      backgroundColor: p.surface,
-      overflow: "hidden",
-    },
-    progressFill: {
-      height: 6,
-      borderRadius: RADIUS.full,
-      backgroundColor: p.primary,
-    },
     skeletonRow: { flexDirection: "row", gap: 10 },
     skeletonGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-    skeletonCard: {
+    skeletonPackCard: {
+      minHeight: 204,
       borderRadius: RADIUS.global,
       borderWidth: 1,
       borderColor: p.line,
       backgroundColor: p.card,
-      padding: 12,
-      gap: 10,
+      padding: 9,
+      gap: 7,
+      justifyContent: "space-between",
     },
-    skeletonTop: { flexDirection: "row", alignItems: "center", gap: 10 },
-    skeletonArt: {
-      width: 50,
-      height: 50,
+    skeletonPackArt: {
+      width: "100%",
+      height: 78,
       borderRadius: RADIUS.global,
       backgroundColor: p.surface,
     },
+    skeletonPackTitle: {
+      width: "76%",
+      height: 30,
+      borderRadius: RADIUS.global,
+    },
+    skeletonPackMeta: { width: "54%", height: 12, borderRadius: RADIUS.full },
+    skeletonPills: { flexDirection: "row", gap: 6, justifyContent: "center" },
+    skeletonPill: { width: 64, height: 20, borderRadius: RADIUS.full },
     skeletonLineWide: {
       width: "82%",
       height: 11,

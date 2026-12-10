@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   StyleSheet,
   View,
@@ -9,7 +9,7 @@ import {
 import { Image, type ImageStyle } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { RADIUS } from "../../theme/radius";
-import { usePalette } from "../../theme/themes";
+import { usePalette } from "../ui";
 import { getStickerImageCandidates } from "../../lib/api/stickers.api";
 import { SairaText } from "../ui/SairaText";
 
@@ -52,19 +52,37 @@ export function StickerImage({
   );
   const candidatesKey = candidates.join("|");
 
-  const [candidateIndex, setCandidateIndex] = useState(0);
-  const [loading, setLoading] = useState(candidates.length > 0);
-  const [failed, setFailed] = useState(candidates.length === 0);
+  const [imageState, setImageState] = useState(() => ({
+    candidatesKey,
+    candidateIndex: 0,
+    loading: candidates.length > 0,
+    failed: candidates.length === 0,
+  }));
+  const currentImageState = imageState.candidatesKey === candidatesKey
+    ? imageState
+    : {
+        candidatesKey,
+        candidateIndex: 0,
+        loading: candidates.length > 0,
+        failed: candidates.length === 0,
+      };
+  const updateImageState = (
+    update: (current: typeof currentImageState) => typeof currentImageState,
+  ) => {
+    setImageState((previous) => {
+      const current = previous.candidatesKey === candidatesKey
+        ? previous
+        : {
+            candidatesKey,
+            candidateIndex: 0,
+            loading: candidates.length > 0,
+            failed: candidates.length === 0,
+          };
+      return update(current);
+    });
+  };
 
-  useEffect(() => {
-    setCandidateIndex(0);
-    setLoading(candidates.length > 0);
-    setFailed(candidates.length === 0);
-    // Reset when resolved candidate list changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [candidatesKey]);
-
-  const currentUri = candidates[candidateIndex] || "";
+  const currentUri = candidates[currentImageState.candidateIndex] || "";
 
   const boxDimensionStyle: ViewStyle = {
     ...(resolvedWidth !== undefined ? { width: resolvedWidth } : {}),
@@ -77,7 +95,7 @@ export function StickerImage({
     height: resolvedHeight ?? "100%",
   };
 
-  if (!currentUri || failed) {
+  if (!currentUri || currentImageState.failed) {
     const iconSize =
       typeof resolvedWidth === "number" && resolvedWidth > 0
         ? Math.max(16, Math.min(34, Math.round(resolvedWidth * 0.38)))
@@ -115,7 +133,7 @@ export function StickerImage({
       style={[
         s.container,
         boxDimensionStyle,
-        !transparentBackground && loading
+        !transparentBackground && currentImageState.loading
           ? { backgroundColor: p.surface }
           : undefined,
         style,
@@ -133,27 +151,25 @@ export function StickerImage({
         transition={120}
         accessibilityLabel={alt}
         onLoadStart={() => {
-          setLoading(true);
+          updateImageState((current) => ({ ...current, loading: true }));
         }}
         onLoad={() => {
-          setLoading(false);
-          setFailed(false);
+          updateImageState((current) => ({ ...current, loading: false, failed: false }));
         }}
         onError={() => {
-          if (candidateIndex + 1 < candidates.length) {
-            setCandidateIndex((prev) => prev + 1);
+          if (currentImageState.candidateIndex + 1 < candidates.length) {
+            updateImageState((current) => ({ ...current, candidateIndex: current.candidateIndex + 1 }));
             return;
           }
-          setLoading(false);
-          setFailed(true);
+          updateImageState((current) => ({ ...current, loading: false, failed: true }));
         }}
       />
 
-      {showLoadingPlaceholder && loading ? (
+      {showLoadingPlaceholder && currentImageState.loading ? (
         <View
           pointerEvents="none"
           style={[
-            StyleSheet.absoluteFillObject,
+            StyleSheet.absoluteFill,
             s.skeleton,
             { backgroundColor: p.surface, borderRadius },
           ]}

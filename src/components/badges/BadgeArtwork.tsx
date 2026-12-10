@@ -22,13 +22,20 @@ import { getBadgeArtwork } from "./badgeArtworkRegistry";
 
 const ORIGIN = BASE_URL.replace(/\/api\/v1\/?$/, "");
 
+const LOCALHOST_ASSET_RE =
+  /^https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?(\/.*)?$/i;
+
 const resolveArtworkUrl = (raw?: string): string => {
   if (typeof raw !== "string") return "";
   const trimmed = raw.trim();
   if (!trimmed) return "";
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  if (trimmed.startsWith("/")) return `${ORIGIN}${trimmed}`;
-  return "";
+  const localMatch = trimmed.match(LOCALHOST_ASSET_RE);
+  if (localMatch && ORIGIN) {
+    const cleanPath = localMatch[1] || "/";
+    return `${ORIGIN}${cleanPath.startsWith("/") ? "" : "/"}${cleanPath}`;
+  }
+  if (/^(https?:|file:|content:|data:)/i.test(trimmed)) return trimmed;
+  return `${ORIGIN}${trimmed.startsWith("/") ? "" : "/"}${trimmed}`;
 };
 
 const ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {

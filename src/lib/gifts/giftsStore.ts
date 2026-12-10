@@ -16,7 +16,8 @@ export type GiftTxFilter =
   | "debits"
   | "gift_sent"
   | "bonus"
-  | "refund";
+  | "refund"
+  | "refunds";
 
 export interface GiftsStoreState {
   catalog: GiftRecord[];

@@ -2,7 +2,7 @@ import { SairaText } from "../../components/ui/SairaText";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import {
   SafeAreaView,
@@ -93,6 +93,8 @@ const ALERT_CLOSED: AlertState = {
 
 export default function Register() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ ref?: string | string[] }>();
+  const referralCode = Array.isArray(params.ref) ? params.ref[0] : params.ref;
   const insets = useSafeAreaInsets();
   const reduce = useReduceMotion();
   const { colors } = useTheme();
@@ -275,6 +277,7 @@ export default function Register() {
         email,
         username,
         password,
+        referralCode,
         avatar: avatar ?? undefined,
       });
 

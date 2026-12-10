@@ -15,6 +15,7 @@ export type RegisterPayload = {
   username: string;
   password: string;
   avatar?: string;
+  referralCode?: string;
 };
 
 export type LoginPayload = {
@@ -330,6 +331,7 @@ export const authApi = {
     username,
     password,
     avatar,
+    referralCode,
   }: RegisterPayload) {
     try {
       const form = new FormData();
@@ -338,6 +340,7 @@ export const authApi = {
       form.append("email", email.trim().toLowerCase());
       form.append("username", username.trim());
       form.append("password", password);
+      if (referralCode) form.append("referralCode", referralCode.trim());
 
       if (avatar) {
         if (Platform.OS === "web") {

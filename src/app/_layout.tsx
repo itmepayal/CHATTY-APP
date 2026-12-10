@@ -553,7 +553,7 @@ const useStyles = makeUseStyles((t) => ({
     height: 17,
     paddingHorizontal: 4,
     borderRadius: RADIUS.global,
-    backgroundColor: t.colors.error,
+    backgroundColor: t.colors.primary,
     borderWidth: 1.5,
     borderColor: t.colors.surface,
     alignItems: "center",

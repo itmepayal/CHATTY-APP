@@ -804,6 +804,45 @@ export default function StickerMarketplaceScreen() {
 
   const renderMarketplaceSkeleton = () => (
     <View>
+      <View style={s.skeletonHeader}>
+        <GiftSkeletonBlock
+          style={s.skeletonHeading}
+          baseColor={p.surface}
+          shimmerColor={alpha(p.text, 0.08)}
+        />
+        <GiftSkeletonBlock
+          style={s.skeletonSubtitle}
+          baseColor={p.surface}
+          shimmerColor={alpha(p.text, 0.08)}
+        />
+        <View style={s.searchBox}>
+          <GiftSkeletonBlock
+            style={s.skeletonSearchIcon}
+            baseColor={p.surface}
+            shimmerColor={alpha(p.text, 0.08)}
+          />
+          <GiftSkeletonBlock
+            style={s.skeletonSearchField}
+            baseColor={p.surface}
+            shimmerColor={alpha(p.text, 0.08)}
+          />
+          <GiftSkeletonBlock
+            style={s.skeletonSearchControl}
+            baseColor={p.surface}
+            shimmerColor={alpha(p.text, 0.08)}
+          />
+        </View>
+        <View style={s.skeletonChips}>
+          {[70, 88, 78, 92].map((w, idx) => (
+            <GiftSkeletonBlock
+              key={`filter-${idx}`}
+              style={[s.skeletonChip, { width: w }]}
+              baseColor={p.surface}
+              shimmerColor={alpha(p.text, 0.08)}
+            />
+          ))}
+        </View>
+      </View>
       <SectionTitle title="Categories" icon="pricetags-outline" sairaOnly />
       <View style={s.skeletonChips}>
         {[76, 92, 86, 78].map((w, idx) => (
@@ -816,12 +855,35 @@ export default function StickerMarketplaceScreen() {
         ))}
       </View>
 
-      <Gap size={20} />
-      <SectionTitle title="Featured packs" icon="sparkles-outline" sairaOnly />
-      <View style={s.skeletonRow}>{[0, 1].map(renderPackSkeleton)}</View>
+      {discoverRails.map((rail) => (
+        <View key={`skeleton-${rail.title}`}>
+          <Gap size={20} />
+          <SectionTitle title={rail.title} icon={rail.icon} sairaOnly />
+          <View style={s.skeletonRow}>
+            {[0, 1].map((idx) => renderPackSkeleton(`${rail.title}-${idx}`))}
+          </View>
+        </View>
+      ))}
 
       <Gap size={20} />
       <SectionTitle title="All sticker packs" icon="apps-outline" sairaOnly />
+      <View style={s.searchBox}>
+        <GiftSkeletonBlock
+          style={s.skeletonSearchIcon}
+          baseColor={p.surface}
+          shimmerColor={alpha(p.text, 0.08)}
+        />
+        <GiftSkeletonBlock
+          style={s.skeletonSearchField}
+          baseColor={p.surface}
+          shimmerColor={alpha(p.text, 0.08)}
+        />
+        <GiftSkeletonBlock
+          style={s.skeletonSearchControl}
+          baseColor={p.surface}
+          shimmerColor={alpha(p.text, 0.08)}
+        />
+      </View>
       <View style={s.skeletonGrid}>
         {[0, 1, 2, 3].map((idx) => renderPackSkeleton(idx))}
       </View>
@@ -1053,6 +1115,36 @@ export default function StickerMarketplaceScreen() {
               </ScrollView>
             </>
           )}
+
+          {state.query.trim() &&
+            state.loading.search &&
+            !state.packs.length && (
+              <View style={{ marginBottom: 14 }}>
+                <SectionTitle
+                  title="Matching packs"
+                  icon="search-outline"
+                  sairaOnly
+                />
+                <View style={s.skeletonRow}>
+                  {[0, 1].map((idx) => renderPackSkeleton(`search-${idx}`))}
+                </View>
+                <SectionTitle
+                  title="Matching stickers"
+                  icon="happy-outline"
+                  sairaOnly
+                />
+                <View style={s.skeletonStickerRow}>
+                  {[0, 1, 2, 3, 4].map((idx) => (
+                    <GiftSkeletonBlock
+                      key={`search-sticker-${idx}`}
+                      style={s.skeletonSticker}
+                      baseColor={p.surface}
+                      shimmerColor={alpha(p.text, 0.08)}
+                    />
+                  ))}
+                </View>
+              </View>
+            )}
 
           {state.query.trim() && state.searchStickers.length > 0 && (
             <View style={{ marginBottom: 14 }}>
@@ -1698,6 +1790,29 @@ function makeStyles(p: UiPalette) {
       includeFontPadding: false,
     },
     retryWrap: { marginTop: 8 },
+    skeletonHeader: { marginBottom: 8 },
+    skeletonHeading: {
+      width: 178,
+      height: 22,
+      borderRadius: 7,
+      marginBottom: 8,
+    },
+    skeletonSubtitle: {
+      width: 224,
+      height: 13,
+      borderRadius: 6,
+      marginBottom: 14,
+    },
+    skeletonSearchIcon: { width: 18, height: 18, borderRadius: 9 },
+    skeletonSearchField: { flex: 1, height: 13, borderRadius: 6 },
+    skeletonSearchControl: { width: 22, height: 22, borderRadius: 11 },
+    skeletonStickerRow: {
+      flexDirection: "row",
+      gap: 10,
+      marginTop: 8,
+      marginBottom: 8,
+    },
+    skeletonSticker: { width: 78, height: 78, borderRadius: RADIUS.global },
     featuredRow: { gap: 10, paddingBottom: 4 },
     chipScrollRow: { gap: 8, paddingBottom: 10 },
     filterChip: {

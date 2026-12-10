@@ -102,6 +102,22 @@ export const giftsApi = {
       transaction?: GiftTransaction;
     }>(await api.post("/gifts/wallet/claim-daily-bonus"));
   },
+  async rewards() {
+    return dataOf<{
+      config: { enabled: boolean; dailyLogin?: { enabled: boolean; amount: number }; dailyCheckIn?: { enabled: boolean; baseAmount: number; streakRewards: { day: number; amount: number }[] }; referral?: { enabled: boolean; inviterAmount: number; inviteeAmount: number }; policies?: { coinExpiryDays: number; transfersEnabled: boolean } };
+      wallet: Record<string, any> & { dailyLoginClaimed?: boolean; canClaimDailyCheckIn?: boolean; dailyCheckInStreak?: number };
+      referral: { code: string | null; inviteUrl: string; pending: number; rewarded: number };
+      campaigns: { id: string; slug: string; title: string; description: string; rewardAmount: number; endsAt: string; maxClaims: number; claimedCount: number; claimed: boolean; eligible: boolean; minAccountAgeDays: number }[];
+      achievements: { slug: string; name: string; description: string; rewardCoins: number; isUnlocked: boolean; currentProgress: number; targetProgress: number }[];
+      claims: Record<string, any>[];
+    }>(await api.get("/gifts/wallet/rewards"));
+  },
+  async claimCheckIn() {
+    return dataOf<{ message: string; claimedAmount: number; balance: number; streak: number }>(await api.post("/gifts/wallet/check-in"));
+  },
+  async claimCampaign(id: string) {
+    return dataOf<{ amount: number; balance: number; campaign: string; processing?: boolean }>(await api.post(`/gifts/wallet/campaigns/${encodeURIComponent(id)}/claim`));
+  },
   async transactions(params: Record<string, string | number> = {}) {
     return dataOf<GiftPage<GiftTransaction>>(await api.get("/gifts/wallet/transactions", { params }));
   },

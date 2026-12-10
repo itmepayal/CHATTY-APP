@@ -2,27 +2,38 @@ import { RADIUS } from "../../theme/radius";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   View,
 } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { BadgeArtwork } from "../../components/badges/BadgeArtwork";
+import { BadgeGridSkeleton } from "../../components/badges/BadgeSkeletons";
 import {
-  Screen,
   fonts,
   usePalette,
 } from "../../components/ui";
-import { ScreenHeader, SectionTitle, Setting, SettingsGroup } from "../../components/settings/settings";
+import {
+  ActionButton,
+  Banner,
+  ScreenHeader,
+  SectionTitle,
+  Setting,
+  SettingsGroup,
+  useSettingsStyles,
+} from "../../components/settings/settings";
 import { SairaText } from "../../components/ui/SairaText";
 import { useToast } from "../../hooks/useToast";
 import { badgesStore, useBadgesStore } from "../../lib/badges/badgesStore";
 
 export default function FeaturedBadgePickerScreen() {
   const p = usePalette();
+  const settingsStyles = useSettingsStyles();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const toast = useToast();
   const state = useBadgesStore();
@@ -80,11 +91,21 @@ export default function FeaturedBadgePickerScreen() {
     }
   };
 
+  const bottomSafePad = Math.max(insets.bottom + 28, 36);
+
   return (
-    <Screen>
-      <ScreenHeader icon="star-outline" title="Featured Badge" subtitle="Choose an earned badge for your profile" onBack={goBack} />
+    <SafeAreaView style={settingsStyles.safe} edges={["top"]}>
+      <StatusBar style={p.isDarkBg ? "light" : "dark"} />
+      <ScreenHeader
+        sairaOnly
+        icon="star-outline"
+        title="Featured Badge"
+        subtitle="Choose an earned badge for your profile"
+        onBack={goBack}
+      />
       <ScrollView
-        contentContainerStyle={s.content}
+        contentContainerStyle={[s.content, { paddingBottom: bottomSafePad }]}
+        showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
             refreshing={state.loadingMine}
@@ -95,33 +116,23 @@ export default function FeaturedBadgePickerScreen() {
         }
       >
         {state.loadingMine && !state.myBadges.length ? (
-          <View style={s.center}>
-            <ActivityIndicator color={p.primary} />
-          </View>
+          <BadgeGridSkeleton p={p} count={4} />
         ) : state.errors.mine && !state.myBadges.length ? (
-          <View
-            style={[
-              s.center,
-              { backgroundColor: p.card, borderColor: p.line },
-            ]}
-          >
-            <Ionicons name="cloud-offline-outline" size={26} color={p.danger} />
-            <SairaText style={{ color: p.text2, textAlign: "center" }}>
-              {state.errors.mine}
-            </SairaText>
-            <Pressable onPress={() => void refresh()}>
-              <SairaText
-                style={{ color: p.primary, fontFamily: fonts.semiBold }}
-              >
-                Retry
-              </SairaText>
-            </Pressable>
+          <View style={{ gap: 10 }}>
+            <Banner tone="danger" sairaOnly text={state.errors.mine} />
+            <ActionButton
+              label="Try again"
+              icon="refresh-outline"
+              variant="ghost"
+              onPress={() => void refresh()}
+            />
           </View>
         ) : badges.length ? (
           <>
             {state.featuredBadge ? (
               <SettingsGroup compact>
                 <Setting
+                  sairaOnly
                   icon="close-circle-outline"
                   label="Remove current featured badge"
                   disabled={saving}
@@ -131,7 +142,7 @@ export default function FeaturedBadgePickerScreen() {
                 />
               </SettingsGroup>
             ) : null}
-            <SectionTitle title="Your earned badges" icon="ribbon-outline" />
+            <SectionTitle sairaOnly title="Your earned badges" icon="ribbon-outline" hint={`${badges.length}`} />
             {badges.map((badge, index) => {
               const id = badge.slug || badge._id;
               if (!id) return null;
@@ -141,6 +152,7 @@ export default function FeaturedBadgePickerScreen() {
               return (
                 <SettingsGroup compact key={String(badge._id || badge.slug || index)} style={current ? { borderColor: p.primary } : undefined}>
                   <Setting
+                    sairaOnly
                     leading={<BadgeArtwork badge={badge} size={44} isFeatured={current} />}
                     label={typeof badge.name === "string" ? badge.name : "Badge"}
                     sub={typeof badge.description === "string" ? badge.description : undefined}
@@ -169,13 +181,13 @@ export default function FeaturedBadgePickerScreen() {
             ]}
           >
             <Ionicons name="ribbon-outline" size={28} color={p.muted} />
-            <SairaText style={{ color: p.muted, textAlign: "center" }}>
+            <SairaText style={{ color: p.muted, textAlign: "center", fontFamily: fonts.regular }}>
               Earn a badge before choosing one to feature.
             </SairaText>
           </View>
         )}
       </ScrollView>
-    </Screen>
+    </SafeAreaView>
   );
 }
 

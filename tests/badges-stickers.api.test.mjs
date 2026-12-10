@@ -270,7 +270,9 @@ it("keeps Gift Store & Wallet mobile screens Saira-only, theme-safe, cached, and
 it("wires Gift Store, Store, and Wallets in RN Settings without href: null route blocks", () => {
   const layout = fs.readFileSync(path.join(APP_DIR, "src/app/_layout.tsx"), "utf8");
   const settings = fs.readFileSync(path.join(APP_DIR, "src/app/settings.tsx"), "utf8");
-  const wallet = fs.readFileSync(path.join(APP_DIR, "src/app/wallet.tsx"), "utf8");
+  const wallet = fs.readFileSync(path.join(APP_DIR, "src/app/wallet/index.tsx"), "utf8");
+  const walletStack = fs.readFileSync(path.join(APP_DIR, "src/app/wallet/_layout.tsx"), "utf8");
+  const walletAchievements = fs.readFileSync(path.join(APP_DIR, "src/app/wallet/achievements.tsx"), "utf8");
   const gifts = fs.readFileSync(path.join(APP_DIR, "src/app/gifts.tsx"), "utf8");
 
   assert.match(layout, /<Tabs\.Screen name="gifts" options=\{\{ title: "GiftStore" \}\} \/>/);
@@ -280,11 +282,18 @@ it("wires Gift Store, Store, and Wallets in RN Settings without href: null route
   assert.doesNotMatch(layout, /<Tabs\.Screen[^>]*name="stickers"[^>]*href:\s*null/);
 
   assert.match(settings, /label:\s*"Gift Store"[\s\S]*?route:\s*"\/gifts"/);
-  assert.match(settings, /label:\s*"Store"[\s\S]*?route:\s*"\/stickers"/);
+  assert.match(settings, /label:\s*"Sticker Store"[\s\S]*?route:\s*"\/stickers"/);
   assert.match(settings, /label:\s*"Wallets"[\s\S]*?route:\s*"\/wallet"/);
   assert.match(settings, /lastNavRef/);
 
-  assert.match(wallet, /initialTab="wallet"/);
+  assert.match(wallet, /title="Wallet"/);
+  assert.doesNotMatch(wallet, /label="(?:Store|Send|Receive|Saved)"/);
+  assert.match(wallet, /Show all \$\{achievements\.length\} achievements/);
+  assert.match(wallet, /router\.push\("\/wallet\/achievements"/);
+  assert.match(walletStack, /<Stack\.Screen name="achievements" \/>/);
+  assert.match(walletAchievements, /badgesStore\.loadAchievements\(\)/);
+  assert.match(walletAchievements, /"in_progress"/);
+  assert.match(walletAchievements, /pathname: "\/badge\/\[badgeId\]"/);
   assert.match(gifts, /router\.canGoBack\(\)/);
 });
 
@@ -370,7 +379,7 @@ it("keeps Sticker Marketplace matched to Gift Store UI, Saira-only, cached, and 
   assert.match(stickersScreen, /ScreenHeader/);
   assert.match(stickersScreen, /SettingsGroup/);
   assert.match(stickersScreen, /SectionTitle/);
-  assert.match(stickersScreen, /NavRow/);
+  assert.match(stickersScreen, /\bSetting\b/);
   assert.match(stickersScreen, /ActionButton/);
   assert.match(stickersScreen, /HeaderPill/);
   assert.match(stickersScreen, /ensureMarketplaceLoaded/);
@@ -409,7 +418,7 @@ it("keeps Sticker Marketplace matched to Gift Store UI, Saira-only, cached, and 
     stickersStore.ensureMarketplaceLoaded(),
   ]);
   const initialCalls = requests.length;
-  assert.equal(initialCalls, 8);
+  assert.equal(initialCalls, 7);
   assert.equal(stickersStore.getState().packs.length, 1);
   assert.equal(stickersStore.getState().library.length, 0);
 

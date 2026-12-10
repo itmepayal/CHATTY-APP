@@ -1,16 +1,17 @@
 import { RADIUS } from "../../theme/radius";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { BadgeArtwork } from "../../components/badges/BadgeArtwork";
+import { AchievementDetailSkeleton } from "../../components/badges/BadgeSkeletons";
 import {
   formatCategoryLabel,
   formatVisibilityLabel,
@@ -83,7 +84,7 @@ function DetailInfoRow({
   icon: keyof typeof Ionicons.glyphMap;
   last?: boolean;
 }) {
-  return <Setting icon={icon} label={title} sub={value} last={last} />;
+  return <Setting sairaOnly icon={icon} label={title} sub={value} last={last} />;
 }
 
 export default function BadgeDetailScreen() {
@@ -91,6 +92,7 @@ export default function BadgeDetailScreen() {
   const router = useRouter();
   const toast = useToast();
   const store = useBadgesStore();
+  const { bottom: bottomInset } = useSafeAreaInsets();
   const mountedRef = useRef(true);
   const retryAbortRef = useRef<AbortController | null>(null);
 
@@ -395,20 +397,21 @@ export default function BadgeDetailScreen() {
   return (
     <Screen>
       <ScreenHeader
+        sairaOnly
         icon="sparkles-outline"
         title="Achievement Details"
         subtitle={badge?.name || "View requirements and progress"}
         onBack={goBack}
       />
       <ScrollView
-        contentContainerStyle={s.content}
+        contentContainerStyle={[
+          s.content,
+          { paddingBottom: Math.max(bottomInset + 28, 36) },
+        ]}
         showsVerticalScrollIndicator={false}
       >
         {loading && !badge ? (
-          <View style={[s.loadingState, { backgroundColor: p.card, borderColor: p.line }]}>
-            <ActivityIndicator color={p.primary} />
-            <SairaText style={{ color: p.muted }}>Loading badge details…</SairaText>
-          </View>
+          <AchievementDetailSkeleton p={p} />
         ) : badge ? (
           <>
             {/* Achievement summary */}
@@ -492,7 +495,7 @@ export default function BadgeDetailScreen() {
             </SettingsGroup>
 
             {/* HOW TO EARN IT + PROGRESS BREAKDOWN */}
-            <SectionTitle title="How to earn it" icon="compass-outline" />
+            <SectionTitle sairaOnly title="How to earn it" icon="compass-outline" />
             <SettingsGroup
               style={[s.sectionCard, { backgroundColor: p.card, borderColor: p.line }]}
             >
@@ -582,7 +585,7 @@ export default function BadgeDetailScreen() {
             {/* REWARDS */}
             {coinReward > 0 || achievementPoints > 0 || profileTitle ? (
               <>
-                <SectionTitle title="Rewards" icon="gift-outline" />
+                <SectionTitle sairaOnly title="Rewards" icon="gift-outline" />
                 <SettingsGroup>
                   {coinReward > 0 ? (
                     <DetailInfoRow
@@ -613,7 +616,7 @@ export default function BadgeDetailScreen() {
             ) : null}
 
             {/* METADATA */}
-            <SectionTitle title="Details" icon="information-circle-outline" />
+            <SectionTitle sairaOnly title="Details" icon="information-circle-outline" />
             <SettingsGroup>
               {metadataRows.map((row, index) => (
                 <DetailInfoRow
@@ -800,6 +803,16 @@ const s = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
   },
+  detailArtwork: { width: 76, height: 76, borderRadius: RADIUS.full },
+  detailTitle: { width: "58%", height: 18, borderRadius: 5 },
+  detailChip: { height: 24, borderRadius: RADIUS.full },
+  detailDescription: { width: "94%", height: 12, borderRadius: 5 },
+  detailDescriptionShort: { width: "68%", height: 12, borderRadius: 5 },
+  detailLine: { width: "100%", height: 12, borderRadius: 5 },
+  detailLineShort: { width: "64%", height: 12, borderRadius: 5 },
+  detailProgress: { width: "100%", height: 6, borderRadius: RADIUS.full },
+  detailRow: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 10 },
+  detailRowIcon: { width: 34, height: 34, borderRadius: RADIUS.global },
   retryBtn: {
     borderRadius: RADIUS.global,
     paddingHorizontal: 16,

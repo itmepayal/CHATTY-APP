@@ -197,13 +197,13 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
   const resolvedInitialTab: Tab =
     initialTab && VALID_TABS.includes(initialTab)
       ? initialTab
-      : params.tab && params.tab !== "wallet" && VALID_TABS.includes(params.tab as Tab)
+      : params.tab && VALID_TABS.includes(params.tab as Tab)
         ? (params.tab as Tab)
         : "store";
 
   const visibleTabs = useMemo(
-    () => initialTab === "wallet" ? [...TABS, WALLET_TAB] : TABS,
-    [initialTab],
+    () => initialTab === "wallet" || params.tab === "wallet" ? [...TABS, WALLET_TAB] : TABS,
+    [initialTab, params.tab],
   );
 
   const [tab, setTab] = useState<Tab>(resolvedInitialTab);

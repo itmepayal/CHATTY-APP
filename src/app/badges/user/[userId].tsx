@@ -1,22 +1,29 @@
 import { RADIUS } from "../../../theme/radius";
 import React, { useCallback } from "react";
 import {
-  ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   View,
 } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { BadgeArtwork } from "../../../components/badges/BadgeArtwork";
+import { BadgeGridSkeleton } from "../../../components/badges/BadgeSkeletons";
 import {
-  Screen,
   fonts,
   usePalette,
 } from "../../../components/ui";
-import { ScreenHeader, SectionTitle, Setting, SettingsGroup } from "../../../components/settings/settings";
+import {
+  ScreenHeader,
+  SectionTitle,
+  Setting,
+  SettingsGroup,
+  useSettingsStyles,
+} from "../../../components/settings/settings";
 import { SairaText } from "../../../components/ui/SairaText";
 import { badgesStore, useBadgesStore } from "../../../lib/badges/badgesStore";
 
@@ -24,6 +31,8 @@ export default function PublicBadgesScreen() {
   const { userId: rawId } = useLocalSearchParams<{ userId: string }>();
   const userId = Array.isArray(rawId) ? rawId[0] : rawId || "";
   const p = usePalette();
+  const settingsStyles = useSettingsStyles();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const state = useBadgesStore();
   const data = state.users[userId];
@@ -52,11 +61,15 @@ export default function PublicBadgesScreen() {
   const featuredBadge = data?.featuredBadge || null;
   const featuredId = featuredBadge?._id || featuredBadge?.slug;
 
+  const bottomSafePad = Math.max(insets.bottom + 28, 36);
+
   return (
-    <Screen>
-      <ScreenHeader icon="ribbon-outline" title="Badges" subtitle="Earned badges and achievements" onBack={goBack} />
+    <SafeAreaView style={settingsStyles.safe} edges={["top"]}>
+      <StatusBar style={p.isDarkBg ? "light" : "dark"} />
+      <ScreenHeader sairaOnly icon="ribbon-outline" title="Badges" subtitle="Earned badges and achievements" onBack={goBack} />
       <ScrollView
-        contentContainerStyle={s.content}
+        contentContainerStyle={[s.content, { paddingBottom: bottomSafePad }]}
+        showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
             refreshing={Boolean(state.loadingUsers[userId])}
@@ -67,10 +80,7 @@ export default function PublicBadgesScreen() {
         }
       >
         {state.loadingUsers[userId] && !data ? (
-          <View style={s.loading}>
-            <ActivityIndicator color={p.primary} />
-            <SairaText style={{ color: p.muted }}>Loading badges…</SairaText>
-          </View>
+          <BadgeGridSkeleton p={p} count={4} />
         ) : state.userErrors[userId] && !data ? (
           <View
             style={[
@@ -104,6 +114,7 @@ export default function PublicBadgesScreen() {
             {featuredBadge ? (
               <SettingsGroup compact>
                 <Setting
+                  sairaOnly
                   leading={<BadgeArtwork badge={featuredBadge} size={44} isFeatured />}
                   label={featuredBadge.name || "Featured badge"}
                   sub={featuredBadge.description || "Featured badge"}
@@ -115,7 +126,7 @@ export default function PublicBadgesScreen() {
                 />
               </SettingsGroup>
             ) : null}
-            <SectionTitle title="Earned badges" icon="ribbon-outline" hint={String(awards.length)} />
+            <SectionTitle sairaOnly title="Earned badges" icon="ribbon-outline" hint={String(awards.length)} />
             <View style={s.list}>
               {awards.map((award, index) => {
                 const badge = award.badge ?? award;
@@ -126,6 +137,7 @@ export default function PublicBadgesScreen() {
                 return (
                   <SettingsGroup key={String(award._id || id || index)} compact style={featured ? { borderColor: p.primary } : undefined}>
                     <Setting
+                      sairaOnly
                       leading={<BadgeArtwork badge={badge} size={42} isFeatured={featured} />}
                       label={badge.name || "Badge"}
                       sub={award.unlockedAt && Number.isFinite(Date.parse(award.unlockedAt)) ? `Earned ${new Date(award.unlockedAt).toLocaleDateString()}` : "Earned"}
@@ -153,7 +165,7 @@ export default function PublicBadgesScreen() {
           </View>
         )}
       </ScrollView>
-    </Screen>
+    </SafeAreaView>
   );
 }
 

@@ -653,10 +653,25 @@ describe("Badges API, Token Auth Refresh, Store Sync, and Navigation", () => {
     assert.match(badgeArtwork, /muted/);
     assert.match(badgeArtwork, /onError/);
 
+    const achievementsUi = fs.readFileSync(path.join(APP_DIR, "src/app/wallet/achievements.tsx"), "utf8");
+    const badgeSkeletons = fs.readFileSync(path.join(APP_DIR, "src/components/badges/BadgeSkeletons.tsx"), "utf8");
+
     assert.match(badgesUi, /BADGE_VISIBILITY_OPTIONS/);
     assert.match(badgesUi, /getRarityToken/);
     assert.match(badgesUi, /formatCategoryLabel/);
-    assert.match(badgesUi, /heroStatsGrid/);
+    assert.match(badgesUi, /statsGrid/);
+    assert.match(badgesUi, /BadgesOverviewSkeleton/);
+    assert.match(badgesUi, /BadgeGridSkeleton/);
+    assert.match(badgesUi, /FlatList/);
+    assert.match(badgesUi, /useSafeAreaInsets/);
+    assert.match(badgesUi, /\/wallet\/achievements/);
+    assert.doesNotMatch(achievementsUi, /Poppins/i);
+    assert.doesNotMatch(achievementsUi, /rgba\(/i);
+    assert.doesNotMatch(badgeSkeletons, /Poppins/i);
+    assert.doesNotMatch(badgeSkeletons, /rgba\(/i);
+    assert.match(achievementsUi, /AchievementCardsSkeleton/);
+    assert.match(achievementsUi, /FlatList/);
+    assert.match(achievementsUi, /useSafeAreaInsets/);
 
     assert.match(badgeDetail, /getRarityToken/);
     assert.match(badgeDetail, /LinearGradient/);

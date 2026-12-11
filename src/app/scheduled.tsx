@@ -58,6 +58,7 @@ import {
 import { alpha } from "../theme/theme";
 import { fonts, secondaryFonts } from "../theme/themes";
 import { ScreenHeader } from "../components/settings/settings";
+import { E2EEInfoBanner } from "../components/security/E2EEInfoBanner";
 
 type FilterKind = "All" | "Direct" | "Groups";
 
@@ -534,6 +535,8 @@ export default function ScheduledMessagesScreen() {
         }
       />
 
+      <E2EEInfoBanner />
+
       {searchOpen && (
         <View
           style={[
@@ -628,7 +631,7 @@ export default function ScheduledMessagesScreen() {
         <Composer
           replyingTo={null}
           editingMessage={null}
-          placeholder="Write a message to schedule..."
+          placeholder="Schedule a message..."
           attachIcon="people-outline"
           attachLabel="Choose recipient or group"
           sendIcon="time-outline"

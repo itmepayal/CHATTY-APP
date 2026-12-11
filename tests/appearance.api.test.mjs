@@ -10,14 +10,25 @@ const OUT_DIR = path.join(os.tmpdir(), `chatty-appearance-api-${process.pid}`);
 const reqFromApp = createRequire(path.join(APP_DIR, "package.json"));
 const ts = reqFromApp("typescript");
 const calls = [];
+let serverAppearance = {
+  theme: "coffee",
+  fontSize: "lg",
+  bubbleStyle: "soft",
+  density: "compact",
+  showTimestamps: false,
+  timeFormat: "24h",
+  version: 3,
+  updatedAt: "2026-12-11T12:00:00.000Z",
+};
 const api = {
   get: async (url) => {
     calls.push(["GET", url]);
-    return { data: { success: true, data: { appearance: { theme: "coffee" } } } };
+    return { data: { success: true, data: { appearance: { ...serverAppearance }, version: serverAppearance.version, updatedAt: serverAppearance.updatedAt } } };
   },
   patch: async (url, body) => {
     calls.push(["PATCH", url, body]);
-    return { data: { success: true, data: { appearance: { theme: body.theme } } } };
+    serverAppearance = { ...serverAppearance, ...body, version: serverAppearance.version + 1 };
+    return { data: { success: true, data: { appearance: { ...serverAppearance }, version: serverAppearance.version, updatedAt: serverAppearance.updatedAt } } };
   },
 };
 
@@ -50,16 +61,23 @@ after(() => {
 });
 
 it("normalizes supported backend themes and rejects unknown themes", () => {
-  assert.deepEqual(normalizeAppearance({ theme: "coffee" }), { theme: "coffee" });
-  assert.deepEqual(normalizeAppearance({ theme: "winter" }), { theme: "winter" });
+  assert.equal(normalizeAppearance({ theme: "coffee" }).theme, "coffee");
+  assert.equal(normalizeAppearance({ theme: "winter" }).theme, "winter");
   assert.equal(normalizeAppearance({ theme: "missing" }), null);
 });
 
 it("reads and updates the shared account appearance endpoint", async () => {
-  assert.deepEqual(await appearanceApi.get(), { theme: "coffee" });
-  assert.deepEqual(await appearanceApi.update("brand"), { theme: "brand" });
+  const initial = await appearanceApi.get();
+  assert.deepEqual(
+    [initial.fontSize, initial.bubbleStyle, initial.density, initial.showTimestamps, initial.timeFormat, initial.version],
+    ["lg", "soft", "compact", false, "24h", 3],
+  );
+  const updated = await appearanceApi.update({ fontSize: "sm" });
+  assert.equal(updated.fontSize, "sm");
+  assert.equal(updated.bubbleStyle, "soft");
+  assert.equal(updated.version, 4);
   assert.deepEqual(calls, [
     ["GET", "/users/appearance"],
-    ["PATCH", "/users/appearance", { theme: "brand" }],
+    ["PATCH", "/users/appearance", { fontSize: "sm" }],
   ]);
 });

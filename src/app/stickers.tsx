@@ -16,7 +16,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
@@ -51,6 +51,7 @@ import {
   type StickerPack,
 } from "../lib/api/stickers.api";
 import { RADIUS } from "../theme/radius";
+import { getBottomContentPadding } from "../theme/layout";
 import { alpha } from "../theme/theme";
 
 type Tab = "Marketplace" | "Library" | "Favorites" | "Recent";
@@ -256,6 +257,8 @@ export default function StickerMarketplaceScreen() {
   const toast = useToast();
   const state = useStickers();
   const { width: windowWidth } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const contentBottomPadding = getBottomContentPadding(insets.bottom);
 
   const mountedRef = useRef(true);
   const detailAbortRef = useRef<AbortController | null>(null);
@@ -1258,7 +1261,11 @@ export default function StickerMarketplaceScreen() {
           }
           numColumns={packColumns}
           columnWrapperStyle={packColumns > 1 ? s.gridRow : undefined}
-          contentContainerStyle={[settingsStyles.content, s.compactContent]}
+          contentContainerStyle={[
+            settingsStyles.content,
+            s.compactContent,
+            { paddingBottom: contentBottomPadding },
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={renderMarketplaceHeader()}
@@ -1327,7 +1334,11 @@ export default function StickerMarketplaceScreen() {
         />
       ) : (
         <ScrollView
-          contentContainerStyle={[settingsStyles.content, s.compactContent]}
+          contentContainerStyle={[
+            settingsStyles.content,
+            s.compactContent,
+            { paddingBottom: contentBottomPadding },
+          ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >

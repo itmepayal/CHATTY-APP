@@ -1,11 +1,11 @@
-import { RADIUS } from "../../theme/radius";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -18,11 +18,7 @@ import {
   getBadgePoints,
   getRarityToken,
 } from "../../components/badges/badgeTokens";
-import {
-  Screen,
-  fonts,
-  usePalette,
-} from "../../components/ui";
+import { Screen, fonts, usePalette } from "../../components/ui";
 import {
   ActionButton,
   ScreenHeader,
@@ -38,7 +34,14 @@ import {
   type EarnedBadge,
 } from "../../lib/api/badges.api";
 import { badgesStore, useBadgesStore } from "../../lib/badges/badgesStore";
+import { RADIUS } from "../../theme/radius";
 import { alpha } from "../../theme/theme";
+
+type IconName = keyof typeof Ionicons.glyphMap;
+
+/* -------------------------------------------------------------------------- */
+/*  Presentational pieces                                                      */
+/* -------------------------------------------------------------------------- */
 
 function DetailPill({
   text,
@@ -60,32 +63,49 @@ function DetailPill({
         {
           backgroundColor: bgTone ?? alpha(color, 0.12),
           borderColor: borderTone ?? alpha(color, 0.25),
-          borderWidth: StyleSheet.hairlineWidth,
         },
       ]}
     >
+      <SairaText style={[s.pillText, { color }]}>{text}</SairaText>
+    </View>
+  );
+}
+
+function RewardTile({
+  icon,
+  value,
+  label,
+}: {
+  icon: IconName;
+  value: string;
+  label: string;
+}) {
+  const p = usePalette();
+  return (
+    <View
+      style={[s.rewardTile, { backgroundColor: p.card, borderColor: p.line }]}
+    >
+      <View style={[s.rewardIcon, { backgroundColor: alpha(p.primary, 0.1) }]}>
+        <Ionicons name={icon} size={18} color={p.primary} />
+      </View>
       <SairaText
-        style={{ color, fontSize: 11, fontFamily: fonts.semiBold, textTransform: "capitalize" }}
+        style={[s.rewardValue, { color: p.text }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.7}
       >
-        {text}
+        {value}
+      </SairaText>
+      <SairaText style={[s.rewardLabel, { color: p.muted }]} numberOfLines={1}>
+        {label}
       </SairaText>
     </View>
   );
 }
 
-function DetailInfoRow({
-  title,
-  value,
-  icon,
-  last,
-}: {
-  title: string;
-  value: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  last?: boolean;
-}) {
-  return <Setting sairaOnly icon={icon} label={title} sub={value} last={last} />;
-}
+/* -------------------------------------------------------------------------- */
+/*  Screen                                                                     */
+/* -------------------------------------------------------------------------- */
 
 export default function BadgeDetailScreen() {
   const p = usePalette();
@@ -148,10 +168,10 @@ export default function BadgeDetailScreen() {
   const isFeatured = isOwner
     ? Boolean(
         award?.isFeatured ||
-          detail?.isFeatured ||
-          (store.featuredBadge &&
-            (store.featuredBadge.slug === badge?.slug ||
-              store.featuredBadge._id === badge?._id)),
+        detail?.isFeatured ||
+        (store.featuredBadge &&
+          (store.featuredBadge.slug === badge?.slug ||
+            store.featuredBadge._id === badge?._id)),
       )
     : Boolean(award?.isFeatured);
 
@@ -245,17 +265,20 @@ export default function BadgeDetailScreen() {
     }
   };
 
-  const showNonBlockingError = Boolean(error && !award && !badge);
   const visibilityValue = isOwner
     ? formatVisibilityLabel(store.visibility)
     : store.users[userId]?.visibility
       ? formatVisibilityLabel(store.users[userId].visibility)
       : "Visible on Profile";
 
+  /* -------------------------------- progress -------------------------------- */
+
   const target = Math.max(
     1,
     Number(
-      (isOwner ? achievement?.targetProgress ?? detail?.targetProgress : undefined) ??
+      (isOwner
+        ? (achievement?.targetProgress ?? detail?.targetProgress)
+        : undefined) ??
         badge?.requirementTarget ??
         badge?.criteria?.threshold ??
         1,
@@ -268,7 +291,9 @@ export default function BadgeDetailScreen() {
           target,
           Math.max(
             0,
-            Number(achievement?.currentProgress ?? detail?.currentProgress ?? 0) || 0,
+            Number(
+              achievement?.currentProgress ?? detail?.currentProgress ?? 0,
+            ) || 0,
           ),
         )
       : 0;
@@ -287,27 +312,42 @@ export default function BadgeDetailScreen() {
   const percentage = isEarned
     ? 100
     : isOwner
-      ? Math.min(
-          100,
-          Math.round(
-            Number(
-              achievement?.percentage ??
-                detail?.completionPercentage ??
-                detail?.percentage ??
-                (current / target) * 100,
-            ) || 0,
+      ? Math.max(
+          0,
+          Math.min(
+            100,
+            Math.round(
+              Number(
+                achievement?.percentage ??
+                  detail?.completionPercentage ??
+                  detail?.percentage ??
+                  (current / target) * 100,
+              ) || 0,
+            ),
           ),
         )
       : 0;
   const inProgress = !isEarned && (current > 0 || percentage > 0);
-  const statusLabel = isEarned ? "Earned" : inProgress ? "In Progress" : "Locked";
+  const statusLabel = isEarned
+    ? "Earned"
+    : inProgress
+      ? "In Progress"
+      : "Locked";
   const statusTone = isEarned ? p.online : inProgress ? p.primary : p.muted;
+  const statusIcon: IconName = isEarned
+    ? "checkmark-circle"
+    : inProgress
+      ? "trending-up-outline"
+      : "lock-closed-outline";
+
+  /* ---------------------------------- content ------------------------------- */
 
   const unlockedAtRaw = isOwner
     ? award?.unlockedAt || achievement?.unlockedAt || detail?.unlockedAt
     : award?.unlockedAt;
   const formattedEarnedDate =
-    typeof unlockedAtRaw === "string" && Number.isFinite(Date.parse(unlockedAtRaw))
+    typeof unlockedAtRaw === "string" &&
+    Number.isFinite(Date.parse(unlockedAtRaw))
       ? new Date(unlockedAtRaw).toLocaleDateString(undefined, {
           year: "numeric",
           month: "short",
@@ -339,60 +379,44 @@ export default function BadgeDetailScreen() {
     (typeof badge?.rewards?.title === "string" && badge.rewards.title.trim()) ||
     (typeof detail?.profileTitle === "string" && detail.profileTitle.trim()) ||
     "";
+  const hasRewards =
+    coinReward > 0 || achievementPoints > 0 || Boolean(profileTitle);
 
-  const rarityToken = badge ? getRarityToken(badge.rarity) : getRarityToken("common");
+  const rarityToken = getRarityToken(badge?.rarity ?? "common");
   const rarityText = p.isDarkBg ? rarityToken.textDark : rarityToken.textLight;
-  const rarityBg = p.isDarkBg ? rarityToken.surfaceDark : rarityToken.surfaceLight;
-  const rarityBorder = p.isDarkBg ? rarityToken.borderDark : rarityToken.borderLight;
+  const rarityBg = p.isDarkBg
+    ? rarityToken.surfaceDark
+    : rarityToken.surfaceLight;
+  const rarityBorder = p.isDarkBg
+    ? rarityToken.borderDark
+    : rarityToken.borderLight;
 
-  const metadataRows = badge
-    ? [
-        ...(badge.category
-          ? [
-              {
-                title: "Category",
-                value: formatCategoryLabel(badge.category),
-                icon: "folder-outline" as const,
-              },
-            ]
-          : []),
-        {
-          title: "Rarity",
-          value: rarityToken.label,
-          icon: "diamond-outline" as const,
-        },
-        {
-          title: "Status",
-          value: isFeatured ? `${statusLabel} · Featured` : statusLabel,
-          icon: isEarned
-            ? ("checkmark-circle-outline" as const)
-            : ("lock-closed-outline" as const),
-        },
-        ...(formattedEarnedDate
-          ? [
-              {
-                title: "Earned on",
-                value: formattedEarnedDate,
-                icon: "calendar-outline" as const,
-              },
-            ]
-          : []),
-        ...(achievementPoints > 0
-          ? [
-              {
-                title: "Achievement points",
-                value: achievementPoints.toLocaleString(),
-                icon: "star-outline" as const,
-              },
-            ]
-          : []),
-        {
-          title: "Visibility",
-          value: visibilityValue,
-          icon: "eye-outline" as const,
-        },
-      ]
-    : [];
+  const detailRows: { title: string; value: string; icon: IconName }[] = [
+    ...(badge?.category
+      ? [
+          {
+            title: "Category",
+            value: formatCategoryLabel(badge.category),
+            icon: "folder-outline" as const,
+          },
+        ]
+      : []),
+    { title: "Rarity", value: rarityToken.label, icon: "diamond-outline" },
+    ...(formattedEarnedDate
+      ? [
+          {
+            title: "Earned on",
+            value: formattedEarnedDate,
+            icon: "calendar-outline" as const,
+          },
+        ]
+      : []),
+    { title: "Visibility", value: visibilityValue, icon: "eye-outline" },
+  ];
+
+  const canFeature = Boolean(badge && isOwner && award);
+
+  /* --------------------------------- render --------------------------------- */
 
   return (
     <Screen>
@@ -404,9 +428,12 @@ export default function BadgeDetailScreen() {
         onBack={goBack}
       />
       <ScrollView
+        style={{ flex: 1 }}
         contentContainerStyle={[
           s.content,
-          { paddingBottom: Math.max(bottomInset + 28, 36) },
+          {
+            paddingBottom: canFeature ? 20 : Math.max(bottomInset + 28, 36),
+          },
         ]}
         showsVerticalScrollIndicator={false}
       >
@@ -414,10 +441,40 @@ export default function BadgeDetailScreen() {
           <AchievementDetailSkeleton p={p} />
         ) : badge ? (
           <>
-            {/* Achievement summary */}
-            <SettingsGroup
+            {error ? (
+              <View
+                style={[
+                  s.notice,
+                  {
+                    backgroundColor: alpha(p.danger, 0.08),
+                    borderColor: alpha(p.danger, 0.25),
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="cloud-offline-outline"
+                  size={16}
+                  color={p.danger}
+                />
+                <SairaText style={[s.noticeText, { color: p.text2 }]}>
+                  {error}
+                </SairaText>
+                <Pressable
+                  onPress={() => void load()}
+                  hitSlop={12}
+                  accessibilityRole="button"
+                >
+                  <SairaText style={[s.noticeAction, { color: p.primary }]}>
+                    Retry
+                  </SairaText>
+                </Pressable>
+              </View>
+            ) : null}
+
+            {/* HERO */}
+            <View
               style={[
-                s.heroCard,
+                s.hero,
                 {
                   backgroundColor: p.card,
                   borderColor: isFeatured ? p.primary : rarityBorder,
@@ -426,396 +483,382 @@ export default function BadgeDetailScreen() {
             >
               <LinearGradient
                 colors={[
-                  alpha(rarityToken.accent, p.isDarkBg ? 0.24 : 0.14),
-                  alpha(rarityToken.accent, p.isDarkBg ? 0.06 : 0.03),
+                  alpha(rarityToken.accent, p.isDarkBg ? 0.28 : 0.18),
+                  alpha(rarityToken.accent, 0),
                 ]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={[s.heroBanner, { borderBottomColor: p.line }]}
+                style={StyleSheet.absoluteFill}
+              />
+              <View
+                style={[
+                  s.halo,
+                  { borderColor: alpha(rarityToken.accent, 0.25) },
+                ]}
               >
                 <View
                   style={[
-                    s.heroHalo,
-                    {
-                      backgroundColor: p.card,
-                      borderColor: rarityBorder,
-                    },
+                    s.haloInner,
+                    { backgroundColor: p.card, borderColor: rarityBorder },
                   ]}
                 >
                   <BadgeArtwork
                     badge={badge}
-                    size={76}
+                    size={92}
                     muted={!isEarned && !inProgress}
                     isFeatured={isFeatured}
                     inProgress={inProgress}
                   />
                 </View>
-              </LinearGradient>
+              </View>
 
-              <View style={s.heroBody}>
-                <SairaText style={[s.name, { color: p.text }]}>
-                  {badge.name}
+              <SairaText style={[s.name, { color: p.text }]}>
+                {badge.name}
+              </SairaText>
+              {badge.description ? (
+                <SairaText style={[s.description, { color: p.text2 }]}>
+                  {badge.description}
                 </SairaText>
+              ) : null}
 
-                <View style={s.chips}>
-                  {badge.rarity ? (
-                    <DetailPill
-                      text={rarityToken.label}
-                      tone={rarityText}
-                      bgTone={rarityBg}
-                      borderTone={rarityBorder}
-                    />
-                  ) : null}
-                  {badge.category ? (
-                    <DetailPill
-                      text={formatCategoryLabel(badge.category)}
-                      tone={p.text2}
-                      bgTone={p.surface}
-                      borderTone={p.line}
-                    />
-                  ) : null}
-                  <DetailPill text={statusLabel} tone={statusTone} />
-                  {isFeatured ? (
-                    <DetailPill text="Featured" tone={p.primary} />
-                  ) : null}
-                </View>
-
-                {formattedEarnedDate ? (
-                  <SairaText style={[s.earnedBannerText, { color: p.online }]}>
-                    Unlocked on {formattedEarnedDate}
-                  </SairaText>
+              <View style={s.pills}>
+                <DetailPill
+                  text={rarityToken.label}
+                  tone={rarityText}
+                  bgTone={rarityBg}
+                  borderTone={rarityBorder}
+                />
+                {badge.category ? (
+                  <DetailPill
+                    text={formatCategoryLabel(badge.category)}
+                    tone={p.text2}
+                    bgTone={p.surface}
+                    borderTone={p.line}
+                  />
                 ) : null}
-
-                {badge.description ? (
-                  <SairaText style={[s.description, { color: p.text2 }]}>
-                    {badge.description}
-                  </SairaText>
+                {isFeatured ? (
+                  <DetailPill text="Featured" tone={p.primary} />
                 ) : null}
               </View>
-            </SettingsGroup>
+            </View>
 
-            {/* HOW TO EARN IT + PROGRESS BREAKDOWN */}
-            <SectionTitle sairaOnly title="How to earn it" icon="compass-outline" />
-            <SettingsGroup
-              style={[s.sectionCard, { backgroundColor: p.card, borderColor: p.line }]}
+            {/* PROGRESS */}
+            <View
+              style={[s.card, { backgroundColor: p.card, borderColor: p.line }]}
             >
-              <View style={s.earnBody}>
-                <SairaText style={[s.earnStatement, { color: p.text }]}>
-                  {requirementText}
-                </SairaText>
-
-                <View style={[s.progressCard, { backgroundColor: p.surface, borderColor: p.line }]}>
-                  <View style={s.progressHeaderRow}>
-                    <SairaText style={[s.progressTitle, { color: p.text }]}>
-                      {isEarned
-                        ? `${target.toLocaleString()} / ${target.toLocaleString()} completed`
-                        : `Progress: ${current.toLocaleString()} / ${target.toLocaleString()}`}
-                    </SairaText>
-                    <SairaText style={[s.progressPct, { color: statusTone }]}>
-                      {percentage}%
-                    </SairaText>
-                  </View>
-                  <View style={[s.progressTrack, { backgroundColor: p.line }]}>
-                    <View
-                      style={[
-                        s.progressFill,
-                        {
-                          backgroundColor: statusTone,
-                          width: `${percentage}%`,
-                        },
-                      ]}
-                    />
-                  </View>
-                  <SairaText style={[s.progressSub, { color: p.muted }]}>
+              <View style={s.statusRow}>
+                <View
+                  style={[
+                    s.statusIcon,
+                    { backgroundColor: alpha(statusTone, 0.12) },
+                  ]}
+                >
+                  <Ionicons name={statusIcon} size={20} color={statusTone} />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <SairaText style={[s.statusTitle, { color: p.text }]}>
+                    {statusLabel}
+                  </SairaText>
+                  <SairaText style={[s.statusSub, { color: p.muted }]}>
                     {isEarned
                       ? formattedEarnedDate
-                        ? `Completed · Earned on ${formattedEarnedDate}`
+                        ? `Unlocked on ${formattedEarnedDate}`
                         : "Requirement completed"
                       : `${remaining.toLocaleString()} remaining to unlock`}
                   </SairaText>
                 </View>
-
-                <View style={s.metricsGrid}>
-                  {unlockConditionText ? (
-                    <View style={[s.metricFull, { borderColor: p.line, backgroundColor: p.surface }]}>
-                      <SairaText style={[s.metricLabel, { color: p.muted }]}>
-                        Requirement
-                      </SairaText>
-                      <SairaText style={[s.metricValue, { color: p.text }]}>
-                        {unlockConditionText}
-                      </SairaText>
-                    </View>
-                  ) : null}
-                  <View style={[s.metricHalf, { borderColor: p.line, backgroundColor: p.surface }]}>
-                    <SairaText style={[s.metricLabel, { color: p.muted }]}>
-                      Target
-                    </SairaText>
-                    <SairaText style={[s.metricValue, { color: p.text }]}>
-                      {target.toLocaleString()}
-                    </SairaText>
-                  </View>
-                  <View style={[s.metricHalf, { borderColor: p.line, backgroundColor: p.surface }]}>
-                    <SairaText style={[s.metricLabel, { color: p.muted }]}>
-                      Current progress
-                    </SairaText>
-                    <SairaText style={[s.metricValue, { color: p.text }]}>
-                      {current.toLocaleString()} / {target.toLocaleString()}
-                    </SairaText>
-                  </View>
-                  <View style={[s.metricHalf, { borderColor: p.line, backgroundColor: p.surface }]}>
-                    <SairaText style={[s.metricLabel, { color: p.muted }]}>
-                      Remaining
-                    </SairaText>
-                    <SairaText style={[s.metricValue, { color: isEarned ? p.online : p.text }]}>
-                      {isEarned ? "Completed" : `${remaining.toLocaleString()} left`}
-                    </SairaText>
-                  </View>
-                  <View style={[s.metricHalf, { borderColor: p.line, backgroundColor: p.surface }]}>
-                    <SairaText style={[s.metricLabel, { color: p.muted }]}>
-                      Completion
-                    </SairaText>
-                    <SairaText style={[s.metricValue, { color: statusTone }]}>
-                      {percentage}% · {statusLabel}
-                    </SairaText>
-                  </View>
-                </View>
+                <SairaText style={[s.percent, { color: statusTone }]}>
+                  {percentage}%
+                </SairaText>
               </View>
-            </SettingsGroup>
+
+              <View style={[s.progressTrack, { backgroundColor: p.line }]}>
+                <View
+                  style={[
+                    s.progressFill,
+                    { backgroundColor: statusTone, width: `${percentage}%` },
+                  ]}
+                />
+              </View>
+              <SairaText style={[s.progressCount, { color: p.text2 }]}>
+                {current.toLocaleString()} / {target.toLocaleString()} completed
+              </SairaText>
+            </View>
+
+            {/* HOW TO EARN */}
+            <SectionTitle
+              sairaOnly
+              title="How to earn it"
+              icon="compass-outline"
+            />
+            <View
+              style={[s.card, { backgroundColor: p.card, borderColor: p.line }]}
+            >
+              <SairaText style={[s.requirement, { color: p.text }]}>
+                {requirementText}
+              </SairaText>
+              {unlockConditionText ? (
+                <View
+                  style={[
+                    s.condition,
+                    { backgroundColor: p.surface, borderColor: p.line },
+                  ]}
+                >
+                  <Ionicons name="flag-outline" size={16} color={p.primary} />
+                  <SairaText style={[s.conditionText, { color: p.text2 }]}>
+                    {unlockConditionText}
+                  </SairaText>
+                </View>
+              ) : null}
+            </View>
 
             {/* REWARDS */}
-            {coinReward > 0 || achievementPoints > 0 || profileTitle ? (
+            {hasRewards ? (
               <>
                 <SectionTitle sairaOnly title="Rewards" icon="gift-outline" />
-                <SettingsGroup>
+                <View style={s.rewards}>
                   {coinReward > 0 ? (
-                    <DetailInfoRow
-                      title="Coin reward"
-                      value={`+${coinReward.toLocaleString()} Bonus Coins`}
+                    <RewardTile
                       icon="sparkles-outline"
-                      last={!profileTitle}
+                      value={`+${coinReward.toLocaleString()}`}
+                      label="Bonus coins"
                     />
                   ) : null}
                   {achievementPoints > 0 ? (
-                    <DetailInfoRow
-                      title="Achievement points"
-                      value={achievementPoints.toLocaleString()}
+                    <RewardTile
                       icon="star-outline"
-                      last={!profileTitle}
+                      value={achievementPoints.toLocaleString()}
+                      label="Points"
                     />
                   ) : null}
                   {profileTitle ? (
-                    <DetailInfoRow
-                      title="Profile title"
-                      value={profileTitle}
+                    <RewardTile
                       icon="ribbon-outline"
-                      last
+                      value={profileTitle}
+                      label="Profile title"
                     />
                   ) : null}
-                </SettingsGroup>
+                </View>
               </>
             ) : null}
 
-            {/* METADATA */}
-            <SectionTitle sairaOnly title="Details" icon="information-circle-outline" />
+            {/* DETAILS */}
+            <SectionTitle
+              sairaOnly
+              title="Details"
+              icon="information-circle-outline"
+            />
             <SettingsGroup>
-              {metadataRows.map((row, index) => (
-                <DetailInfoRow
+              {detailRows.map((row, index) => (
+                <Setting
+                  sairaOnly
                   key={row.title}
-                  {...row}
-                  last={index === metadataRows.length - 1}
+                  icon={row.icon}
+                  label={row.title}
+                  sub={row.value}
+                  last={index === detailRows.length - 1}
                 />
               ))}
             </SettingsGroup>
-
-            {/* FEATURED ACTION */}
-            {isOwner && award ? (
-              <View style={s.actionWrap}>
-                <ActionButton
-                  label={isFeatured ? "Remove from featured" : "Showcase on profile"}
-                  icon={isFeatured ? "star" : "star-outline"}
-                  variant={isFeatured ? "ghost" : "primary"}
-                  loading={store.updatingFeatured}
-                  onPress={() => void toggleFeatured()}
-                />
-              </View>
-            ) : isOwner && !isEarned ? (
-              <View
-                style={[
-                  s.lockedActionCard,
-                  { backgroundColor: p.surface, borderColor: p.line },
-                ]}
-              >
-                <Ionicons name="lock-closed-outline" size={16} color={p.muted} />
-                <SairaText style={{ color: p.muted, fontSize: 12, fontFamily: fonts.medium }}>
-                  Complete the requirement above to unlock and feature this badge.
-                </SairaText>
-              </View>
-            ) : null}
-
-            {showNonBlockingError ? (
-              <SairaText style={{ color: p.danger, textAlign: "center" }}>
-                {error}
-              </SairaText>
-            ) : null}
           </>
         ) : (
-          <View style={s.errorState}>
-            <Ionicons name="alert-circle-outline" size={30} color={p.danger} />
-            <SairaText style={{ color: p.text2, textAlign: "center" }}>
+          <View
+            style={[
+              s.errorState,
+              { backgroundColor: p.card, borderColor: p.line },
+            ]}
+          >
+            <Ionicons name="alert-circle-outline" size={32} color={p.danger} />
+            <SairaText style={[s.errorText, { color: p.text2 }]}>
               {error || "This badge could not be found."}
             </SairaText>
             <Pressable
               onPress={() => void load()}
-              style={[s.retryBtn, { backgroundColor: alpha(p.primary, 0.12) }]}
+              accessibilityRole="button"
+              style={[s.retryBtn, { backgroundColor: p.primary }]}
             >
-              <SairaText
-                style={{ color: p.primary, fontFamily: fonts.semiBold }}
-              >
-                Retry
+              <SairaText style={[s.retryText, { color: p.onPrimary }]}>
+                Try again
               </SairaText>
             </Pressable>
           </View>
         )}
       </ScrollView>
+
+      {/* STICKY FEATURED ACTION */}
+      {canFeature ? (
+        <View
+          style={[
+            s.footer,
+            {
+              backgroundColor: p.bg,
+              borderTopColor: p.line,
+              paddingBottom: Math.max(bottomInset, 12),
+            },
+          ]}
+        >
+          <ActionButton
+            label={isFeatured ? "Remove from featured" : "Showcase on profile"}
+            icon={isFeatured ? "star" : "star-outline"}
+            variant={isFeatured ? "ghost" : "primary"}
+            loading={store.updatingFeatured}
+            onPress={() => void toggleFeatured()}
+          />
+        </View>
+      ) : null}
     </Screen>
   );
 }
 
+/* -------------------------------------------------------------------------- */
+/*  Styles                                                                     */
+/* -------------------------------------------------------------------------- */
+
 const s = StyleSheet.create({
-  content: {
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 36,
-    gap: 10,
-  },
-  heroCard: {
+  content: { paddingHorizontal: 16, paddingTop: 14, gap: 12 },
+
+  /* hero */
+  hero: {
     overflow: "hidden",
-    padding: 0,
-  },
-  heroBanner: {
-    width: "100%",
-    paddingVertical: 20,
     alignItems: "center",
-    justifyContent: "center",
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  heroHalo: {
-    width: 100,
-    height: 100,
-    borderRadius: RADIUS.full,
+    gap: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 24,
     borderWidth: 1,
+    borderRadius: RADIUS.global,
+  },
+  halo: {
+    width: 144,
+    height: 144,
+    borderWidth: 1,
+    borderRadius: RADIUS.full,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  haloInner: {
+    width: 122,
+    height: 122,
+    borderWidth: 1,
+    borderRadius: RADIUS.full,
     alignItems: "center",
     justifyContent: "center",
   },
-  heroBody: {
-    padding: 16,
-    alignItems: "center",
-    gap: 8,
+  name: {
+    fontFamily: fonts.bold,
+    fontSize: 22,
+    lineHeight: 28,
+    textAlign: "center",
   },
-  name: { fontFamily: fonts.bold, fontSize: 20, lineHeight: 26, textAlign: "center" },
-  earnedBannerText: { fontFamily: fonts.semiBold, fontSize: 12, textAlign: "center" },
   description: {
     fontFamily: fonts.regular,
     fontSize: 13.5,
     lineHeight: 20,
     textAlign: "center",
-    marginTop: 2,
   },
-  chips: {
+  pills: {
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "center",
     gap: 7,
-    marginTop: 2,
   },
-  pill: { borderRadius: RADIUS.global, paddingHorizontal: 10, paddingVertical: 5 },
-  sectionCard: {
-    padding: 14,
-  },
-  earnBody: {
-    gap: 12,
-  },
-  earnStatement: {
-    fontFamily: fonts.medium,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  progressCard: {
+  pill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: RADIUS.global,
-    padding: 12,
-    gap: 7,
   },
-  progressHeaderRow: {
-    flexDirection: "row",
+  pillText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 11,
+    textTransform: "capitalize",
+  },
+
+  /* cards */
+  card: { gap: 12, padding: 14, borderWidth: 1, borderRadius: RADIUS.global },
+  statusRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  statusIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: RADIUS.global,
     alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
+    justifyContent: "center",
   },
-  progressTitle: { fontFamily: fonts.semiBold, fontSize: 12.5 },
-  progressPct: { fontFamily: fonts.bold, fontSize: 12.5 },
-  progressTrack: { height: 6, borderRadius: RADIUS.full, overflow: "hidden" },
+  statusTitle: { fontFamily: fonts.semiBold, fontSize: 15 },
+  statusSub: { fontFamily: fonts.regular, fontSize: 12 },
+  percent: { fontFamily: fonts.bold, fontSize: 20 },
+  progressTrack: { height: 8, borderRadius: RADIUS.full, overflow: "hidden" },
   progressFill: { height: "100%", borderRadius: RADIUS.full },
-  progressSub: { fontFamily: fonts.regular, fontSize: 11.5 },
-  metricsGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  metricFull: {
-    width: "100%",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADIUS.global,
-    padding: 10,
-    gap: 2,
-  },
-  metricHalf: {
-    width: "48%",
-    flexGrow: 1,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADIUS.global,
-    padding: 10,
-    gap: 2,
-  },
-  metricLabel: { fontFamily: fonts.medium, fontSize: 11 },
-  metricValue: { fontFamily: fonts.semiBold, fontSize: 13 },
-  actionWrap: { marginTop: 6 },
-  lockedActionCard: {
-    marginTop: 4,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADIUS.global,
-    padding: 12,
+  progressCount: { fontFamily: fonts.medium, fontSize: 12 },
+  requirement: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 21 },
+  condition: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+    padding: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: RADIUS.global,
   },
+  conditionText: {
+    flex: 1,
+    fontFamily: fonts.regular,
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+
+  /* rewards */
+  rewards: { flexDirection: "row", gap: 10 },
+  rewardTile: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: "center",
+    gap: 5,
+    padding: 12,
+    borderWidth: 1,
+    borderRadius: RADIUS.global,
+  },
+  rewardIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: RADIUS.global,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rewardValue: { fontFamily: fonts.bold, fontSize: 16 },
+  rewardLabel: { fontFamily: fonts.medium, fontSize: 11 },
+
+  /* states */
+  notice: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    padding: 12,
+    borderWidth: 1,
+    borderRadius: RADIUS.global,
+  },
+  noticeText: { flex: 1, fontFamily: fonts.regular, fontSize: 12 },
+  noticeAction: { fontFamily: fonts.semiBold, fontSize: 12.5 },
   errorState: {
-    minHeight: 200,
+    minHeight: 240,
     alignItems: "center",
     justifyContent: "center",
     gap: 12,
-  },
-  loadingState: {
-    minHeight: 100,
-    borderWidth: StyleSheet.hairlineWidth,
+    padding: 24,
+    borderWidth: 1,
     borderRadius: RADIUS.global,
+  },
+  errorText: { fontFamily: fonts.regular, textAlign: "center" },
+  retryBtn: {
+    minHeight: 40,
+    paddingHorizontal: 22,
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-  },
-  detailArtwork: { width: 76, height: 76, borderRadius: RADIUS.full },
-  detailTitle: { width: "58%", height: 18, borderRadius: 5 },
-  detailChip: { height: 24, borderRadius: RADIUS.full },
-  detailDescription: { width: "94%", height: 12, borderRadius: 5 },
-  detailDescriptionShort: { width: "68%", height: 12, borderRadius: 5 },
-  detailLine: { width: "100%", height: 12, borderRadius: 5 },
-  detailLineShort: { width: "64%", height: 12, borderRadius: 5 },
-  detailProgress: { width: "100%", height: 6, borderRadius: RADIUS.full },
-  detailRow: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 10 },
-  detailRowIcon: { width: 34, height: 34, borderRadius: RADIUS.global },
-  retryBtn: {
     borderRadius: RADIUS.global,
+  },
+  retryText: { fontFamily: fonts.semiBold, fontSize: 13 },
+
+  /* footer */
+  footer: {
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
 });

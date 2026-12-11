@@ -5,6 +5,7 @@ import { alpha, radius, spacing, useTheme } from "../../theme/theme";
 import { fonts, secondaryFonts } from "../../theme/themes";
 import type { ChatMessage } from "../../lib/messages/messagesStore";
 import type { DisappearingSeconds, MessageView } from "../../lib/api/messages.api";
+import { useAppearancePreferences } from "../../lib/appearance/appearancePreferencesStore";
 
 export const QUICK_REACTION_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
 
@@ -30,6 +31,7 @@ export function formatDisappearingShort(seconds: number): string {
 export function useChatTokens() {
   const theme = useTheme();
   const p = usePalette();
+  const appearance = useAppearancePreferences();
   const c = theme.colors;
   const isDark = p.isDarkBg;
 
@@ -91,8 +93,13 @@ export function useChatTokens() {
         },
         default: { elevation: 2 },
       }),
+      messageFontSize: appearance.fontSize === "small" ? 12.5 : appearance.fontSize === "large" ? 16.5 : 14.5,
+      bubbleContourRadius: appearance.bubble === "sharp" ? 3 : appearance.bubble === "soft" ? 10 : 18,
+      messageGroupGap: appearance.spacing === "compact" ? 4 : 10,
+      showTimestamps: appearance.timestamps,
+      timeFormat: appearance.timeFormat,
     });
-  }, [c, p, isDark]);
+  }, [c, p, isDark, appearance]);
 }
 
 export type ChatTokens = ReturnType<typeof useChatTokens>;
@@ -123,16 +130,26 @@ export function formatLastSeenLabel(
   return `Last seen ${d.toLocaleDateString([], { month: "short", day: "numeric" })}`;
 }
 
-export function formatMessageTime(iso?: string | null): string {
+export function formatMessageTime(
+  iso?: string | null,
+  timeFormat?: "12h" | "24h",
+): string {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   try {
-    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return d.toLocaleTimeString([], {
+      hour: timeFormat ? "numeric" : "2-digit",
+      minute: "2-digit",
+      ...(timeFormat ? { hour12: timeFormat === "12h" } : {}),
+    });
   } catch {
-    const hh = String(d.getHours()).padStart(2, "0");
+    const hour = d.getHours();
     const mm = String(d.getMinutes()).padStart(2, "0");
-    return `${hh}:${mm}`;
+    if (timeFormat === "12h") {
+      return `${hour % 12 || 12}:${mm} ${hour >= 12 ? "PM" : "AM"}`;
+    }
+    return `${String(hour).padStart(2, "0")}:${mm}`;
   }
 }
 

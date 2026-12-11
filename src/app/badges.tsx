@@ -22,11 +22,10 @@ import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { BadgeArtwork } from "../components/badges/BadgeArtwork";
-import { BadgeCollectionCard } from "../components/badges/BadgeCollectionCard";
 import {
+  AchievementListSkeleton,
   BadgesOverviewSkeleton,
   BadgeGridSkeleton,
-  AchievementCardsSkeleton,
 } from "../components/badges/BadgeSkeletons";
 import {
   formatCategoryLabel,
@@ -56,7 +55,6 @@ import {
 import { badgesStore } from "../lib/badges/badgesStore";
 import { useBadges } from "../lib/badges/useBadges";
 import { RADIUS } from "../theme/radius";
-import { alpha } from "../theme/theme";
 
 /* -------------------------------------------------------------------------- */
 /*  Types & constants                                                          */
@@ -71,16 +69,13 @@ type Tab =
   | "achievements";
 type SortMode = "default" | "progress" | "rarity" | "recent";
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
-type Styles = ReturnType<typeof makeStyles>;
 
 type BadgeGridEntry = {
   badge: BadgeItem;
   award?: EarnedBadge;
 };
 
-type StatItem = { label: string; value: string; color: string };
-
-type TabItem = { key: Tab; label: string; icon: IconName; count?: number };
+type TabItem = { key: Tab; label: string; icon: IconName };
 
 const RARITY_RANK: Record<string, number> = {
   common: 1,
@@ -173,320 +168,7 @@ const findAwardForBadge = (
       (badge._id && earnedBadge._id === badge._id),
   )?.award;
 
-const formatEarnedDate = (raw?: string | null) => {
-  if (typeof raw !== "string" || !Number.isFinite(Date.parse(raw))) return null;
-  return new Date(raw).toLocaleDateString();
-};
-
 const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
-
-/* -------------------------------------------------------------------------- */
-/*  Small presentational components                                            */
-/* -------------------------------------------------------------------------- */
-
-function ProgressBar({
-  percent,
-  color,
-  track,
-  s,
-}: {
-  percent: number;
-  color: string;
-  track: string;
-  s: Styles;
-}) {
-  return (
-    <View style={[s.progressTrack, { backgroundColor: track }]}>
-      <View
-        style={[
-          s.progressFill,
-          { width: `${clampPercent(percent)}%`, backgroundColor: color },
-        ]}
-      />
-    </View>
-  );
-}
-
-function InfoPill({
-  icon,
-  label,
-  color,
-  s,
-}: {
-  icon: IconName;
-  label: string;
-  color: string;
-  s: Styles;
-}) {
-  return (
-    <View
-      style={[
-        s.infoPill,
-        {
-          backgroundColor: alpha(color, 0.1),
-          borderColor: alpha(color, 0.24),
-        },
-      ]}
-    >
-      <Ionicons name={icon} size={13} color={color} />
-      <SairaText style={[s.infoPillText, { color }]} numberOfLines={1}>
-        {label}
-      </SairaText>
-    </View>
-  );
-}
-
-/**
- * Top summary card. Used on both the badge tabs and the achievements tab,
- * so the screen always opens with the same "how am I doing" answer.
- */
-function OverviewCard({
-  p,
-  s,
-  title,
-  percent,
-  caption,
-  pointsLabel,
-  streakLabel,
-  stats,
-}: {
-  p: UiPalette;
-  s: Styles;
-  title: string;
-  percent: number | null;
-  caption: string;
-  pointsLabel: string | null;
-  streakLabel: string | null;
-  stats: StatItem[];
-}) {
-  return (
-    <View style={[s.card, { backgroundColor: p.card, borderColor: p.line }]}>
-      <View style={s.overviewTop}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <SairaText style={[s.overviewTitle, { color: p.muted }]}>
-            {title}
-          </SairaText>
-          <SairaText style={[s.overviewPercent, { color: p.text }]}>
-            {percent === null ? "—" : `${Math.round(percent)}%`}
-          </SairaText>
-        </View>
-        <View style={s.overviewPills}>
-          {pointsLabel ? (
-            <InfoPill
-              icon="star-outline"
-              label={pointsLabel}
-              color={p.primary}
-              s={s}
-            />
-          ) : null}
-          {streakLabel ? (
-            <InfoPill
-              icon="flame-outline"
-              label={streakLabel}
-              color={p.primary}
-              s={s}
-            />
-          ) : null}
-        </View>
-      </View>
-
-      <ProgressBar
-        percent={percent ?? 0}
-        color={p.primary}
-        track={p.line}
-        s={s}
-      />
-      <SairaText style={[s.progressCaption, { color: p.muted }]}>
-        {caption}
-      </SairaText>
-
-      <View style={[s.statsRow, { borderTopColor: p.line }]}>
-        {stats.map((stat, index) => (
-          <View
-            key={stat.label}
-            style={[
-              s.statCell,
-              index > 0 && {
-                borderLeftWidth: StyleSheet.hairlineWidth,
-                borderLeftColor: p.line,
-              },
-            ]}
-          >
-            <SairaText
-              style={[s.statValue, { color: stat.color }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.75}
-            >
-              {stat.value}
-            </SairaText>
-            <SairaText
-              style={[s.statLabel, { color: p.muted }]}
-              numberOfLines={1}
-            >
-              {stat.label}
-            </SairaText>
-          </View>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-function MilestonePreviewCard({
-  achievement,
-  onPress,
-  p,
-  s,
-}: {
-  achievement: AchievementProgress;
-  onPress: () => void;
-  p: UiPalette;
-  s: Styles;
-}) {
-  const target = Math.max(1, achievement.targetProgress || 1);
-  const current = achievement.isUnlocked
-    ? target
-    : Math.max(0, achievement.currentProgress || 0);
-  const percent = clampPercent(
-    achievement.isUnlocked
-      ? 100
-      : (achievement.percentage ?? Math.round((current / target) * 100)),
-  );
-  const state = achievement.isUnlocked
-    ? "unlocked"
-    : current > 0 || percent > 0
-      ? "in_progress"
-      : "locked";
-  const coins = Number(achievement.rewards?.coins || 0);
-  const points = getBadgePoints(achievement);
-  const stateColor =
-    state === "unlocked"
-      ? p.online
-      : state === "in_progress"
-        ? p.primary
-        : p.muted;
-  const rt = getRarityToken(achievement.rarity);
-  const rarityText = p.isDarkBg ? rt.textDark : rt.textLight;
-  const rarityBg = p.isDarkBg ? rt.surfaceDark : rt.surfaceLight;
-  const rarityBorder = p.isDarkBg ? rt.borderDark : rt.borderLight;
-
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`View ${achievement.name} achievement`}
-      style={({ pressed }) => [
-        s.milestoneCard,
-        {
-          backgroundColor: p.card,
-          borderColor: state === "unlocked" ? rarityBorder : p.line,
-          opacity: pressed ? 0.8 : 1,
-        },
-      ]}
-    >
-      <View style={s.milestoneTop}>
-        <BadgeArtwork
-          badge={achievement}
-          size={48}
-          muted={state === "locked"}
-          inProgress={state === "in_progress"}
-          isFeatured={Boolean(achievement.isFeatured)}
-        />
-        <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-          <View style={s.milestoneHeaderRow}>
-            <SairaText
-              style={[s.milestoneTitle, { color: p.text }]}
-              numberOfLines={1}
-            >
-              {achievement.name}
-            </SairaText>
-            <View style={s.statusInline}>
-              <Ionicons
-                name={
-                  state === "unlocked"
-                    ? "checkmark-circle"
-                    : state === "in_progress"
-                      ? "trending-up-outline"
-                      : "lock-closed-outline"
-                }
-                size={13}
-                color={stateColor}
-              />
-              <SairaText style={[s.statusInlineText, { color: stateColor }]}>
-                {state === "unlocked"
-                  ? "Unlocked"
-                  : state === "in_progress"
-                    ? `${Math.round(percent)}%`
-                    : "Locked"}
-              </SairaText>
-            </View>
-          </View>
-          <SairaText
-            style={[s.milestoneDesc, { color: p.muted }]}
-            numberOfLines={2}
-          >
-            {achievement.description ||
-              achievement.requirementDescription ||
-              "Complete the milestone to unlock this badge."}
-          </SairaText>
-        </View>
-      </View>
-
-      <View style={s.milestoneProgressRow}>
-        <View style={{ flex: 1 }}>
-          <ProgressBar
-            percent={percent}
-            color={stateColor}
-            track={p.line}
-            s={s}
-          />
-        </View>
-        <SairaText style={[s.milestoneCount, { color: p.text2 }]}>
-          {current} / {target}
-        </SairaText>
-      </View>
-
-      <View style={s.milestoneChips}>
-        <View
-          style={[
-            s.miniChip,
-            { backgroundColor: rarityBg, borderColor: rarityBorder },
-          ]}
-        >
-          <SairaText style={[s.miniChipText, { color: rarityText }]}>
-            {rt.label}
-          </SairaText>
-        </View>
-        {achievement.category ? (
-          <View
-            style={[
-              s.miniChip,
-              { backgroundColor: p.surface, borderColor: p.line },
-            ]}
-          >
-            <SairaText style={[s.miniChipText, { color: p.text2 }]}>
-              {formatCategoryLabel(achievement.category)}
-            </SairaText>
-          </View>
-        ) : null}
-        <View
-          style={[
-            s.miniChip,
-            {
-              backgroundColor: alpha(p.primary, 0.1),
-              borderColor: alpha(p.primary, 0.24),
-            },
-          ]}
-        >
-          <SairaText style={[s.miniChipText, { color: p.primary }]}>
-            {coins > 0 ? `+${coins} coins` : `+${points} pts`}
-          </SairaText>
-        </View>
-      </View>
-    </Pressable>
-  );
-}
 
 /* -------------------------------------------------------------------------- */
 /*  Screen                                                                     */
@@ -515,12 +197,15 @@ export default function BadgesScreen() {
   const [rarityFilter, setRarityFilter] = useState("all");
   const [sortBy, setSortBy] = useState<SortMode>("default");
   const [searchQuery, setSearchQuery] = useState("");
-  const [showFilters, setShowFilters] = useState(false);
 
+  const numColumns = windowWidth < 340 ? 2 : 3;
   const cardGap = 10;
   const horizontalPad = 16;
   const cardWidth = Math.floor(
-    (Math.min(windowWidth, 640) - horizontalPad * 2 - cardGap) / 2,
+    (Math.min(windowWidth, 640) -
+      horizontalPad * 2 -
+      cardGap * (numColumns - 1)) /
+      numColumns,
   );
   const contentBottomPad = Math.max(insets.bottom + 28, 40);
 
@@ -607,19 +292,12 @@ export default function BadgesScreen() {
 
   const categories = useMemo(() => {
     const records = tab === "achievements" ? state.achievements : catalog;
-    const supported = [
+    return [
       ...new Set(
         records
           .map((badge) => badge.category)
           .filter((category): category is string => Boolean(category?.trim())),
       ),
-    ];
-    return [
-      { id: "all", label: "All" },
-      ...supported.map((category) => ({
-        id: category,
-        label: formatCategoryLabel(category),
-      })),
     ];
   }, [catalog, state.achievements, tab]);
 
@@ -639,10 +317,10 @@ export default function BadgesScreen() {
       }
       const q = searchQuery.trim().toLowerCase();
       if (q) {
-        return (
+        return Boolean(
           badge.name?.toLowerCase().includes(q) ||
           badge.description?.toLowerCase().includes(q) ||
-          badge.category?.toLowerCase().includes(q)
+          badge.category?.toLowerCase().includes(q),
         );
       }
       return true;
@@ -650,105 +328,81 @@ export default function BadgesScreen() {
     [categoryFilter, rarityFilter, searchQuery],
   );
 
-  const sortBadges = useCallback(
-    <T extends BadgeItem | { badge: BadgeItem; award?: EarnedBadge }>(
-      list: T[],
-    ): T[] => {
+  const sortEntries = useCallback(
+    (list: BadgeGridEntry[]): BadgeGridEntry[] => {
       if (sortBy === "default") return list;
-      const unwrapItem = (
-        item: T,
-      ): { badge: BadgeItem; award?: EarnedBadge } => {
-        if (
-          "award" in item ||
-          ("badge" in item &&
-            item.badge &&
-            typeof item.badge === "object" &&
-            "slug" in item.badge)
-        ) {
-          return item as { badge: BadgeItem; award?: EarnedBadge };
-        }
-        return { badge: item as BadgeItem };
-      };
       return [...list].sort((a, b) => {
-        const { badge: badgeA, award: awardA } = unwrapItem(a);
-        const { badge: badgeB, award: awardB } = unwrapItem(b);
         if (sortBy === "rarity") {
           return (
-            (RARITY_RANK[String(badgeB.rarity || "common").toLowerCase()] ||
+            (RARITY_RANK[String(b.badge.rarity || "common").toLowerCase()] ||
               0) -
-            (RARITY_RANK[String(badgeA.rarity || "common").toLowerCase()] || 0)
+            (RARITY_RANK[String(a.badge.rarity || "common").toLowerCase()] || 0)
           );
         }
         if (sortBy === "progress") {
-          const achA = achievementForBadge(badgeA);
-          const achB = achievementForBadge(badgeB);
+          const achA = achievementForBadge(a.badge);
+          const achB = achievementForBadge(b.badge);
           const pctA = achA?.isUnlocked
             ? 100
-            : (achA?.percentage ?? badgeA.percentage ?? 0);
+            : (achA?.percentage ?? a.badge.percentage ?? 0);
           const pctB = achB?.isUnlocked
             ? 100
-            : (achB?.percentage ?? badgeB.percentage ?? 0);
+            : (achB?.percentage ?? b.badge.percentage ?? 0);
           return pctB - pctA;
         }
-        if (sortBy === "recent") {
-          const rawA = awardA?.unlockedAt || badgeA.unlockedAt;
-          const rawB = awardB?.unlockedAt || badgeB.unlockedAt;
-          const timeA = rawA ? Date.parse(String(rawA)) : 0;
-          const timeB = rawB ? Date.parse(String(rawB)) : 0;
-          return (
-            (Number.isFinite(timeB) ? timeB : 0) -
-            (Number.isFinite(timeA) ? timeA : 0)
-          );
-        }
-        return 0;
+        const rawA = a.award?.unlockedAt || a.badge.unlockedAt;
+        const rawB = b.award?.unlockedAt || b.badge.unlockedAt;
+        const timeA = rawA ? Date.parse(String(rawA)) : 0;
+        const timeB = rawB ? Date.parse(String(rawB)) : 0;
+        return (
+          (Number.isFinite(timeB) ? timeB : 0) -
+          (Number.isFinite(timeA) ? timeA : 0)
+        );
       });
     },
     [sortBy, achievementForBadge],
   );
 
-  const filteredAll: BadgeGridEntry[] = useMemo(
-    () =>
-      sortBadges(catalog.filter(matchesFilters)).map((badge) => ({
+  const activeBadgeList = useMemo<BadgeGridEntry[]>(() => {
+    const toEntries = (list: BadgeItem[]): BadgeGridEntry[] =>
+      list.map((badge) => ({
         badge,
         award: findAwardForBadge(earnedList, badge),
-      })),
-    [catalog, earnedList, matchesFilters, sortBadges],
-  );
+      }));
 
-  const filteredEarned: BadgeGridEntry[] = useMemo(
-    () => sortBadges(earnedList.filter((item) => matchesFilters(item.badge))),
-    [earnedList, matchesFilters, sortBadges],
-  );
-
-  const filteredInProgress: BadgeGridEntry[] = useMemo(
-    () =>
-      sortBadges(inProgressCatalog.filter(matchesFilters)).map((badge) => ({
-        badge,
-      })),
-    [inProgressCatalog, matchesFilters, sortBadges],
-  );
-
-  const filteredLocked: BadgeGridEntry[] = useMemo(
-    () =>
-      sortBadges(lockedList.filter(matchesFilters)).map((badge) => ({
-        badge,
-      })),
-    [lockedList, matchesFilters, sortBadges],
-  );
-
-  const filteredFeatured: BadgeGridEntry[] = useMemo(
-    () =>
-      sortBadges(
-        earnedList.filter(
+    let entries: BadgeGridEntry[];
+    switch (tab) {
+      case "earned":
+        entries = earnedList;
+        break;
+      case "in_progress":
+        entries = toEntries(inProgressCatalog);
+        break;
+      case "locked":
+        entries = toEntries(lockedList);
+        break;
+      case "featured":
+        entries = earnedList.filter(
           (item) =>
-            (item.award.isFeatured ||
-              state.featuredBadge?.slug === item.badge.slug ||
-              state.featuredBadge?._id === item.badge._id) &&
-            matchesFilters(item.badge),
-        ),
-      ),
-    [earnedList, matchesFilters, sortBadges, state.featuredBadge],
-  );
+            item.award.isFeatured ||
+            state.featuredBadge?.slug === item.badge.slug ||
+            state.featuredBadge?._id === item.badge._id,
+        );
+        break;
+      default:
+        entries = toEntries(catalog);
+    }
+    return sortEntries(entries.filter((item) => matchesFilters(item.badge)));
+  }, [
+    tab,
+    catalog,
+    earnedList,
+    inProgressCatalog,
+    lockedList,
+    state.featuredBadge,
+    matchesFilters,
+    sortEntries,
+  ]);
 
   const inProgressAchievements = useMemo(
     () =>
@@ -798,58 +452,38 @@ export default function BadgesScreen() {
   const hasAchievementPoints = state.loadedAt.mine > 0 || earnedList.length > 0;
   const completion =
     state.loadedAt.achievements > 0
-      ? Math.max(0, Math.min(100, state.stats.completionPercentage))
+      ? clampPercent(state.stats.completionPercentage)
       : total > 0
         ? Math.min(100, Math.round((earnedCount / total) * 100))
         : null;
 
   const achievementsTotal = state.achievements.length;
-  const achievementsDone = useMemo(
-    () => state.achievements.filter((a) => a.isUnlocked).length,
-    [state.achievements],
-  );
-  const achievementsActive = useMemo(
-    () =>
-      state.achievements.filter((a) => !a.isUnlocked && a.currentProgress > 0)
-        .length,
-    [state.achievements],
-  );
+  const achievementsDone = state.achievements.filter(
+    (a) => a.isUnlocked,
+  ).length;
+  const achievementsActive = state.achievements.filter(
+    (a) => !a.isUnlocked && a.currentProgress > 0,
+  ).length;
   const achievementCompletion =
     achievementsTotal > 0
       ? Math.round((achievementsDone / achievementsTotal) * 100)
       : null;
 
-  const pointsLabel = hasAchievementPoints
-    ? `${achievementPoints.toLocaleString()} pts`
-    : null;
-  const streakLabel = streakDays == null ? null : `${streakDays}d streak`;
-
   /* ---------------------------------- tabs ---------------------------------- */
 
   const navigationTabs = useMemo(() => {
     const tabs: TabItem[] = [
-      { key: "all", label: "All", icon: "apps-outline", count: total },
-      {
-        key: "earned",
-        label: "Unlocked",
-        icon: "checkmark-circle-outline",
-        count: earnedCount,
-      },
+      { key: "all", label: "All", icon: "apps-outline" },
+      { key: "earned", label: "Unlocked", icon: "checkmark-circle-outline" },
     ];
     if (state.achievements.length > 0 || inProgressCount > 0) {
       tabs.push({
         key: "in_progress",
         label: "In progress",
         icon: "trending-up-outline",
-        count: inProgressCount,
       });
     }
-    tabs.push({
-      key: "locked",
-      label: "Locked",
-      icon: "lock-closed-outline",
-      count: lockedCount,
-    });
+    tabs.push({ key: "locked", label: "Locked", icon: "lock-closed-outline" });
     if (
       state.featuredBadge ||
       earnedList.some(({ award }) => award.isFeatured)
@@ -860,15 +494,10 @@ export default function BadgesScreen() {
       key: "achievements",
       label: "Achievements",
       icon: "trophy-outline",
-      count: achievementsTotal,
     });
     return tabs;
   }, [
-    total,
-    earnedCount,
     inProgressCount,
-    lockedCount,
-    achievementsTotal,
     state.achievements.length,
     state.featuredBadge,
     earnedList,
@@ -889,6 +518,13 @@ export default function BadgesScreen() {
   const isInitialLoading =
     (state.loadingCatalog || state.loadingMine || state.loadingAchievements) &&
     !hasInitialData;
+
+  const isTabLoading =
+    tab === "earned" || tab === "featured"
+      ? state.loadingMine && earnedList.length === 0
+      : tab === "in_progress"
+        ? state.loadingAchievements && state.achievements.length === 0
+        : state.loadingCatalog && catalog.length === 0;
 
   /* --------------------------------- actions -------------------------------- */
 
@@ -961,397 +597,250 @@ export default function BadgesScreen() {
     [router],
   );
 
-  const resetFilters = useCallback(() => {
-    setSortBy("default");
-    setRarityFilter("all");
-  }, []);
-
-  const activeBadgeList = useMemo<BadgeGridEntry[]>(() => {
-    switch (tab) {
-      case "earned":
-        return filteredEarned;
-      case "in_progress":
-        return filteredInProgress;
-      case "locked":
-        return filteredLocked;
-      case "featured":
-        return filteredFeatured;
-      default:
-        return filteredAll;
-    }
-  }, [
-    tab,
-    filteredAll,
-    filteredEarned,
-    filteredInProgress,
-    filteredLocked,
-    filteredFeatured,
-  ]);
-
-  const isTabLoading =
-    tab === "earned" || tab === "featured"
-      ? state.loadingMine && earnedList.length === 0
-      : tab === "in_progress"
-        ? state.loadingAchievements && state.achievements.length === 0
-        : state.loadingCatalog && catalog.length === 0;
-
-  const featuredOwned = Boolean(
-    state.featuredBadge && matchesBadge(state.myBadges, state.featuredBadge),
-  );
-  const featuredRarity = state.featuredBadge
-    ? getRarityToken(state.featuredBadge.rarity)
-    : null;
-
-  const activeFilterCount =
-    (rarityFilter !== "all" ? 1 : 0) + (sortBy !== "default" ? 1 : 0);
-
   /* ------------------------------ render pieces ----------------------------- */
 
-  const renderFeaturedCard = () => {
-    const accent = featuredRarity?.accent || p.primary;
-    return (
-      <View style={[s.card, { backgroundColor: p.card, borderColor: p.line }]}>
-        <Pressable
-          onPress={() =>
-            state.featuredBadge &&
-            openBadgeDetail(
-              state.featuredBadge.slug || state.featuredBadge._id || "",
-            )
+  const renderSkeletonGrid = () => (
+    <BadgeGridSkeleton p={p} cardWidth={cardWidth} count={6} />
+  );
+
+  const renderError = () =>
+    activeError ? (
+      <>
+        <Banner
+          tone={hasInitialData ? "info" : "danger"}
+          sairaOnly
+          text={
+            hasInitialData
+              ? "Can't refresh right now. Showing your saved collection."
+              : activeError
           }
-          disabled={!state.featuredBadge}
-          accessibilityRole={state.featuredBadge ? "button" : undefined}
-          accessibilityLabel={
-            state.featuredBadge
-              ? `Featured badge ${state.featuredBadge.name}`
-              : "No featured badge selected"
+        />
+        <View style={s.retryWrap}>
+          <ActionButton
+            label="Try again"
+            icon="refresh-outline"
+            variant="ghost"
+            onPress={() => void refresh()}
+          />
+        </View>
+        <Gap size={16} />
+      </>
+    ) : null;
+
+  const renderProgressBar = (percent: number, color: string) => (
+    <View style={s.progressTrack}>
+      <View
+        style={[
+          s.progressFill,
+          { width: `${clampPercent(percent)}%`, backgroundColor: color },
+        ]}
+      />
+    </View>
+  );
+
+  const renderOverview = () => (
+    <>
+      <SectionTitle
+        sairaOnly
+        title="Collection overview"
+        icon="ribbon-outline"
+        hint={`${total} badges`}
+      />
+      <SettingsGroup compact>
+        <Setting
+          sairaOnly
+          icon="pie-chart-outline"
+          label="Collection complete"
+          sub={
+            completion !== null
+              ? `${earnedCount} of ${total} badges unlocked`
+              : "Badge progress isn't available right now."
           }
-          style={({ pressed }) => [
-            s.featuredRow,
-            pressed && state.featuredBadge && { opacity: 0.78 },
-          ]}
+          right={
+            <HeaderPill
+              icon="analytics-outline"
+              label={completion === null ? "—" : `${Math.round(completion)}%`}
+              color={p.primary}
+            />
+          }
         >
-          <View
-            style={[
-              s.featuredArt,
-              {
-                backgroundColor: alpha(accent, 0.1),
-                borderColor: alpha(accent, state.featuredBadge ? 0.3 : 0.18),
-              },
-            ]}
-          >
-            {state.featuredBadge ? (
-              <BadgeArtwork
-                badge={state.featuredBadge}
-                size={50}
-                isFeatured
-                muted={!featuredOwned}
+          {renderProgressBar(completion ?? 0, p.primary)}
+        </Setting>
+        <Setting
+          sairaOnly
+          icon="checkmark-circle-outline"
+          label="Unlocked"
+          sub="Badges you have earned"
+          right={
+            <HeaderPill
+              icon="checkmark-outline"
+              label={String(earnedCount)}
+              color={p.online}
+            />
+          }
+        />
+        <Setting
+          sairaOnly
+          icon="trending-up-outline"
+          label="In progress"
+          sub="Badges you are working towards"
+          right={
+            <HeaderPill
+              icon="time-outline"
+              label={String(inProgressCount)}
+              color={p.primary}
+            />
+          }
+        />
+        <Setting
+          sairaOnly
+          icon="lock-closed-outline"
+          label="Locked"
+          sub="Badges not started yet"
+          right={
+            <HeaderPill
+              icon="remove-circle-outline"
+              label={String(lockedCount)}
+              color={p.muted}
+            />
+          }
+        />
+        <Setting
+          sairaOnly
+          icon="star-outline"
+          label="Achievement points"
+          sub="Earned from unlocked badges"
+          right={
+            <HeaderPill
+              icon="sparkles-outline"
+              label={
+                hasAchievementPoints ? achievementPoints.toLocaleString() : "—"
+              }
+              color={p.primary}
+            />
+          }
+          last={streakDays == null}
+        />
+        {streakDays != null ? (
+          <Setting
+            sairaOnly
+            icon="flame-outline"
+            label="Current streak"
+            sub="Consecutive active days"
+            right={
+              <HeaderPill
+                icon="flame-outline"
+                label={`${streakDays}d`}
+                color={p.primary}
               />
-            ) : (
-              <Ionicons name="trophy-outline" size={26} color={p.primary} />
-            )}
-          </View>
+            }
+            last
+          />
+        ) : null}
+      </SettingsGroup>
+    </>
+  );
 
-          <View style={s.featuredTextCol}>
-            <View style={s.featuredMetaRow}>
-              <SairaText style={[s.featuredLabel, { color: p.primary }]}>
-                Featured badge
-              </SairaText>
-              {featuredRarity ? (
-                <View
-                  style={[
-                    s.miniChip,
-                    {
-                      backgroundColor: p.isDarkBg
-                        ? featuredRarity.surfaceDark
-                        : featuredRarity.surfaceLight,
-                      borderColor: p.isDarkBg
-                        ? featuredRarity.borderDark
-                        : featuredRarity.borderLight,
-                    },
-                  ]}
-                >
-                  <SairaText
-                    style={[
-                      s.miniChipText,
-                      {
-                        color: p.isDarkBg
-                          ? featuredRarity.textDark
-                          : featuredRarity.textLight,
-                      },
-                    ]}
-                  >
-                    {featuredRarity.label}
-                  </SairaText>
-                </View>
-              ) : null}
-              {state.featuredBadge ? (
-                <View
-                  style={[
-                    s.miniChip,
-                    {
-                      backgroundColor: alpha(
-                        featuredOwned ? p.online : p.muted,
-                        0.12,
-                      ),
-                      borderColor: alpha(
-                        featuredOwned ? p.online : p.muted,
-                        0.28,
-                      ),
-                    },
-                  ]}
-                >
-                  <SairaText
-                    style={[
-                      s.miniChipText,
-                      { color: featuredOwned ? p.online : p.muted },
-                    ]}
-                  >
-                    {featuredOwned ? "Earned" : "Locked"}
-                  </SairaText>
-                </View>
-              ) : null}
-            </View>
-            <SairaText
-              style={[s.featuredName, { color: p.text }]}
-              numberOfLines={1}
-            >
-              {state.featuredBadge?.name || "No featured badge yet"}
-            </SairaText>
-            <SairaText
-              style={[s.featuredDesc, { color: p.muted }]}
-              numberOfLines={2}
-            >
-              {state.featuredBadge?.description ||
-                "Pick an earned badge to show on your profile and contact card."}
-            </SairaText>
-          </View>
-
-          {state.featuredBadge ? (
-            <Ionicons name="chevron-forward" size={16} color={p.muted} />
-          ) : null}
-        </Pressable>
-
-        <Pressable
-          onPress={() => router.push("/badges/featured")}
-          accessibilityRole="button"
-          accessibilityLabel={
-            state.featuredBadge
-              ? "Change featured badge"
-              : "Choose featured badge"
-          }
-          style={({ pressed }) => [
-            s.featuredFooter,
-            { borderTopColor: p.line },
-            pressed && { opacity: 0.72 },
-          ]}
-        >
-          <View style={s.featuredFooterLeft}>
-            <Ionicons name="star-outline" size={15} color={p.primary} />
-            <SairaText
-              style={[s.featuredFooterLabel, { color: p.primary }]}
-              numberOfLines={1}
-            >
-              {state.featuredBadge
-                ? "Change featured badge"
-                : "Choose featured badge"}
-            </SairaText>
-          </View>
-          <Ionicons name="chevron-forward" size={15} color={p.primary} />
-        </Pressable>
-      </View>
+  const renderFeatured = () => {
+    const featured = state.featuredBadge;
+    const owned = Boolean(featured && matchesBadge(state.myBadges, featured));
+    return (
+      <>
+        <SectionTitle sairaOnly title="Featured badge" icon="star-outline" />
+        <SettingsGroup compact>
+          <Setting
+            sairaOnly
+            leading={
+              <View style={s.leadingBox}>
+                {featured ? (
+                  <BadgeArtwork
+                    badge={featured}
+                    size={32}
+                    isFeatured
+                    muted={!owned}
+                  />
+                ) : (
+                  <Ionicons name="trophy-outline" size={20} color={p.primary} />
+                )}
+              </View>
+            }
+            label={featured?.name || "No featured badge yet"}
+            sub={
+              featured?.description ||
+              "Pick an earned badge to show on your profile."
+            }
+            subNumberOfLines={2}
+            onPress={
+              featured
+                ? () => openBadgeDetail(featured.slug || featured._id || "")
+                : undefined
+            }
+            right={
+              featured ? (
+                <HeaderPill
+                  icon="sparkles-outline"
+                  label={getRarityToken(featured.rarity).label}
+                  color={p.primary}
+                />
+              ) : undefined
+            }
+          />
+          <Setting
+            sairaOnly
+            icon="swap-horizontal-outline"
+            label={featured ? "Change featured badge" : "Choose featured badge"}
+            onPress={() => router.push("/badges/featured")}
+            right={
+              <Ionicons name="chevron-forward" size={17} color={p.primary} />
+            }
+            last
+          />
+        </SettingsGroup>
+      </>
     );
   };
 
-  const renderToolbar = (showSortAndRarity: boolean) => (
-    <View style={{ gap: 10 }}>
-      <View style={s.toolbarRow}>
-        <View
-          style={[
-            s.searchBox,
-            { backgroundColor: p.surface, borderColor: p.line },
-          ]}
-        >
-          <Ionicons name="search-outline" size={18} color={p.muted} />
-          <SairaTextInput
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholder="Search by name or category"
-            placeholderTextColor={p.muted}
-            style={[s.searchInput, { color: p.text }]}
-            returnKeyType="search"
-            accessibilityLabel="Search badges"
-          />
-          {searchQuery ? (
-            <Pressable
-              onPress={() => setSearchQuery("")}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Clear search"
-            >
-              <Ionicons name="close-circle" size={18} color={p.muted} />
-            </Pressable>
-          ) : null}
-        </View>
+  const renderChip = (
+    key: string,
+    label: string,
+    active: boolean,
+    onPress: () => void,
+  ) => (
+    <Pressable
+      key={key}
+      onPress={onPress}
+      style={[s.sortChip, active && s.sortChipActive]}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+    >
+      <SairaText style={[s.sortChipText, active && s.sortChipTextActive]}>
+        {label}
+      </SairaText>
+    </Pressable>
+  );
 
-        {showSortAndRarity ? (
-          <Pressable
-            onPress={() => setShowFilters((v) => !v)}
-            accessibilityRole="button"
-            accessibilityLabel="Sort and filter"
-            accessibilityState={{ expanded: showFilters }}
-            style={[
-              s.filterButton,
-              {
-                backgroundColor: showFilters
-                  ? alpha(p.primary, 0.12)
-                  : p.surface,
-                borderColor: showFilters ? alpha(p.primary, 0.4) : p.line,
-              },
-            ]}
-          >
-            <Ionicons
-              name="options-outline"
-              size={19}
-              color={showFilters || activeFilterCount ? p.primary : p.text2}
-            />
-            {activeFilterCount > 0 ? (
-              <View style={[s.filterDot, { backgroundColor: p.primary }]}>
-                <SairaText style={[s.filterDotText, { color: p.onPrimary }]}>
-                  {activeFilterCount}
-                </SairaText>
-              </View>
-            ) : null}
-          </Pressable>
-        ) : null}
-      </View>
-
-      {showSortAndRarity && showFilters ? (
-        <View
-          style={[
-            s.filterPanel,
-            { backgroundColor: p.card, borderColor: p.line },
-          ]}
-        >
-          <View style={s.filterPanelHeader}>
-            <SairaText style={[s.filterGroupLabel, { color: p.text }]}>
-              Sort by
-            </SairaText>
-            {activeFilterCount > 0 ? (
-              <Pressable
-                onPress={resetFilters}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Reset sort and rarity"
-              >
-                <SairaText style={[s.resetText, { color: p.primary }]}>
-                  Reset
-                </SairaText>
-              </Pressable>
-            ) : null}
-          </View>
-          <View style={s.chipWrap}>
-            {SORT_OPTIONS.map((opt) => {
-              const active = sortBy === opt.value;
-              return (
-                <Pressable
-                  key={opt.value}
-                  onPress={() => setSortBy(opt.value)}
-                  style={[
-                    s.chip,
-                    {
-                      backgroundColor: active
-                        ? alpha(p.primary, 0.12)
-                        : p.surface,
-                      borderColor: active ? alpha(p.primary, 0.4) : p.line,
-                    },
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                >
-                  <SairaText
-                    style={[
-                      s.chipText,
-                      { color: active ? p.primary : p.text2 },
-                      active && { fontFamily: fonts.semiBold },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {opt.label}
-                  </SairaText>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <SairaText
-            style={[s.filterGroupLabel, { color: p.text, marginTop: 4 }]}
-          >
-            Rarity
-          </SairaText>
-          <View style={s.chipWrap}>
-            {RARITIES.map((rarity) => {
-              const active = rarityFilter === rarity;
-              const rt = getRarityToken(rarity);
-              const bg = active
-                ? p.isDarkBg
-                  ? rt.surfaceDark
-                  : rt.surfaceLight
-                : p.surface;
-              const border = active
-                ? p.isDarkBg
-                  ? rt.borderDark
-                  : rt.borderLight
-                : p.line;
-              const textColor = active
-                ? p.isDarkBg
-                  ? rt.textDark
-                  : rt.textLight
-                : p.text2;
-              return (
-                <Pressable
-                  key={rarity}
-                  onPress={() => setRarityFilter(active ? "all" : rarity)}
-                  style={[s.chip, { backgroundColor: bg, borderColor: border }]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                >
-                  <SairaText
-                    style={[
-                      s.chipText,
-                      { color: textColor },
-                      active && { fontFamily: fonts.semiBold },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {rt.label}
-                  </SairaText>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-      ) : null}
-
-      {categories.length > 1 ? (
+  const renderCategories = () =>
+    categories.length > 0 ? (
+      <>
+        <SectionTitle
+          sairaOnly
+          title="Categories"
+          icon="pricetags-outline"
+          hint={String(categories.length)}
+        />
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={s.chipScrollRow}
           keyboardShouldPersistTaps="handled"
         >
-          {categories.map(({ id: category, label }) => {
+          {["all", ...categories].map((category) => {
             const active = categoryFilter === category;
             return (
               <Pressable
                 key={category}
                 onPress={() => setCategoryFilter(category)}
-                style={[
-                  s.chip,
-                  {
-                    backgroundColor: active ? p.primary : p.card,
-                    borderColor: active ? p.primary : p.line,
-                  },
-                ]}
+                style={[s.filterChip, active && s.filterChipActive]}
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
               >
@@ -1365,84 +854,204 @@ export default function BadgesScreen() {
                   color={active ? p.onPrimary : p.primary}
                 />
                 <SairaText
-                  style={[
-                    s.chipText,
-                    { color: active ? p.onPrimary : p.text2 },
-                    active && { fontFamily: fonts.semiBold },
-                  ]}
-                  numberOfLines={1}
+                  style={[s.filterChipText, active && s.filterChipTextActive]}
                 >
-                  {label}
+                  {category === "all" ? "All" : formatCategoryLabel(category)}
                 </SairaText>
               </Pressable>
             );
           })}
         </ScrollView>
-      ) : null}
-    </View>
-  );
-
-  const renderErrorBlock = () =>
-    activeError ? (
-      <View style={{ gap: 8 }}>
-        <Banner
-          tone={hasInitialData ? "info" : "danger"}
-          sairaOnly
-          text={
-            hasInitialData
-              ? "Can't refresh right now. Showing your saved collection."
-              : activeError
-          }
-        />
-        <ActionButton
-          label="Try again"
-          icon="refresh-outline"
-          variant="ghost"
-          onPress={() => void refresh()}
-        />
-      </View>
+        <Gap size={10} />
+      </>
     ) : null;
 
+  const renderSearchAndFilters = (showSort: boolean) => (
+    <>
+      <View style={s.searchBox}>
+        <Ionicons name="search-outline" size={18} color={p.muted} />
+        <SairaTextInput
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          placeholder="Search badges by name or category"
+          placeholderTextColor={p.muted}
+          style={s.searchInput}
+          returnKeyType="search"
+          accessibilityLabel="Search badges"
+        />
+        {searchQuery ? (
+          <Pressable
+            onPress={() => setSearchQuery("")}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
+          >
+            <Ionicons name="close-circle" size={18} color={p.muted} />
+          </Pressable>
+        ) : null}
+      </View>
+
+      {showSort ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={s.chipScrollRow}
+          keyboardShouldPersistTaps="handled"
+        >
+          {SORT_OPTIONS.map((option) =>
+            renderChip(
+              option.value,
+              option.label,
+              sortBy === option.value,
+              () => setSortBy(option.value),
+            ),
+          )}
+        </ScrollView>
+      ) : null}
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={s.chipScrollRow}
+        keyboardShouldPersistTaps="handled"
+      >
+        {renderChip("all", "All rarities", rarityFilter === "all", () =>
+          setRarityFilter("all"),
+        )}
+        {RARITIES.map((rarity) =>
+          renderChip(
+            rarity,
+            getRarityToken(rarity).label,
+            rarityFilter === rarity,
+            () => setRarityFilter(rarity),
+          ),
+        )}
+      </ScrollView>
+    </>
+  );
+
   const renderBadgeHeader = () => (
-    <View style={s.listHeaderWrap}>
-      {renderErrorBlock()}
-
-      <OverviewCard
-        p={p}
-        s={s}
-        title="Collection complete"
-        percent={completion}
-        caption={
-          completion !== null
-            ? `${earnedCount} of ${total} badges unlocked`
-            : "Badge progress isn't available right now."
-        }
-        pointsLabel={pointsLabel}
-        streakLabel={streakLabel}
-        stats={[
-          { label: "Total", value: String(total), color: p.text },
-          { label: "Unlocked", value: String(earnedCount), color: p.online },
-          {
-            label: "In progress",
-            value: String(inProgressCount),
-            color: p.primary,
-          },
-          { label: "Locked", value: String(lockedCount), color: p.text2 },
-        ]}
-      />
-
-      {renderFeaturedCard()}
-
+    <View>
+      {renderError()}
+      {renderOverview()}
+      <Gap size={20} />
+      {renderFeatured()}
+      <Gap size={20} />
+      {renderCategories()}
       <SectionTitle
         sairaOnly
         title="Badge collection"
         icon="ribbon-outline"
         hint={`${activeBadgeList.length} ${activeBadgeList.length === 1 ? "badge" : "badges"}`}
       />
-
-      {renderToolbar(true)}
+      {renderSearchAndFilters(true)}
     </View>
   );
+
+  const renderBadgeCard = ({ badge, award }: BadgeGridEntry) => {
+    const achievement = achievementForBadge(badge);
+    const owned = Boolean(award || achievement?.isUnlocked);
+    const inProgress = !owned && hasProgress(badge);
+    const featured =
+      Boolean(award?.isFeatured) ||
+      Boolean(
+        state.featuredBadge &&
+        ((badge._id && state.featuredBadge._id === badge._id) ||
+          (badge.slug && state.featuredBadge.slug === badge.slug)),
+      );
+    const rarity = getRarityToken(badge.rarity);
+    const id = badge.slug || badge._id || "";
+
+    return (
+      <View
+        style={[
+          s.badgeCard,
+          { width: cardWidth },
+          featured && { borderColor: p.primary },
+        ]}
+      >
+        <Pressable
+          onPress={() => openBadgeDetail(id)}
+          style={[s.badgeCardBody, !owned && !inProgress && { opacity: 0.6 }]}
+          accessibilityRole="button"
+          accessibilityLabel={`${badge.name}, ${owned ? "unlocked" : inProgress ? "in progress" : "locked"}`}
+        >
+          <View style={s.badgeArtBox}>
+            <BadgeArtwork
+              badge={badge}
+              size={48}
+              muted={!owned && !inProgress}
+              inProgress={inProgress}
+              isFeatured={featured}
+            />
+          </View>
+
+          <SairaText style={s.badgeName} numberOfLines={1}>
+            {badge.name}
+          </SairaText>
+
+          <View style={s.metaRow}>
+            <Ionicons
+              name={
+                owned
+                  ? "star"
+                  : inProgress
+                    ? "trending-up-outline"
+                    : "lock-closed-outline"
+              }
+              size={12}
+              color={owned || inProgress ? p.primary : p.muted}
+            />
+            <SairaText style={s.metaText} numberOfLines={1}>
+              {inProgress && achievement
+                ? `${achievement.currentProgress}/${achievement.targetProgress}`
+                : `${getBadgePoints(badge)} pts`}
+            </SairaText>
+          </View>
+
+          <View
+            style={[
+              s.tagPill,
+              {
+                backgroundColor: p.isDarkBg
+                  ? rarity.surfaceDark
+                  : rarity.surfaceLight,
+              },
+            ]}
+          >
+            <SairaText
+              style={[
+                s.tagText,
+                { color: p.isDarkBg ? rarity.textDark : rarity.textLight },
+              ]}
+              numberOfLines={1}
+            >
+              {rarity.label}
+            </SairaText>
+          </View>
+        </Pressable>
+
+        {award && id ? (
+          <Pressable
+            onPress={() => void toggleFeatured(id, featured)}
+            disabled={Boolean(state.updatingFeatured)}
+            hitSlop={8}
+            style={s.featureBtn}
+            accessibilityRole="button"
+            accessibilityLabel={
+              featured ? "Remove featured badge" : "Set as featured badge"
+            }
+          >
+            <Ionicons
+              name={featured ? "star" : "star-outline"}
+              size={16}
+              color={featured ? p.primary : p.muted}
+            />
+          </Pressable>
+        ) : null}
+      </View>
+    );
+  };
 
   const renderAchievementSection = (
     title: string,
@@ -1452,7 +1061,7 @@ export default function BadgesScreen() {
     if (list.length === 0) return null;
     const visible = list.slice(0, MILESTONES_PER_SECTION);
     return (
-      <View style={{ gap: 10 }}>
+      <>
         <SectionTitle
           sairaOnly
           title={title}
@@ -1463,16 +1072,195 @@ export default function BadgesScreen() {
               : String(list.length)
           }
         />
-        {visible.map((achievement) => (
-          <MilestonePreviewCard
-            key={achievement._id || achievement.slug}
-            achievement={achievement}
-            p={p}
-            s={s}
-            onPress={() => openBadgeDetail(achievement.slug || achievement._id)}
+        <SettingsGroup compact>
+          {visible.map((achievement, index) => {
+            const target = Math.max(1, achievement.targetProgress || 1);
+            const current = achievement.isUnlocked
+              ? target
+              : Math.max(0, achievement.currentProgress || 0);
+            const percent = clampPercent(
+              achievement.isUnlocked
+                ? 100
+                : (achievement.percentage ??
+                    Math.round((current / target) * 100)),
+            );
+            const coins = Number(achievement.rewards?.coins || 0);
+            const color = achievement.isUnlocked
+              ? p.online
+              : current > 0
+                ? p.primary
+                : p.muted;
+            return (
+              <Setting
+                key={achievement._id || achievement.slug}
+                sairaOnly
+                leading={
+                  <View style={s.leadingBox}>
+                    <BadgeArtwork
+                      badge={achievement}
+                      size={32}
+                      muted={!achievement.isUnlocked && current <= 0}
+                      inProgress={!achievement.isUnlocked && current > 0}
+                      isFeatured={Boolean(achievement.isFeatured)}
+                    />
+                  </View>
+                }
+                label={achievement.name}
+                sub={`${current}/${target} · ${coins > 0 ? `+${coins} coins` : `+${getBadgePoints(achievement)} pts`}`}
+                onPress={() =>
+                  openBadgeDetail(achievement.slug || achievement._id)
+                }
+                right={
+                  <HeaderPill
+                    icon={
+                      achievement.isUnlocked
+                        ? "checkmark-circle-outline"
+                        : "analytics-outline"
+                    }
+                    label={`${Math.round(percent)}%`}
+                    color={color}
+                  />
+                }
+                last={index === visible.length - 1}
+              >
+                {renderProgressBar(percent, color)}
+              </Setting>
+            );
+          })}
+        </SettingsGroup>
+        <Gap size={20} />
+      </>
+    );
+  };
+
+  const renderAchievements = () => {
+    if (state.loadingAchievements && achievementsTotal === 0) {
+      return <AchievementListSkeleton p={p} />;
+    }
+    if (achievementsTotal === 0) {
+      return (
+        <SettingsGroup compact>
+          <Setting
+            sairaOnly
+            icon="trophy-outline"
+            label="Achievements unavailable"
+            sub={
+              state.errors.achievements ||
+              "Achievement progress isn't available yet."
+            }
+            onPress={() => void refresh()}
+            right={
+              <Ionicons name="refresh-outline" size={17} color={p.primary} />
+            }
+            last
           />
-        ))}
-      </View>
+        </SettingsGroup>
+      );
+    }
+    const noMatches =
+      inProgressAchievements.length === 0 &&
+      completedAchievements.length === 0 &&
+      lockedAchievements.length === 0;
+
+    return (
+      <>
+        <SectionTitle
+          sairaOnly
+          title="Achievements overview"
+          icon="trophy-outline"
+          hint={`${achievementsTotal} milestones`}
+        />
+        <SettingsGroup compact>
+          <Setting
+            sairaOnly
+            icon="pie-chart-outline"
+            label="Achievements complete"
+            sub={`${achievementsDone} of ${achievementsTotal} milestones completed`}
+            right={
+              <HeaderPill
+                icon="analytics-outline"
+                label={`${achievementCompletion ?? 0}%`}
+                color={p.primary}
+              />
+            }
+          >
+            {renderProgressBar(achievementCompletion ?? 0, p.primary)}
+          </Setting>
+          <Setting
+            sairaOnly
+            icon="trending-up-outline"
+            label="In progress"
+            right={
+              <HeaderPill
+                icon="time-outline"
+                label={String(achievementsActive)}
+                color={p.primary}
+              />
+            }
+          />
+          <Setting
+            sairaOnly
+            icon="lock-closed-outline"
+            label="Not started"
+            right={
+              <HeaderPill
+                icon="remove-circle-outline"
+                label={String(
+                  Math.max(
+                    0,
+                    achievementsTotal - achievementsDone - achievementsActive,
+                  ),
+                )}
+                color={p.muted}
+              />
+            }
+            last
+          />
+        </SettingsGroup>
+
+        <Gap size={20} />
+        {renderCategories()}
+        {renderSearchAndFilters(false)}
+
+        {noMatches ? (
+          <>
+            <SettingsGroup compact>
+              <Setting
+                sairaOnly
+                icon="search-outline"
+                label="No achievements found"
+                sub="Try a different search, category or rarity."
+                last
+              />
+            </SettingsGroup>
+            <Gap size={20} />
+          </>
+        ) : (
+          <>
+            {renderAchievementSection(
+              "In progress",
+              "trending-up-outline",
+              inProgressAchievements,
+            )}
+            {renderAchievementSection(
+              "Completed",
+              "checkmark-circle-outline",
+              completedAchievements,
+            )}
+            {renderAchievementSection(
+              "Not started",
+              "lock-closed-outline",
+              lockedAchievements,
+            )}
+          </>
+        )}
+
+        <ActionButton
+          label={`View all ${achievementsTotal} achievements`}
+          icon="trophy-outline"
+          onPress={() => router.push("/wallet/achievements" as never)}
+        />
+      </>
     );
   };
 
@@ -1491,11 +1279,6 @@ export default function BadgesScreen() {
             ? "Choose an earned badge to feature it here."
             : "No badges match your filters.";
 
-  const noAchievementMatches =
-    inProgressAchievements.length === 0 &&
-    completedAchievements.length === 0 &&
-    lockedAchievements.length === 0;
-
   /* --------------------------------- render --------------------------------- */
 
   return (
@@ -1505,7 +1288,7 @@ export default function BadgesScreen() {
       <ScreenHeader
         sairaOnly
         icon="ribbon-outline"
-        title="Badges & achievements"
+        title="Badges & Achievements"
         subtitle="Your collection and milestones"
         onBack={goBack}
         right={
@@ -1523,105 +1306,55 @@ export default function BadgesScreen() {
         }
       />
 
-      {/* TAB BAR */}
       <View
-        style={[
-          s.tabBarWrap,
-          { backgroundColor: p.bg, borderBottomColor: p.line },
-        ]}
+        style={s.tabBarWrap}
+        onLayout={(event) => {
+          tabViewportWidthRef.current = event.nativeEvent.layout.width;
+        }}
       >
-        <View
-          style={s.tabViewport}
-          onLayout={(event) => {
-            tabViewportWidthRef.current = event.nativeEvent.layout.width;
-          }}
+        <ScrollView
+          ref={tabScrollRef}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={s.tabBarRow}
         >
-          <ScrollView
-            ref={tabScrollRef}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={s.tabBarRow}
-          >
-            {navigationTabs.map((item) => {
-              const active = tab === item.key;
-              return (
-                <Pressable
-                  key={item.key}
-                  onPress={() => selectTab(item.key)}
-                  onLayout={(event) => {
-                    tabLayoutsRef.current[item.key] = {
-                      x: event.nativeEvent.layout.x,
-                      width: event.nativeEvent.layout.width,
-                    };
-                  }}
+          {navigationTabs.map((item) => {
+            const active = tab === item.key;
+            return (
+              <Pressable
+                key={item.key}
+                onPress={() => selectTab(item.key)}
+                onLayout={(event) => {
+                  tabLayoutsRef.current[item.key] = {
+                    x: event.nativeEvent.layout.x,
+                    width: event.nativeEvent.layout.width,
+                  };
+                }}
+                style={[s.tabItem, active && s.tabItemActive]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+              >
+                <Ionicons
+                  name={item.icon}
+                  size={15}
+                  color={active ? p.text : p.muted}
+                />
+                <SairaText
                   style={[
-                    s.tabItem,
-                    {
-                      backgroundColor: active
-                        ? alpha(p.primary, 0.12)
-                        : p.surface,
-                      borderColor: active ? alpha(p.primary, 0.4) : p.line,
-                    },
+                    s.tabItemText,
+                    active && { color: p.text, fontFamily: fonts.semiBold },
                   ]}
-                  accessibilityRole="tab"
-                  accessibilityLabel={item.label}
-                  accessibilityState={{ selected: active }}
+                  numberOfLines={1}
                 >
-                  <Ionicons
-                    name={item.icon}
-                    size={14}
-                    color={active ? p.primary : p.muted}
-                  />
-                  <SairaText
-                    style={[
-                      s.tabItemText,
-                      { color: active ? p.text : p.muted },
-                      active && { fontFamily: fonts.semiBold },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {item.label}
-                  </SairaText>
-                  {item.count != null ? (
-                    <View
-                      style={[
-                        s.tabCount,
-                        {
-                          backgroundColor: active
-                            ? alpha(p.primary, 0.18)
-                            : p.line,
-                        },
-                      ]}
-                    >
-                      <SairaText
-                        style={[
-                          s.tabCountText,
-                          { color: active ? p.primary : p.muted },
-                        ]}
-                      >
-                        {item.count}
-                      </SairaText>
-                    </View>
-                  ) : null}
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        </View>
+                  {item.label}
+                </SairaText>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
       </View>
 
-      {isInitialLoading ? (
-        <ScrollView
-          contentContainerStyle={[
-            settingsStyles.content,
-            s.compactContent,
-            { paddingBottom: contentBottomPad },
-          ]}
-          showsVerticalScrollIndicator={false}
-        >
-          <BadgesOverviewSkeleton p={p} cardWidth={cardWidth} />
-        </ScrollView>
-      ) : tab === "achievements" ? (
+      {isInitialLoading || tab === "achievements" ? (
         <ScrollView
           contentContainerStyle={[
             settingsStyles.content,
@@ -1631,129 +1364,25 @@ export default function BadgesScreen() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {activeError ? (
-            <View style={{ marginBottom: 14, gap: 8 }}>
-              <Banner tone="danger" sairaOnly text={activeError} />
-              <ActionButton
-                label="Try again"
-                icon="refresh-outline"
-                variant="ghost"
-                onPress={() => void refresh()}
-              />
-            </View>
-          ) : null}
-
-          {state.loadingAchievements && state.achievements.length === 0 ? (
-            <View style={{ gap: 14 }}>
-              <AchievementCardsSkeleton p={p} cardWidth={cardWidth} count={4} />
-            </View>
-          ) : state.achievements.length > 0 ? (
-            <View style={{ gap: 16 }}>
-              <OverviewCard
-                p={p}
-                s={s}
-                title="Achievements complete"
-                percent={achievementCompletion}
-                caption={`${achievementsDone} of ${achievementsTotal} milestones completed`}
-                pointsLabel={pointsLabel}
-                streakLabel={null}
-                stats={[
-                  {
-                    label: "Completed",
-                    value: String(achievementsDone),
-                    color: p.online,
-                  },
-                  {
-                    label: "In progress",
-                    value: String(achievementsActive),
-                    color: p.primary,
-                  },
-                  {
-                    label: "Not started",
-                    value: String(
-                      Math.max(
-                        0,
-                        achievementsTotal -
-                          achievementsDone -
-                          achievementsActive,
-                      ),
-                    ),
-                    color: p.text2,
-                  },
-                ]}
-              />
-
-              {renderToolbar(false)}
-
-              {noAchievementMatches ? (
-                <SettingsGroup compact>
-                  <Setting
-                    sairaOnly
-                    icon="search-outline"
-                    label="No achievements found"
-                    sub="Try a different search or category."
-                    last
-                  />
-                </SettingsGroup>
-              ) : (
-                <>
-                  {renderAchievementSection(
-                    "In progress",
-                    "trending-up-outline",
-                    inProgressAchievements,
-                  )}
-                  {renderAchievementSection(
-                    "Completed",
-                    "checkmark-circle-outline",
-                    completedAchievements,
-                  )}
-                  {renderAchievementSection(
-                    "Not started",
-                    "lock-closed-outline",
-                    lockedAchievements,
-                  )}
-                </>
-              )}
-
-              <ActionButton
-                label={`View all ${state.achievements.length} achievements`}
-                icon="trophy-outline"
-                onPress={() => router.push("/wallet/achievements" as never)}
-              />
-            </View>
+          {isInitialLoading ? (
+            <BadgesOverviewSkeleton p={p} cardWidth={cardWidth} />
           ) : (
-            <SettingsGroup compact>
-              <Setting
-                sairaOnly
-                icon="trophy-outline"
-                label="Achievements unavailable"
-                sub={
-                  state.errors.achievements ||
-                  "Achievement progress isn't available yet."
-                }
-                onPress={() => void refresh()}
-                right={
-                  <Ionicons
-                    name="refresh-outline"
-                    size={17}
-                    color={p.primary}
-                  />
-                }
-                last
-              />
-            </SettingsGroup>
+            <>
+              {renderError()}
+              {renderAchievements()}
+            </>
           )}
         </ScrollView>
       ) : (
         <FlatList
-          key="badges-grid-2col"
+          key={`badges-cols-${numColumns}`}
           data={isTabLoading ? [] : activeBadgeList}
           keyExtractor={(item, index) =>
             String(
               item.award?._id || item.badge._id || item.badge.slug || index,
             )
           }
-          numColumns={2}
+          numColumns={numColumns}
           columnWrapperStyle={s.gridRow}
           contentContainerStyle={[
             settingsStyles.content,
@@ -1763,45 +1392,10 @@ export default function BadgesScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={renderBadgeHeader()}
-          renderItem={({ item }) => {
-            const resolvedAward =
-              item.award ?? findAwardForBadge(earnedList, item.badge);
-            const ach = achievementForBadge(item.badge);
-            const owned = Boolean(resolvedAward || ach?.isUnlocked);
-            const earnedDate = formatEarnedDate(resolvedAward?.unlockedAt);
-            const featured =
-              Boolean(resolvedAward?.isFeatured) ||
-              (Boolean(state.featuredBadge) &&
-                (state.featuredBadge?._id === item.badge._id ||
-                  state.featuredBadge?.slug === item.badge.slug));
-            const progressText =
-              !owned && ach && ach.targetProgress > 1
-                ? `${ach.currentProgress}/${ach.targetProgress}`
-                : null;
-
-            return (
-              <BadgeCollectionCard
-                badge={item.badge}
-                owned={owned}
-                width={cardWidth}
-                layout="grid"
-                earnedDate={earnedDate}
-                progressText={progressText}
-                progressPercentage={ach?.percentage || 0}
-                featured={featured}
-                onPress={() =>
-                  openBadgeDetail(
-                    item.badge.slug || item.badge._id || "unknown",
-                  )
-                }
-                onToggleFeatured={resolvedAward ? toggleFeatured : undefined}
-                updatingFeatured={state.updatingFeatured}
-              />
-            );
-          }}
+          renderItem={({ item }) => renderBadgeCard(item)}
           ListEmptyComponent={
             isTabLoading ? (
-              <BadgeGridSkeleton p={p} cardWidth={cardWidth} count={4} />
+              renderSkeletonGrid()
             ) : (
               <SettingsGroup compact>
                 <Setting
@@ -1848,215 +1442,103 @@ export default function BadgesScreen() {
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Styles                                                                     */
+/*  Styles (mirrors the Gift Store)                                            */
 /* -------------------------------------------------------------------------- */
 
 function makeStyles(p: UiPalette) {
   return StyleSheet.create({
-    compactContent: { paddingTop: 14 },
-    listHeaderWrap: { gap: 14, marginBottom: 14 },
-
-    /* tab bar */
+    compactContent: { paddingTop: 12 },
     tabBarWrap: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
-      paddingLeft: 16,
-      paddingRight: 16,
+      paddingHorizontal: 16,
       paddingTop: 10,
-      paddingBottom: 10,
-      borderBottomWidth: StyleSheet.hairlineWidth,
+      paddingBottom: 6,
+      backgroundColor: p.bg,
     },
-    tabViewport: { flex: 1, minWidth: 0 },
     tabBarRow: {
+      flexGrow: 1,
       flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
+      padding: 3,
+      borderRadius: RADIUS.global,
+      backgroundColor: p.surface,
+      borderWidth: 1,
+      borderColor: p.line,
+      gap: 4,
     },
     tabItem: {
+      flexGrow: 1,
       flexShrink: 0,
-      height: 38,
-      borderRadius: RADIUS.full,
-      borderWidth: 1,
+      minWidth: 68,
+      height: 36,
+      borderRadius: RADIUS.global,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
-      gap: 6,
-      paddingHorizontal: 13,
+      gap: 5,
+      paddingHorizontal: 10,
+    },
+    tabItemActive: {
+      backgroundColor: p.card,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: p.line,
     },
     tabItemText: {
       fontFamily: fonts.medium,
-      fontSize: 12.5,
-      lineHeight: 16,
-      includeFontPadding: false,
-    },
-    tabCount: {
-      minWidth: 20,
-      height: 18,
-      borderRadius: RADIUS.full,
-      paddingHorizontal: 6,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    tabCountText: {
-      fontFamily: fonts.semiBold,
-      fontSize: 10.5,
-      lineHeight: 13,
-      includeFontPadding: false,
-    },
-
-    /* generic card */
-    card: {
-      borderRadius: RADIUS.global,
-      borderWidth: 1,
-      padding: 14,
-      gap: 12,
-    },
-
-    /* overview */
-    overviewTop: {
-      flexDirection: "row",
-      alignItems: "flex-end",
-      justifyContent: "space-between",
-      gap: 10,
-    },
-    overviewTitle: {
-      fontFamily: fonts.medium,
-      fontSize: 12.5,
-      lineHeight: 16,
-      includeFontPadding: false,
-    },
-    overviewPercent: {
-      fontFamily: fonts.bold,
-      fontSize: 34,
-      lineHeight: 40,
-      includeFontPadding: false,
-    },
-    overviewPills: {
-      alignItems: "flex-end",
-      gap: 6,
-    },
-    infoPill: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 5,
-      paddingHorizontal: 9,
-      paddingVertical: 4,
-      borderRadius: RADIUS.full,
-      borderWidth: StyleSheet.hairlineWidth,
-    },
-    infoPillText: {
-      fontFamily: fonts.semiBold,
-      fontSize: 11.5,
-      lineHeight: 15,
-      includeFontPadding: false,
-    },
-    progressTrack: {
-      height: 7,
-      borderRadius: RADIUS.full,
-      overflow: "hidden",
-    },
-    progressFill: {
-      height: "100%",
-      borderRadius: RADIUS.full,
-    },
-    progressCaption: {
-      fontFamily: fonts.regular,
-      fontSize: 11.5,
-      lineHeight: 15,
-      includeFontPadding: false,
-      marginTop: -4,
-    },
-    statsRow: {
-      flexDirection: "row",
-      borderTopWidth: StyleSheet.hairlineWidth,
-      paddingTop: 12,
-    },
-    statCell: {
-      flex: 1,
-      alignItems: "center",
-      gap: 2,
-      paddingHorizontal: 6,
-    },
-    statValue: {
-      fontFamily: fonts.bold,
-      fontSize: 19,
-      lineHeight: 24,
-      includeFontPadding: false,
-    },
-    statLabel: {
-      fontFamily: fonts.medium,
-      fontSize: 11,
-      lineHeight: 14,
-      includeFontPadding: false,
-    },
-
-    /* featured */
-    featuredRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-    },
-    featuredArt: {
-      width: 64,
-      height: 64,
-      borderRadius: RADIUS.global,
-      borderWidth: 1,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    featuredTextCol: { flex: 1, minWidth: 0, gap: 2 },
-    featuredMetaRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      flexWrap: "wrap",
-      gap: 5,
-    },
-    featuredLabel: {
-      fontFamily: fonts.semiBold,
-      fontSize: 11.5,
-      lineHeight: 15,
-      includeFontPadding: false,
-    },
-    featuredName: {
-      fontFamily: fonts.semiBold,
-      fontSize: 16,
-      lineHeight: 21,
-      includeFontPadding: false,
-    },
-    featuredDesc: {
-      fontFamily: fonts.regular,
       fontSize: 12,
       lineHeight: 16,
+      color: p.muted,
       includeFontPadding: false,
     },
-    featuredFooter: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      paddingTop: 12,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      minHeight: 36,
-    },
-    featuredFooterLeft: {
+    retryWrap: { marginTop: 8 },
+    chipScrollRow: { gap: 8, paddingBottom: 10 },
+    filterChip: {
+      minHeight: 38,
+      paddingHorizontal: 12,
+      borderRadius: RADIUS.global,
+      borderWidth: 1,
+      borderColor: p.line,
+      backgroundColor: p.card,
       flexDirection: "row",
       alignItems: "center",
       gap: 6,
     },
-    featuredFooterLabel: {
-      fontFamily: fonts.semiBold,
-      fontSize: 12.5,
+    filterChipActive: {
+      backgroundColor: p.primary,
+      borderColor: p.primary,
+    },
+    filterChipText: {
+      fontFamily: fonts.medium,
+      fontSize: 12,
+      color: p.text2,
       includeFontPadding: false,
     },
-
-    /* toolbar */
-    toolbarRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
+    filterChipTextActive: {
+      color: p.onPrimary,
+      fontFamily: fonts.semiBold,
+    },
+    sortChip: {
+      minHeight: 34,
+      paddingHorizontal: 12,
+      borderRadius: RADIUS.global,
+      borderWidth: 1,
+      borderColor: p.line,
+      backgroundColor: p.surface,
+      justifyContent: "center",
+    },
+    sortChipActive: {
+      backgroundColor: p.primary,
+      borderColor: p.primary,
+    },
+    sortChipText: {
+      fontFamily: fonts.medium,
+      fontSize: 11.5,
+      color: p.text2,
+      includeFontPadding: false,
+    },
+    sortChipTextActive: {
+      color: p.onPrimary,
+      fontFamily: fonts.semiBold,
     },
     searchBox: {
-      flex: 1,
       minHeight: 44,
       flexDirection: "row",
       alignItems: "center",
@@ -2064,164 +1546,75 @@ function makeStyles(p: UiPalette) {
       paddingHorizontal: 12,
       borderRadius: RADIUS.global,
       borderWidth: 1,
+      borderColor: p.line,
+      backgroundColor: p.surface,
+      marginBottom: 10,
     },
     searchInput: {
       flex: 1,
       fontFamily: fonts.regular,
       fontSize: 13.5,
+      color: p.text,
       paddingVertical: 8,
     },
-    filterButton: {
-      width: 44,
-      height: 44,
+    gridRow: { gap: 10, marginBottom: 10 },
+    badgeCard: {
       borderRadius: RADIUS.global,
       borderWidth: 1,
-      alignItems: "center",
-      justifyContent: "center",
+      borderColor: p.line,
+      backgroundColor: p.card,
+      padding: 10,
+      position: "relative",
     },
-    filterDot: {
-      position: "absolute",
-      top: -5,
-      right: -5,
-      minWidth: 18,
-      height: 18,
-      borderRadius: RADIUS.full,
-      paddingHorizontal: 4,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    filterDotText: {
-      fontFamily: fonts.bold,
-      fontSize: 10,
-      lineHeight: 13,
-      includeFontPadding: false,
-    },
-    filterPanel: {
+    badgeCardBody: { alignItems: "center", gap: 5 },
+    badgeArtBox: {
+      width: 60,
+      height: 60,
       borderRadius: RADIUS.global,
-      borderWidth: 1,
-      padding: 12,
-      gap: 10,
-    },
-    filterPanelHeader: {
-      flexDirection: "row",
+      backgroundColor: p.surface,
       alignItems: "center",
-      justifyContent: "space-between",
+      justifyContent: "center",
+      marginTop: 4,
     },
-    filterGroupLabel: {
+    badgeName: {
       fontFamily: fonts.semiBold,
       fontSize: 12.5,
-      lineHeight: 16,
-      includeFontPadding: false,
+      lineHeight: 17,
+      color: p.text,
+      textAlign: "center",
+      width: "100%",
     },
-    resetText: {
-      fontFamily: fonts.semiBold,
-      fontSize: 12,
-      includeFontPadding: false,
-    },
-    chipWrap: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: 8,
-    },
-    chipScrollRow: {
-      gap: 8,
+    metaRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+    metaText: { fontFamily: fonts.bold, fontSize: 12, color: p.primary },
+    tagPill: {
+      paddingHorizontal: 7,
       paddingVertical: 2,
-    },
-    chip: {
-      minHeight: 34,
-      paddingHorizontal: 12,
       borderRadius: RADIUS.full,
-      borderWidth: 1,
-      flexDirection: "row",
+    },
+    tagText: { fontFamily: fonts.semiBold, fontSize: 10, lineHeight: 14 },
+    featureBtn: {
+      position: "absolute",
+      top: 6,
+      right: 6,
+      padding: 4,
+      borderRadius: RADIUS.full,
+      backgroundColor: p.surface,
+    },
+    leadingBox: {
+      width: 40,
+      height: 40,
+      borderRadius: RADIUS.global,
+      backgroundColor: p.surface,
       alignItems: "center",
       justifyContent: "center",
-      gap: 6,
     },
-    chipText: {
-      fontFamily: fonts.medium,
-      fontSize: 12,
-      lineHeight: 16,
-      includeFontPadding: false,
-    },
-
-    /* grid */
-    gridRow: {
-      gap: 10,
-      marginBottom: 10,
-    },
-
-    /* chips on cards */
-    miniChip: {
+    progressTrack: {
+      height: 6,
+      marginTop: 10,
       borderRadius: RADIUS.full,
-      borderWidth: StyleSheet.hairlineWidth,
-      paddingHorizontal: 8,
-      paddingVertical: 2,
+      backgroundColor: p.line,
+      overflow: "hidden",
     },
-    miniChipText: {
-      fontFamily: fonts.semiBold,
-      fontSize: 10,
-      lineHeight: 13,
-      includeFontPadding: false,
-    },
-
-    /* milestones */
-    milestoneCard: {
-      borderRadius: RADIUS.global,
-      borderWidth: 1,
-      padding: 14,
-      gap: 11,
-    },
-    milestoneTop: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-    },
-    milestoneHeaderRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: 8,
-    },
-    milestoneTitle: {
-      flex: 1,
-      minWidth: 0,
-      fontFamily: fonts.semiBold,
-      fontSize: 14,
-      lineHeight: 18,
-      includeFontPadding: false,
-    },
-    milestoneDesc: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      lineHeight: 16,
-      includeFontPadding: false,
-    },
-    statusInline: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 4,
-    },
-    statusInlineText: {
-      fontFamily: fonts.semiBold,
-      fontSize: 11,
-      lineHeight: 14,
-      includeFontPadding: false,
-    },
-    milestoneProgressRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 10,
-    },
-    milestoneCount: {
-      fontFamily: fonts.semiBold,
-      fontSize: 11.5,
-      lineHeight: 15,
-      includeFontPadding: false,
-    },
-    milestoneChips: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: 6,
-    },
+    progressFill: { height: "100%", borderRadius: RADIUS.full },
   });
 }

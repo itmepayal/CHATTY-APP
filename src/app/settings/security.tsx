@@ -1,4 +1,5 @@
 import { RADIUS } from "../../theme/radius";
+import { getBottomContentPadding } from "../../theme/layout";
 import { SairaText } from "../../components/ui/SairaText";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -10,7 +11,10 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -101,6 +105,7 @@ export default function Security() {
   const stackTrustedDeviceActions = windowWidth < 360;
   const router = useRouter();
   const p = usePalette();
+  const insets = useSafeAreaInsets();
   const s = useSettingsStyles();
   const tfState = useTwoFactorState();
   const go = (path: string) => router.push(path as never);
@@ -139,10 +144,14 @@ export default function Security() {
   const [e2eeError, setE2eeError] = useState<string | undefined>();
   const [recoveryInput, setRecoveryInput] = useState("");
   const [e2eeBusy, setE2eeBusy] = useState(false);
-  const [registeredDevices, setRegisteredDevices] = useState<DeviceRecord[]>([]);
+  const [registeredDevices, setRegisteredDevices] = useState<DeviceRecord[]>(
+    [],
+  );
   const [renamingDeviceId, setRenamingDeviceId] = useState<string | null>(null);
   const [renameDeviceInput, setRenameDeviceInput] = useState("");
-  const [deviceActionBusyId, setDeviceActionBusyId] = useState<string | null>(null);
+  const [deviceActionBusyId, setDeviceActionBusyId] = useState<string | null>(
+    null,
+  );
 
   const isDevBuild = typeof __DEV__ !== "undefined" && __DEV__;
 
@@ -208,7 +217,9 @@ export default function Security() {
       const localFp = formatShortFingerprint(localPubJwk) || null;
       const serverFp = formatShortFingerprint(serverPubJwk) || null;
       const keysMatch = Boolean(
-        localPubJwk && serverPubJwk && publicKeysMatch(localPubJwk, serverPubJwk),
+        localPubJwk &&
+        serverPubJwk &&
+        publicKeysMatch(localPubJwk, serverPubJwk),
       );
       const serverCheckFailed =
         mobileE2EEManager.serverKeyState === "verification_failed" ||
@@ -267,7 +278,8 @@ export default function Security() {
         mobileE2EEManager.status === E2EE_STATUS.READY
           ? "Ready"
           : mobileE2EEManager.status === E2EE_STATUS.ERROR ||
-              mobileE2EEManager.status === E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE ||
+              mobileE2EEManager.status ===
+                E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE ||
               mobileE2EEManager.status === E2EE_STATUS.RESTORE_REQUIRED
             ? "Error"
             : "Initializing";
@@ -484,7 +496,9 @@ export default function Security() {
     try {
       await revokeDeviceApi(deviceId);
       clearDeviceCache();
-      setE2eeFeedback("Device access revoked. Future encrypted messages exclude it.");
+      setE2eeFeedback(
+        "Device access revoked. Future encrypted messages exclude it.",
+      );
       await loadE2eeDiagnostics();
     } catch (e: unknown) {
       setE2eeError(apiErrorMessage(e, "Failed to revoke device."));
@@ -497,7 +511,9 @@ export default function Security() {
   const cryptoFallbackActive = isInsecureDevFallbackActive();
   const isMissingSecureCrypto =
     (e2eeStatus === E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE &&
-      (cryptoDiag.nativeModuleMissing || !cryptoDiag.available || cryptoFallbackActive)) ||
+      (cryptoDiag.nativeModuleMissing ||
+        !cryptoDiag.available ||
+        cryptoFallbackActive)) ||
     (e2eeStatus !== E2EE_STATUS.READY && cryptoFallbackActive);
   const isSecureStorageUnavailable =
     mobileE2EEManager.lastErrorCode === SECURE_STORAGE_UNAVAILABLE_CODE ||
@@ -570,7 +586,11 @@ export default function Security() {
       />
 
       <ScrollView
-        contentContainerStyle={[s.content, localStyles.compactContent]}
+        contentContainerStyle={[
+          s.content,
+          localStyles.compactContent,
+          { paddingBottom: getBottomContentPadding(insets.bottom, 24, 28) },
+        ]}
         showsVerticalScrollIndicator={false}
       >
         {loadingStatus && twoFA === null ? (
@@ -791,19 +811,18 @@ export default function Security() {
         )}
         {!isMissingSecureCrypto && isSecureStorageUnavailable && (
           <>
-            <Banner
-              tone="danger"
-              text={SECURE_STORAGE_UNAVAILABLE_UI_MSG}
-            />
+            <Banner tone="danger" text={SECURE_STORAGE_UNAVAILABLE_UI_MSG} />
             <Gap size={20} />
           </>
         )}
-        {!!e2eeError && !isMissingSecureCrypto && !isSecureStorageUnavailable && (
-          <>
-            <Banner tone="danger" text={e2eeError} />
-            <Gap size={20} />
-          </>
-        )}
+        {!!e2eeError &&
+          !isMissingSecureCrypto &&
+          !isSecureStorageUnavailable && (
+            <>
+              <Banner tone="danger" text={e2eeError} />
+              <Gap size={20} />
+            </>
+          )}
         {!!e2eeFeedback && (
           <>
             <Banner tone="success" text={e2eeFeedback} />
@@ -820,7 +839,8 @@ export default function Security() {
                 : isSecureStorageUnavailable
                   ? SECURE_STORAGE_UNAVAILABLE_UI_MSG
                   : e2eeStatus === E2EE_STATUS.ERROR_CRYPTO_UNAVAILABLE
-                    ? technicalError || "Cryptographic self-test failed on this device"
+                    ? technicalError ||
+                      "Cryptographic self-test failed on this device"
                     : e2eeStatus === E2EE_STATUS.READY
                       ? e2eeDiag?.keysMatch
                         ? "Verified · Device keys are active and synced"
@@ -828,7 +848,8 @@ export default function Security() {
                       : e2eeStatus === E2EE_STATUS.RESTORE_REQUIRED
                         ? "Link from another device or enter your recovery key"
                         : e2eeStatus === E2EE_STATUS.ERROR
-                          ? technicalError || "Encryption encountered an error on this device"
+                          ? technicalError ||
+                            "Encryption encountered an error on this device"
                           : "Initializing encryption on this device"
             }
             right={
@@ -872,398 +893,6 @@ export default function Security() {
                 onPress={handleRetryInit}
               />
             </View>
-          )}
-          {!isMissingSecureCrypto && (
-            <>
-              <NavRow
-                icon="phone-portrait-outline"
-                label="Trusted devices"
-                sub="View and manage approved phones and browsers"
-                onPress={() => go("/settings/trusted-devices")}
-              />
-              {e2eeStatus === E2EE_STATUS.RESTORE_REQUIRED ? (
-                <View
-                  style={[
-                    localStyles.e2eeFormWrap,
-                    {
-                      borderTopWidth: StyleSheet.hairlineWidth,
-                      borderTopColor: p.line,
-                    },
-                  ]}
-                >
-                  <Field
-                    label="Use saved backup phrase"
-                    placeholder="Enter backup phrase"
-                    value={recoveryInput}
-                    onChangeText={setRecoveryInput}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                  />
-                  <ActionButton
-                    label="Restore access"
-                    icon="key-outline"
-                    variant="ghost"
-                    disabled={!recoveryInput.trim() || e2eeBusy}
-                    loading={e2eeBusy}
-                    onPress={handleRestoreFromRecovery}
-                  />
-                </View>
-              ) : null}
-            </>
-          )}
-          <Pressable
-            onPress={() => setDetailsExpanded((v) => !v)}
-            accessibilityRole="button"
-            accessibilityLabel="Toggle encryption technical details"
-            style={[
-              localStyles.detailsToggleRow,
-              {
-                borderTopWidth: StyleSheet.hairlineWidth,
-                borderTopColor: p.line,
-              },
-            ]}
-          >
-            <SairaText
-              style={[localStyles.detailsToggleText, { color: p.muted }]}
-            >
-              Details
-            </SairaText>
-            <Ionicons
-              name={detailsExpanded ? "chevron-up" : "chevron-down"}
-              size={16}
-              color={p.muted}
-            />
-          </Pressable>
-          {detailsExpanded && (
-            <View
-              style={[
-                localStyles.detailsBody,
-                {
-                  borderTopWidth: StyleSheet.hairlineWidth,
-                  borderTopColor: p.line,
-                },
-              ]}
-            >
-              <SairaText style={[localStyles.detailsLine, { color: p.muted }]}>
-                Overall E2EE: {e2eeDiag?.overallLabel || e2eeDisplay.label} ({e2eeStatus} / {e2eeDiag?.lifecycleState || mobileE2EEManager.lifecycleState})
-              </SairaText>
-              <SairaText style={[localStyles.detailsLine, { color: p.muted }]}>
-                Crypto provider: {e2eeDiag?.cryptoProviderLabel || (cryptoDiag.available ? "Available" : cryptoDiag.nativeModuleMissing ? "Unavailable" : "Initialization failed")} ({cryptoDiag.csprngSource} · {cryptoDiag.runtimeEnvironment})
-                {cryptoDiag.nativeModuleMissing ? " · native ExpoCrypto missing" : ""}
-              </SairaText>
-              <SairaText style={[localStyles.detailsLine, { color: p.muted }]}>
-                Secure storage: {e2eeDiag?.secureStorageLabel || "Unavailable"} · Local key: {e2eeDiag?.localKeyLabel || "Missing"}
-              </SairaText>
-              {!!e2eeDiag && (
-                <>
-                  <SairaText
-                    style={[localStyles.detailsLine, { color: p.muted }]}
-                  >
-                    Device ID: {e2eeDiag.deviceId.slice(0, 8)}…
-                  </SairaText>
-                  <SairaText
-                    style={[localStyles.detailsLine, { color: p.muted }]}
-                  >
-                    Local fingerprint:{" "}
-                    {e2eeDiag.localFingerprint ||
-                      `Unavailable (${e2eeDiag.localUnavailableReason || "uninitialized"})`}{" "}
-                    · Server key: {e2eeDiag.serverKeyStatusLabel} (
-                    {e2eeDiag.keysMatch ? "Match" : e2eeDiag.serverChecked ? "Mismatch" : "Pending"})
-                  </SairaText>
-                </>
-              )}
-              {!!technicalError && (
-                <SairaText style={[localStyles.detailsLine, { color: DANGER }]}>
-                  {e2eeDiag?.lastErrorCode
-                    ? `[${e2eeDiag.lastErrorCode}] `
-                    : ""}
-                  {technicalError}
-                </SairaText>
-              )}
-            </View>
-          )}
-        </SettingsGroup>
-
-        {isDevBuild && (
-          <>
-            <Gap size={20} />
-            <SectionTitle title="E2EE Diagnostics (Dev)" icon="bug-outline" />
-            <SettingsGroup compact>
-              <Setting
-                icon="hardware-chip-outline"
-                label="Device ID"
-                sub={e2eeDiag?.deviceId || "Loading..."}
-              />
-              <Setting
-                icon="shield-outline"
-                label="Crypto provider"
-                sub={
-                  e2eeDiag?.cryptoProviderLabel ||
-                  (cryptoDiag.available
-                    ? "Available"
-                    : cryptoDiag.nativeModuleMissing
-                      ? "Unavailable"
-                      : "Initialization failed")
-                }
-              />
-              <Setting
-                icon="lock-closed-outline"
-                label="Secure storage"
-                sub={e2eeDiag?.secureStorageLabel || "Unavailable"}
-              />
-              <Setting
-                icon="key-outline"
-                label="Local key"
-                sub={e2eeDiag?.localKeyLabel || "Missing"}
-              />
-              <Setting
-                icon="finger-print-outline"
-                label="Local key fingerprint"
-                sub={
-                  e2eeDiag?.localFingerprint ||
-                  `Unavailable (${e2eeDiag?.localUnavailableReason || "initializing"})`
-                }
-              />
-              <Setting
-                icon="cloud-outline"
-                label="Server key fingerprint"
-                sub={e2eeDiag?.serverKeyStatusLabel || "Checking..."}
-                right={
-                  e2eeDiag ? (
-                    <StatusIndicator
-                      icon={
-                        e2eeDiag.keysMatch
-                          ? "checkmark-circle"
-                          : "alert-circle"
-                      }
-                      color={e2eeDiag.keysMatch ? p.online : WARN}
-                      label={
-                        e2eeDiag.keysMatch
-                          ? "Fingerprints match"
-                          : "Fingerprints do not match"
-                      }
-                    />
-                  ) : undefined
-                }
-              />
-              <Setting
-                icon="pulse-outline"
-                label="Manager status"
-                sub={`${e2eeDisplay.label}${e2eeDiag?.revoked ? " · REVOKED" : ""}${e2eeDiag?.lastError ? ` · ${e2eeDiag.lastError}` : ""}`}
-                last
-              />
-            </SettingsGroup>
-            <View style={localStyles.retryWrap}>
-              <ActionButton
-                label={resyncingKeys ? "Re-syncing keys..." : "Re-sync keys"}
-                icon="sync-outline"
-                loading={resyncingKeys}
-                onPress={handleResyncKeys}
-              />
-            </View>
-          </>
-        )}
-
-        <Gap size={20} />
-        <SectionTitle
-          title="Trusted encryption devices"
-          icon="hardware-chip-outline"
-          hint={
-            registeredDevices.length > 0
-              ? `${registeredDevices.length} active`
-              : undefined
-          }
-        />
-        <SettingsGroup compact>
-          {registeredDevices.length === 0 ? (
-            <Setting
-              icon="phone-portrait-outline"
-              label="No registered devices loaded"
-              sub="Device registry refreshes automatically when encryption is active."
-              last
-            />
-          ) : (
-            registeredDevices.map((dev, index) => {
-              const isCurrent = dev.deviceId === e2eeDiag?.deviceId;
-              const isLast = index === registeredDevices.length - 1;
-              const isEditing = renamingDeviceId === dev.deviceId;
-              const isBusy = deviceActionBusyId === dev.deviceId;
-              const lastActiveLabel = isCurrent
-                ? "Active now"
-                : dev.lastActiveAt
-                  ? `Active ${new Date(dev.lastActiveAt).toLocaleDateString()}`
-                  : "Previously active";
-              const platformLabel = dev.platform
-                ? String(dev.platform).toUpperCase()
-                : "UNKNOWN";
-              const subText = `${platformLabel} · ${dev.isRevoked ? "Revoked" : "Verified"} · ${lastActiveLabel}`;
-              return (
-                <View key={dev.deviceId}>
-                  <Setting
-                    icon={
-                      dev.platform === "web"
-                        ? "globe-outline"
-                        : "phone-portrait-outline"
-                    }
-                    label={
-                      isCurrent
-                        ? `${dev.deviceName || "This Device"} (Current)`
-                        : dev.deviceName || dev.deviceId
-                    }
-                    sub={subText}
-                    right={
-                      <HeaderPill
-                        icon={
-                          dev.isRevoked
-                            ? "close-circle-outline"
-                            : "checkmark-circle-outline"
-                        }
-                        label={dev.isRevoked ? "Revoked" : "Trusted"}
-                        color={dev.isRevoked ? DANGER : SUCCESS}
-                      />
-                    }
-                    last={isLast || !dev.isRevoked}
-                  />
-                  {!dev.isRevoked && (
-                    <View
-                      style={[
-                        localStyles.e2eeFormWrap,
-                        !isLast && {
-                          borderBottomWidth: StyleSheet.hairlineWidth,
-                          borderBottomColor: p.line,
-                        },
-                      ]}
-                    >
-                      {isEditing ? (
-                        <View style={{ gap: 8 }}>
-                          <Field
-                            label="Device name"
-                            placeholder="Enter device display name"
-                            value={renameDeviceInput}
-                            onChangeText={setRenameDeviceInput}
-                          />
-                          <View style={{ flexDirection: "row", gap: 8 }}>
-                            <View style={{ flex: 1 }}>
-                              <ActionButton
-                                label="Save name"
-                                icon="checkmark-outline"
-                                loading={isBusy}
-                                disabled={!renameDeviceInput.trim() || isBusy}
-                                onPress={() => handleRenameDevice(dev.deviceId)}
-                              />
-                            </View>
-                            <View style={{ flex: 1 }}>
-                              <ActionButton
-                                label="Cancel"
-                                icon="close-outline"
-                                variant="ghost"
-                                onPress={() => {
-                                  setRenamingDeviceId(null);
-                                  setRenameDeviceInput("");
-                                }}
-                              />
-                            </View>
-                          </View>
-                        </View>
-                      ) : (
-                        <View
-                          style={[
-                            localStyles.trustedDeviceActionRow,
-                            stackTrustedDeviceActions &&
-                              localStyles.trustedDeviceActionColumn,
-                          ]}
-                        >
-                          <View
-                            style={
-                              stackTrustedDeviceActions
-                                ? localStyles.trustedDeviceActionFullWidth
-                                : localStyles.trustedDeviceActionColumnItem
-                            }
-                          >
-                            <Pressable
-                              accessibilityRole="button"
-                              accessibilityState={{ disabled: isBusy }}
-                              disabled={isBusy}
-                              onPress={() => {
-                                setRenamingDeviceId(dev.deviceId);
-                                setRenameDeviceInput(dev.deviceName || "");
-                              }}
-                              style={({ pressed }) => [
-                                localStyles.trustedDeviceAction,
-                                {
-                                  backgroundColor: p.surface,
-                                  borderColor: p.line,
-                                  opacity: isBusy ? 0.5 : pressed ? 0.78 : 1,
-                                },
-                              ]}
-                            >
-                              <Ionicons
-                                name="create-outline"
-                                size={16}
-                                color={p.text}
-                              />
-                              <SairaText
-                                style={[
-                                  localStyles.trustedDeviceActionLabel,
-                                  { color: p.text },
-                                ]}
-                              >
-                                Rename
-                              </SairaText>
-                            </Pressable>
-                          </View>
-                          {!isCurrent && (
-                            <View
-                              style={
-                                stackTrustedDeviceActions
-                                  ? localStyles.trustedDeviceActionFullWidth
-                                  : localStyles.trustedDeviceActionColumnItem
-                              }
-                            >
-                              <Pressable
-                                accessibilityRole="button"
-                                accessibilityState={{ disabled: isBusy, busy: isBusy }}
-                                disabled={isBusy}
-                                onPress={() => handleRevokeTrustedDevice(dev.deviceId)}
-                                style={({ pressed }) => [
-                                  localStyles.trustedDeviceAction,
-                                  {
-                                    backgroundColor: DANGER,
-                                    borderColor: DANGER,
-                                    opacity: isBusy ? 0.7 : pressed ? 0.86 : 1,
-                                  },
-                                ]}
-                              >
-                                {isBusy ? (
-                                  <ActivityIndicator
-                                    size="small"
-                                    color={p.onDanger}
-                                  />
-                                ) : (
-                                  <Ionicons
-                                    name="trash-outline"
-                                    size={16}
-                                    color={p.onDanger}
-                                  />
-                                )}
-                                <SairaText
-                                  style={[
-                                    localStyles.trustedDeviceActionLabel,
-                                    { color: p.onDanger },
-                                  ]}
-                                >
-                                  Revoke
-                                </SairaText>
-                              </Pressable>
-                            </View>
-                          )}
-                        </View>
-                      )}
-                    </View>
-                  )}
-                </View>
-              );
-            })
           )}
         </SettingsGroup>
 

@@ -47,6 +47,7 @@ import { useToast } from "../hooks/useToast";
 import type { GroupSummary } from "../lib/api/groups.api";
 import { getAvatarTint } from "../lib/contacts/contactHelpers";
 import { groupsStore } from "../lib/groups/groupsStore";
+import { useAppearancePreferences } from "../lib/appearance/appearancePreferencesStore";
 import { useNotificationUnreadCount } from "../lib/notifications/notificationStore";
 import { alpha } from "../theme/theme";
 
@@ -54,6 +55,7 @@ const TABS = ["All", "Unread", "Archived"] as const;
 type GroupTab = (typeof TABS)[number];
 
 export default function Groups() {
+  const appearance = useAppearancePreferences();
   const router = useRouter();
   const toast = useToast();
   const go = useCallback(
@@ -345,6 +347,7 @@ export default function Groups() {
               });
           const timeLabel = formatMessageTime(
             item.lastMessageAt || item.updatedAt || item.createdAt,
+            appearance.timeFormat,
           );
 
           return (

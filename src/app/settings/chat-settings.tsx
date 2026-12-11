@@ -1,11 +1,8 @@
-import { RADIUS } from "../../theme/radius";
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   View,
@@ -13,11 +10,13 @@ import {
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { SairaText } from "../../components/ui/SairaText";
 import { usePalette } from "../../components/ui";
-import { alpha } from "../../theme/theme";
+import GiftStoreDialog, {
+  type GiftDialogConfig,
+} from "../../components/gifts/GiftStoreDialog";
 import {
   ActionButton,
+  Banner,
   Gap,
   HeaderPill,
   ScreenHeader,
@@ -27,6 +26,7 @@ import {
   ToggleRow,
   useSettingsStyles,
 } from "../../components/settings/settings";
+import ChatPreferencesSkeleton from "../../components/settings/ChatPreferencesSkeleton";
 import { type ChatPreferences } from "../../lib/api/chatPreferences.api";
 import {
   chatPreferencesStore,
@@ -63,6 +63,7 @@ export default function ChatSettingsScreen() {
   const p = usePalette();
   const s = useSettingsStyles();
   const state = useChatPreferences();
+  const [dialog, setDialog] = useState<GiftDialogConfig | null>(null);
   const dirty =
     state.draft.enterToSend !== state.original.enterToSend ||
     state.draft.largeEmoji !== state.original.largeEmoji ||
@@ -73,24 +74,35 @@ export default function ChatSettingsScreen() {
   }, []);
 
   const reset = () =>
-    Alert.alert(
-      "Reset chat settings?",
-      "Restore the default values for all chat preferences? You can review them before saving.",
-      [
-        { text: "Cancel", style: "cancel" },
+    setDialog({
+      title: "Reset chat settings?",
+      message:
+        "Restore the default values for all chat preferences? You can review them before saving.",
+      tone: "confirm",
+      actions: [
+        { label: "Cancel", kind: "secondary" },
         {
-          text: "Reset",
-          style: "destructive",
+          label: "Reset",
           onPress: () => chatPreferencesStore.resetDraft(),
         },
       ],
-    );
+    });
 
   const save = async () => {
     if (!state.loaded) return;
     const saved = await chatPreferencesStore.save();
-    if (saved) Alert.alert("Saved", "Your chat preferences have been updated.");
+    if (saved) {
+      setDialog({
+        title: "Preferences saved",
+        message: "Your chat preferences have been updated.",
+        tone: "success",
+      });
+    }
   };
+
+  if (!state.loaded && !state.error) {
+    return <ChatPreferencesSkeleton />;
+  }
 
   return (
     <View style={[s.safe, { backgroundColor: p.bg }]}>
@@ -102,7 +114,7 @@ export default function ChatSettingsScreen() {
         >
           <ScreenHeader
             icon="chatbubble-ellipses"
-            title="Chat"
+            title="Chat Preferences"
             subtitle="Manage how messages look and behave"
             right={
               <HeaderPill
@@ -115,140 +127,113 @@ export default function ChatSettingsScreen() {
           />
           <ScrollView
             style={{ flex: 1 }}
-            contentContainerStyle={s.content}
+            contentContainerStyle={[s.content, s.contentCompact]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                refreshing={state.loading && state.loaded}
+                onRefresh={() => void chatPreferencesStore.load()}
+                tintColor={p.primary}
+                colors={[p.primary]}
+              />
+            }
           >
-            <View style={styles.sectionHeading}>
-              <SectionTitle
-                title="Message composer & reading"
-                icon="chatbubble-ellipses-outline"
-              />
-              <View
-                style={[
-                  styles.unsaved,
-                  {
-                    backgroundColor: alpha(dirty ? p.primary : p.online, 0.12),
-                  },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.dot,
-                    { backgroundColor: dirty ? p.primary : p.online },
-                  ]}
+            {state.loaded ? (
+              <>
+                <View style={styles.sectionHeading}>
+                  <SectionTitle
+                    title="Message composer & reading"
+                    icon="chatbubble-ellipses-outline"
+                    hint={dirty ? "Unsaved changes" : "All changes saved"}
+                    sairaOnly
+                  />
+                </View>
+                <SettingsGroup compact>
+                  {PREFS.slice(0, 2).map((item, index) => (
+                    <ToggleRow
+                      key={item.key}
+                      icon={item.icon}
+                      label={item.title}
+                      sub={item.detail}
+                      value={state.draft[item.key]}
+                      disabled={state.saving}
+                      onValueChange={(value) =>
+                        chatPreferencesStore.set(item.key, value)
+                      }
+                      last={index === 1}
+                    />
+                  ))}
+                </SettingsGroup>
+
+                <Gap size={20} />
+                <SectionTitle
+                  title="Message behavior"
+                  icon="options-outline"
+                  sairaOnly
                 />
-                <SairaText
-                  style={{ color: dirty ? p.primary : p.online, fontSize: 11 }}
-                >
-                  {dirty ? "Unsaved changes" : "All changes saved"}
-                </SairaText>
-              </View>
-            </View>
-
-            <SettingsGroup>
-              {PREFS.slice(0, 2).map((item, index) => (
-                <ToggleRow
-                  key={item.key}
-                  icon={item.icon}
-                  label={item.title}
-                  sub={item.detail}
-                  value={state.draft[item.key]}
-                  disabled={!state.loaded || state.saving}
-                  onValueChange={(value) =>
-                    chatPreferencesStore.set(item.key, value)
-                  }
-                  last={index === 1}
+                <SettingsGroup compact>
+                  <ToggleRow
+                    icon={PREFS[2].icon}
+                    label={PREFS[2].title}
+                    sub={PREFS[2].detail}
+                    value={state.draft[PREFS[2].key]}
+                    disabled={state.saving}
+                    onValueChange={(value) =>
+                      chatPreferencesStore.set(PREFS[2].key, value)
+                    }
+                    last
+                  />
+                </SettingsGroup>
+              </>
+            ) : (
+              <View style={styles.errorState}>
+                <Banner
+                  tone="danger"
+                  text={state.error ?? "Could not load chat preferences."}
+                  sairaOnly
                 />
-              ))}
-            </SettingsGroup>
-
-            <Gap />
-            <SectionTitle title="Message behavior" icon="options-outline" />
-            <SettingsGroup>
-              <ToggleRow
-                icon={PREFS[2].icon}
-                label={PREFS[2].title}
-                sub={PREFS[2].detail}
-                value={state.draft[PREFS[2].key]}
-                disabled={!state.loaded || state.saving}
-                onValueChange={(value) =>
-                  chatPreferencesStore.set(PREFS[2].key, value)
-                }
-                last
-              />
-            </SettingsGroup>
-
-            {state.loading && (
-              <View style={styles.loadingStatus}>
-                <ActivityIndicator color={p.primary} />
-                <SairaText style={{ color: p.muted, fontSize: 12 }}>
-                  Loading your preferences…
-                </SairaText>
+                <ActionButton
+                  label="Try again"
+                  icon="refresh"
+                  onPress={() => void chatPreferencesStore.load()}
+                  flex={1}
+                />
               </View>
             )}
-            {state.error && (
-              <View style={styles.errorRow}>
-                <SairaText
-                  accessibilityRole="alert"
-                  style={{ color: p.danger, flex: 1 }}
-                >
-                  {state.error}
-                </SairaText>
-                {!state.loaded && (
-                  <Pressable
-                    onPress={() => void chatPreferencesStore.load()}
-                    accessibilityRole="button"
-                  >
-                    <SairaText style={{ color: p.primary }}>Retry</SairaText>
-                  </Pressable>
-                )}
+            {state.loaded && state.error ? (
+              <View style={styles.saveError}>
+                <Banner tone="danger" text={state.error} sairaOnly />
               </View>
-            )}
+            ) : null}
           </ScrollView>
-          <SettingsFooter>
-            <ActionButton
-              label="Reset defaults"
-              onPress={reset}
-              variant="ghost"
-              flex={1}
-            />
-            <ActionButton
-              label="Save changes"
-              onPress={() => void save()}
-              icon="checkmark"
-              loading={state.saving}
-              disabled={!dirty || state.saving || !state.loaded}
-              flex={1}
-            />
-          </SettingsFooter>
+          {state.loaded ? (
+            <SettingsFooter>
+              <ActionButton
+                label="Reset defaults"
+                onPress={reset}
+                variant="ghost"
+                flex={1}
+              />
+              <ActionButton
+                label="Save changes"
+                onPress={() => void save()}
+                icon="checkmark"
+                loading={state.saving}
+                disabled={!dirty || state.saving || !state.loaded}
+                flex={1}
+              />
+            </SettingsFooter>
+          ) : null}
         </KeyboardAvoidingView>
       </SafeAreaView>
+      <GiftStoreDialog config={dialog} onDismiss={() => setDialog(null)} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  sectionHeading: { gap: 6, marginBottom: 14 },
-  unsaved: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    borderRadius: RADIUS.global,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-  },
-  dot: { width: 7, height: 7, borderRadius: RADIUS.full },
-  loadingStatus: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    marginTop: 12,
-  },
-  errorRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    marginTop: 10,
-  },
+  sectionHeading: { marginBottom: 12 },
+  errorState: { gap: 14 },
+  saveError: { marginTop: 14 },
 });

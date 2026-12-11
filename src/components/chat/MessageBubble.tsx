@@ -76,6 +76,7 @@ type Props<T extends BubbleMessage = ChatMessage> = {
   onLinkOrRestoreKeys?: () => void;
   expandedMessageIds?: ReadonlySet<string>;
   onToggleExpandedMessage?: (messageId: string) => void;
+  maxTextLines?: number;
 };
 
 const SERVER_ORIGIN = BASE_URL.replace(/\/api\/v1\/?$/, "");
@@ -189,16 +190,20 @@ function ExpandableMessageText({
   query,
   textColor,
   highlightBg,
+  fontSize,
   expanded: controlledExpanded,
   onToggleExpanded,
+  maxLines = MAX_MESSAGE_LINES,
 }: {
   messageId: string;
   text: string;
   query?: string;
   textColor: string;
   highlightBg: string;
+  fontSize: number;
   expanded?: boolean;
   onToggleExpanded?: () => void;
+  maxLines?: number;
 }) {
   const [localExpanded, setLocalExpanded] = useState(false);
   const expanded = controlledExpanded ?? localExpanded;
@@ -207,16 +212,15 @@ function ExpandableMessageText({
 
   const handleTextLayout = useCallback(
     (event: TextLayoutEvent) => {
-      const hasMoreThanFiveLines =
-        event.nativeEvent.lines.length > MAX_MESSAGE_LINES;
-      const nextKey = `${messageId}:${text.length}:${hasMoreThanFiveLines}`;
+      const hasMoreThanMaxLines = event.nativeEvent.lines.length > maxLines;
+      const nextKey = `${messageId}:${text.length}:${fontSize}:${maxLines}:${hasMoreThanMaxLines}`;
       if (measuredKey.current === nextKey) return;
       measuredKey.current = nextKey;
       setNeedsExpansion((current) =>
-        current === hasMoreThanFiveLines ? current : hasMoreThanFiveLines,
+        current === hasMoreThanMaxLines ? current : hasMoreThanMaxLines,
       );
     },
-    [messageId, text.length],
+    [fontSize, maxLines, messageId, text.length],
   );
 
   const cleanQ = query?.trim();
@@ -236,9 +240,10 @@ function ExpandableMessageText({
   return (
     <View style={s.expandableTextWrap}>
       <SairaText
-        style={[s.bodyText, { color: textColor }]}
-        numberOfLines={needsExpansion && !expanded ? MAX_MESSAGE_LINES : undefined}
+        style={[s.bodyText, s.constrainedMessageText, { color: textColor, fontSize, lineHeight: fontSize + 6 }]}
+        numberOfLines={needsExpansion && !expanded ? maxLines : undefined}
         ellipsizeMode="tail"
+        textBreakStrategy="highQuality"
       >
         {content}
       </SairaText>
@@ -282,9 +287,10 @@ function ExpandableMessageText({
         accessible={false}
         importantForAccessibility="no-hide-descendants"
         pointerEvents="none"
-        numberOfLines={MAX_MESSAGE_LINES + 1}
+        numberOfLines={maxLines + 1}
         onTextLayout={handleTextLayout}
-        style={[s.bodyText, s.measureMessageText, { color: textColor }]}
+        textBreakStrategy="highQuality"
+        style={[s.bodyText, s.constrainedMessageText, s.measureMessageText, { color: textColor, fontSize, lineHeight: fontSize + 6 }]}
       >
         {content}
       </SairaText>
@@ -328,6 +334,7 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
   onLinkOrRestoreKeys,
   expandedMessageIds,
   onToggleExpandedMessage,
+  maxTextLines,
 }: Props<T>) {
   const router = useRouter();
   const swipeRef = useRef<SwipeableMethods | null>(null);
@@ -379,18 +386,20 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
     );
   }
 
+  const contourRadius = tokens.bubbleContourRadius;
+  const messageFontSize = tokens.messageFontSize;
   const cornerRadii = isMine
     ? {
-        borderTopLeftRadius: RADIUS.global,
-        borderBottomLeftRadius: RADIUS.global,
-        borderTopRightRadius: RADIUS.global,
-        borderBottomRightRadius: RADIUS.global,
+        borderTopLeftRadius: contourRadius,
+        borderBottomLeftRadius: contourRadius,
+        borderTopRightRadius: contourRadius,
+        borderBottomRightRadius: contourRadius,
       }
     : {
-        borderTopRightRadius: RADIUS.global,
-        borderBottomRightRadius: RADIUS.global,
-        borderTopLeftRadius: RADIUS.global,
-        borderBottomLeftRadius: RADIUS.global,
+        borderTopRightRadius: contourRadius,
+        borderBottomRightRadius: contourRadius,
+        borderTopLeftRadius: contourRadius,
+        borderBottomLeftRadius: contourRadius,
       };
 
   const renderContent = () => {
@@ -720,10 +729,12 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
             query={searchQuery}
             textColor={textColor}
             highlightBg={tokens.highlightBg}
+            fontSize={messageFontSize}
             expanded={expandedMessageIds?.has(String(message.id))}
             onToggleExpanded={onToggleExpandedMessage
               ? () => onToggleExpandedMessage(String(message.id))
               : undefined}
+            maxLines={maxTextLines}
           />
         )}
 
@@ -841,7 +852,7 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
       style={[
         s.row,
         (isMine !== I18nManager.isRTL) ? s.rowRight : s.rowLeft,
-        { marginTop: groupedTop ? 2 : 8 },
+        { marginTop: groupedTop ? 2 : tokens.messageGroupGap },
         isHighlighted && {
           backgroundColor: alpha(tokens.primary, 0.12),
           borderRadius: RADIUS.global,
@@ -896,11 +907,13 @@ function MessageBubbleInner<T extends BubbleMessage = ChatMessage>({
               <Ionicons name="star" size={11} color="#F59E0B" />
             )}
             {message.isEdited && !message.isDeleted && (
-              <SairaText style={[s.metaLabel, { color: subColor }]}>Edited</SairaText>
+            <SairaText style={[s.metaLabel, { color: subColor }]}>Edited</SairaText>
             )}
-            <SairaText style={[s.metaLabel, { color: subColor }]}>
-              {footerMetaLabel || formatMessageTime(message.createdAt)}
-            </SairaText>
+            {(footerMetaLabel || tokens.showTimestamps) && (
+              <SairaText style={[s.metaLabel, { color: subColor }]}>
+                {footerMetaLabel || formatMessageTime(message.createdAt, tokens.timeFormat)}
+              </SairaText>
+            )}
             {statusIcon ? (
               <Ionicons name={statusIcon} size={12.5} color={subColor} />
             ) : (
@@ -1017,6 +1030,12 @@ const s = StyleSheet.create({
   },
   expandableTextWrap: {
     position: "relative",
+    maxWidth: "100%",
+    flexShrink: 1,
+  },
+  constrainedMessageText: {
+    maxWidth: "100%",
+    flexShrink: 1,
   },
   measureMessageText: {
     position: "absolute",

@@ -15,7 +15,7 @@ import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { BadgeArtwork } from "../../components/badges/BadgeArtwork";
-import { AchievementCardsSkeleton } from "../../components/badges/BadgeSkeletons";
+import { AchievementsScreenSkeleton } from "../../components/badges/BadgeSkeletons";
 import {
   formatCategoryLabel,
   getBadgePoints,
@@ -111,6 +111,10 @@ export default function WalletAchievementsScreen() {
   );
 
   const all = state.achievements;
+  const isInitialLoading =
+    state.loadingAchievements &&
+    all.length === 0 &&
+    !state.errors.achievements;
   const unlocked = all.filter((item) => item.isUnlocked).length;
   const inProgress = all.filter(
     (item) => progressFor(item).status === "in_progress",
@@ -580,27 +584,37 @@ export default function WalletAchievementsScreen() {
         }
       />
 
-      <FlatList
-        key="achievements-grid-2col"
-        data={state.loadingAchievements && all.length === 0 ? [] : visible}
-        keyExtractor={(item, index) =>
-          String(item._id || item.slug || index)
-        }
-        numColumns={2}
-        columnWrapperStyle={ui.gridRow}
-        contentContainerStyle={[
-          s.content,
-          ui.content,
-          { paddingBottom: contentBottomPad },
-        ]}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        ListHeaderComponent={renderAchievementHeader()}
-        renderItem={renderAchievementCard}
-        ListEmptyComponent={
-          state.loadingAchievements && all.length === 0 ? (
-            <AchievementCardsSkeleton p={p} cardWidth={cardWidth} count={6} />
-          ) : (
+      {isInitialLoading ? (
+        <ScrollView
+          contentContainerStyle={[
+            s.content,
+            ui.content,
+            { paddingBottom: contentBottomPad },
+          ]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          <AchievementsScreenSkeleton p={p} cardWidth={cardWidth} count={6} />
+        </ScrollView>
+      ) : (
+        <FlatList
+          key="achievements-grid-2col"
+          data={visible}
+          keyExtractor={(item, index) =>
+            String(item._id || item.slug || index)
+          }
+          numColumns={2}
+          columnWrapperStyle={ui.gridRow}
+          contentContainerStyle={[
+            s.content,
+            ui.content,
+            { paddingBottom: contentBottomPad },
+          ]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          ListHeaderComponent={renderAchievementHeader()}
+          renderItem={renderAchievementCard}
+          ListEmptyComponent={
             <SettingsGroup compact>
               <Setting
                 sairaOnly
@@ -634,10 +648,10 @@ export default function WalletAchievementsScreen() {
                 last
               />
             </SettingsGroup>
-          )
-        }
-        ListFooterComponent={<Gap size={8} />}
-      />
+          }
+          ListFooterComponent={<Gap size={8} />}
+        />
+      )}
     </SafeAreaView>
   );
 }

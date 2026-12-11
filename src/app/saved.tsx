@@ -7,7 +7,21 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  KeyboardAvoidingView,
+  Modal,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { Image } from "expo-image";
 import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
@@ -24,6 +38,7 @@ import {
   SheetAction,
 } from "../components/ui";
 import { ChatHeader } from "../components/chat/ChatHeader";
+import { E2EEInfoBanner } from "../components/security/E2EEInfoBanner";
 import { ChatConversationSkeleton } from "../components/chat/ChatSkeleton";
 import { Composer } from "../components/chat/Composer";
 import { DateSeparator } from "../components/chat/DateSeparator";
@@ -93,7 +108,9 @@ export default function SavedMessagesScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchInput, setSearchInput] = useState(filters.searchQuery || "");
   const [organizeOpen, setOrganizeOpen] = useState(false);
-  const [actionEntry, setActionEntry] = useState<SavedTimelineEntry | null>(null);
+  const [actionEntry, setActionEntry] = useState<SavedTimelineEntry | null>(
+    null,
+  );
   const [editingEntry, setEditingEntry] = useState<ChatMessage | null>(null);
   const [editingSavedRecord, setEditingSavedRecord] =
     useState<SavedMessageRecord | null>(null);
@@ -104,7 +121,9 @@ export default function SavedMessagesScreen() {
     useState<SavedMessageRecord | null>(null);
   const [previewImageUri, setPreviewImageUri] = useState<string | null>(null);
   const [showScrollFab, setShowScrollFab] = useState(false);
-  const [expandedMessageIds, setExpandedMessageIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [expandedMessageIds, setExpandedMessageIds] = useState<
+    ReadonlySet<string>
+  >(() => new Set());
   const toggleExpandedMessage = useCallback((messageId: string) => {
     setExpandedMessageIds((current) => {
       const next = new Set(current);
@@ -253,11 +272,11 @@ export default function SavedMessagesScreen() {
 
   const hasActiveFilters = Boolean(
     filters.chatType !== "all" ||
-      filters.category !== "All" ||
-      filters.folder !== "All" ||
-      filters.tag ||
-      filters.pinnedOnly ||
-      filters.searchQuery,
+    filters.category !== "All" ||
+    filters.folder !== "All" ||
+    filters.tag ||
+    filters.pinnedOnly ||
+    filters.searchQuery,
   );
 
   const headerSubtitle = useMemo(() => {
@@ -378,25 +397,22 @@ export default function SavedMessagesScreen() {
       } catch (err: any) {
         const msg = err?.message || "Failed to save personal note";
         if (err?.status === 409 || err?.code === "CONFLICT") {
-          const existingNote = items.find((i) => i?.chatType === "note") ?? null;
-          Alert.alert(
-            "Existing Personal Note",
-            msg,
-            [
-              { text: "Close", style: "cancel" },
-              ...(existingNote
-                ? [
-                    {
-                      text: "Edit Note",
-                      onPress: () => {
-                        setSheetTargetItem(existingNote);
-                        setEditorMode("edit");
-                      },
+          const existingNote =
+            items.find((i) => i?.chatType === "note") ?? null;
+          Alert.alert("Existing Personal Note", msg, [
+            { text: "Close", style: "cancel" },
+            ...(existingNote
+              ? [
+                  {
+                    text: "Edit Note",
+                    onPress: () => {
+                      setSheetTargetItem(existingNote);
+                      setEditorMode("edit");
                     },
-                  ]
-                : []),
-            ],
-          );
+                  },
+                ]
+              : []),
+          ]);
           return;
         }
         toast.error(msg);
@@ -475,11 +491,20 @@ export default function SavedMessagesScreen() {
             onRetrySend={noopVoid}
             expandedMessageIds={expandedMessageIds}
             onToggleExpandedMessage={toggleExpandedMessage}
+            maxTextLines={3}
           />
         </View>
       );
     },
-    [currentUserId, invertedEntries, searchInput, searchOpen, tokens, expandedMessageIds, toggleExpandedMessage],
+    [
+      currentUserId,
+      invertedEntries,
+      searchInput,
+      searchOpen,
+      tokens,
+      expandedMessageIds,
+      toggleExpandedMessage,
+    ],
   );
 
   return (
@@ -516,6 +541,8 @@ export default function SavedMessagesScreen() {
           </>
         }
       />
+
+      <E2EEInfoBanner />
 
       {searchOpen && (
         <View
@@ -637,7 +664,9 @@ export default function SavedMessagesScreen() {
                     {loadingMore ? (
                       <ActivityIndicator size="small" color={tokens.primary} />
                     ) : (
-                      <SairaText style={[s.loadMoreText, { color: tokens.primary }]}>
+                      <SairaText
+                        style={[s.loadMoreText, { color: tokens.primary }]}
+                      >
                         Load older saved items
                       </SairaText>
                     )}
@@ -648,31 +677,31 @@ export default function SavedMessagesScreen() {
               showsVerticalScrollIndicator={false}
               contentContainerStyle={s.listContent}
               ListEmptyComponent={
-                  <EmptyState
-                    icon="bookmark-outline"
-                    title={
-                      hasActiveFilters
-                        ? "No matching saved messages"
-                        : "Your personal message space"
-                    }
-                    subtitle={
-                      hasActiveFilters
-                        ? "Try clearing filters or searching with different keywords."
-                        : "Save important chat messages or write quick personal notes right here."
-                    }
-                    action={
-                      hasActiveFilters ? (
-                        <PrimaryButton
-                          label="Clear Filters"
-                          icon="refresh"
-                          onPress={() => {
-                            setSearchInput("");
-                            resetFilters();
-                          }}
-                        />
-                      ) : undefined
-                    }
-                  />
+                <EmptyState
+                  icon="bookmark-outline"
+                  title={
+                    hasActiveFilters
+                      ? "No matching saved messages"
+                      : "Your personal message space"
+                  }
+                  subtitle={
+                    hasActiveFilters
+                      ? "Try clearing filters or searching with different keywords."
+                      : "Save important chat messages or write quick personal notes right here."
+                  }
+                  action={
+                    hasActiveFilters ? (
+                      <PrimaryButton
+                        label="Clear Filters"
+                        icon="refresh"
+                        onPress={() => {
+                          setSearchInput("");
+                          resetFilters();
+                        }}
+                      />
+                    ) : undefined
+                  }
+                />
               }
             />
 
@@ -706,7 +735,7 @@ export default function SavedMessagesScreen() {
               ? "Editing personal note"
               : "Editing saved note"
           }
-          placeholder="Write a personal note..."
+          placeholder="Saved a message..."
           attachIcon="folder-open-outline"
           attachLabel="Create note with folder, category or tags"
           sendLabel="Save personal note"
@@ -727,7 +756,6 @@ export default function SavedMessagesScreen() {
         />
       </KeyboardAvoidingView>
 
-      {/* Single Chat-styled Long-Press Action Menu */}
       <ActionSheet
         visible={Boolean(actionEntry)}
         onClose={() => setActionEntry(null)}
@@ -771,7 +799,9 @@ export default function SavedMessagesScreen() {
 
             <SheetAction
               icon="create-outline"
-              label={actionEntry.isNote ? "Edit Note" : "Edit Note / Annotation"}
+              label={
+                actionEntry.isNote ? "Edit Note" : "Edit Note / Annotation"
+              }
               onPress={() => {
                 const target = actionEntry;
                 setActionEntry(null);
@@ -822,11 +852,7 @@ export default function SavedMessagesScreen() {
 
             <SheetAction
               icon="trash-outline"
-              label={
-                actionEntry.isNote
-                  ? "Delete Note"
-                  : "Remove from Saved"
-              }
+              label={actionEntry.isNote ? "Delete Note" : "Remove from Saved"}
               danger
               onPress={() => {
                 const target = actionEntry;
@@ -873,7 +899,9 @@ export default function SavedMessagesScreen() {
           style={{ maxHeight: 420 }}
           showsVerticalScrollIndicator={false}
         >
-          <SairaText style={[s.orgSection, { color: tokens.muted }]}>TYPE</SairaText>
+          <SairaText style={[s.orgSection, { color: tokens.muted }]}>
+            TYPE
+          </SairaText>
           <View style={s.chipWrap}>
             {(
               [
@@ -939,7 +967,9 @@ export default function SavedMessagesScreen() {
             </Pressable>
           </View>
 
-          <SairaText style={[s.orgSection, { color: tokens.muted }]}>CATEGORIES</SairaText>
+          <SairaText style={[s.orgSection, { color: tokens.muted }]}>
+            CATEGORIES
+          </SairaText>
           <View style={s.chipWrap}>
             {availableCategories.map((cat) => {
               const active = filters.category === cat;
@@ -970,7 +1000,9 @@ export default function SavedMessagesScreen() {
             })}
           </View>
 
-          <SairaText style={[s.orgSection, { color: tokens.muted }]}>FOLDERS</SairaText>
+          <SairaText style={[s.orgSection, { color: tokens.muted }]}>
+            FOLDERS
+          </SairaText>
           <View style={s.chipWrap}>
             {filterFolders.map((folderName) => {
               const active = filters.folder === folderName;
@@ -1003,7 +1035,9 @@ export default function SavedMessagesScreen() {
 
           {availableTags.length > 0 && (
             <>
-              <SairaText style={[s.orgSection, { color: tokens.muted }]}>TAGS</SairaText>
+              <SairaText style={[s.orgSection, { color: tokens.muted }]}>
+                TAGS
+              </SairaText>
               <View style={s.chipWrap}>
                 {availableTags.map((tg) => {
                   const active = filters.tag === tg;
@@ -1038,10 +1072,7 @@ export default function SavedMessagesScreen() {
         </ScrollView>
 
         <View style={{ marginTop: 14 }}>
-          <PrimaryButton
-            label="Done"
-            onPress={() => setOrganizeOpen(false)}
-          />
+          <PrimaryButton label="Done" onPress={() => setOrganizeOpen(false)} />
         </View>
       </BottomSheet>
 

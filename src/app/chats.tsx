@@ -77,6 +77,7 @@ import { StoryViewerModal } from "../components/stories/StoryViewerModal";
 import { StoryViewersSheet } from "../components/stories/StoryViewersSheet";
 import { MyStoriesSheet } from "../components/stories/MyStoriesSheet";
 import { storiesStore } from "../lib/stories/storiesStore";
+import { useAppearancePreferences } from "../lib/appearance/appearancePreferencesStore";
 
 /* -------------------------------------------------------------------------- */
 /*  Types & constants                                                         */
@@ -335,6 +336,8 @@ const ChatRow = memo(function ChatRow({
   onConfirmRemove: (item: EnrichedChatListItem) => void;
   onSwipeStart: (ref: SwipeableMethods | null) => void;
 }) {
+  const appearance = useAppearancePreferences();
+  const previewFontSize = appearance.fontSize === "small" ? 12.5 : appearance.fontSize === "large" ? 16.5 : 14;
   const swipeRef = useRef<SwipeableMethods | null>(null);
   const displayName = getContactDisplayName(item.user, item.nickname);
   const tint = getAvatarTint(item.user.id);
@@ -440,6 +443,7 @@ const ChatRow = memo(function ChatRow({
           <PreviewText
             strong={unread || isTyping}
             accent={preview.isEncrypted || isTyping}
+            fontSize={previewFontSize}
           >
             {isTyping ? "typing…" : isLockedChat ? "Locked chat" : preview.text}
           </PreviewText>
@@ -466,6 +470,8 @@ const ChatRow = memo(function ChatRow({
 export default function Chats() {
   const router = useRouter();
   const p = usePalette();
+  const appearance = useAppearancePreferences();
+  const previewFontSize = appearance.fontSize === "small" ? 12.5 : appearance.fontSize === "large" ? 16.5 : 14;
   const s = useMemo(() => makeStyles(p), [p]);
   const toast = useToast();
   const reduceMotion = useReduceMotion();
@@ -1152,7 +1158,7 @@ export default function Chats() {
           isLocked: item.isLocked,
           isMine: Boolean(groupsState.activeUserId && item.lastMessage?.senderId && String(item.lastMessage.senderId) === String(groupsState.activeUserId)),
         });
-        const time = formatMessageTime(item.lastMessageAt || item.updatedAt || item.createdAt);
+        const time = formatMessageTime(item.lastMessageAt || item.updatedAt || item.createdAt, appearance.timeFormat);
         return (
           <Pressable
             onPress={() => go(`/group/${encodeURIComponent(item.id)}`)}
@@ -1168,7 +1174,7 @@ export default function Chats() {
               </View>
               <View style={s.utilitySubRow}>
                 {item.e2ee && <Ionicons name="lock-closed" size={12} color={p.muted} />}
-                <SairaText numberOfLines={1} style={s.utilitySubtitle}>{memberCount} members · {preview}</SairaText>
+                <SairaText numberOfLines={1} style={[s.utilitySubtitle, { fontSize: previewFontSize }]}>{memberCount} members · {preview}</SairaText>
               </View>
             </View>
             {unread && <Badge count={item.unreadCount ?? 0} />}

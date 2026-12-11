@@ -1,6 +1,8 @@
 import { RADIUS } from "../../theme/radius";
+import { getBottomSafeAreaPadding } from "../../theme/layout";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import React, { useEffect, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, Alert, DeviceEventEmitter, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { Ionicons } from "@expo/vector-icons";
@@ -11,6 +13,7 @@ import { useAiSettings, aiSettingsStore, RewriteTone } from "../../lib/ai/aiSett
 import { aiApi, AiPreferences } from "../../lib/api/ai.api";
 import { notificationsApi, normalizeNotificationPreferences, normalizeNotificationSettings } from "../../lib/api/notifications.api";
 import { DEFAULT_CHAT_PREFERENCES, chatPreferencesApi } from "../../lib/api/chatPreferences.api";
+import { appearancePreferencesStore } from "../../lib/appearance/appearancePreferencesStore";
 import { LOCAL_NOTIFICATION_PREFS_DEFAULTS, saveLocalNotificationPrefs } from "../../lib/notifications/notificationLocalPrefs";
 import { notificationSettingsStore } from "../../lib/notifications/notificationSettingsStore";
 import { alpha } from "../../theme/theme";
@@ -25,6 +28,7 @@ let aiStyleSync: Promise<void> = Promise.resolve();
 
 export default function AiToolsSettingsScreen() {
   const p = usePalette();
+  const insets = useSafeAreaInsets();
   const { settings, loaded } = useAiSettings();
   const [toneOpen, setToneOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -61,12 +65,7 @@ export default function AiToolsSettingsScreen() {
   const setLargeText = async (value: boolean) => {
     setFontLarge(value);
     try {
-      const AsyncStorage = (await import("@react-native-async-storage/async-storage")).default;
-      const raw = await AsyncStorage.getItem("app-appearance");
-      const appearance = { fontSize: "medium", bubble: "round", spacing: "cozy", timestamps: true, timeFormat: "12h", ...(raw ? JSON.parse(raw) : {}) };
-      appearance.fontSize = value ? "large" : "medium";
-      await AsyncStorage.setItem("app-appearance", JSON.stringify(appearance));
-      DeviceEventEmitter.emit("app-appearance-updated", appearance);
+      await appearancePreferencesStore.update("fontSize", value ? "large" : "medium");
     } catch { setFontLarge(!value); Alert.alert("Could not save", "The text size preference could not be saved."); }
   };
 
@@ -90,8 +89,6 @@ export default function AiToolsSettingsScreen() {
     { text: "Cancel", style: "cancel" },
     { text: "Reset", style: "destructive", onPress: () => { void (async () => {
       try {
-        const AsyncStorage = (await import("@react-native-async-storage/async-storage")).default;
-        const appearanceDefaults = { fontSize: "medium", bubble: "round", spacing: "cozy", timestamps: true, timeFormat: "12h" };
         const notificationDefaults = normalizeNotificationSettings({});
         const { inAppNotifications: _inApp, pushNotifications: _push, previewPrivacy: _privacy, vibrationEnabled: _vibration, mutedConversations: _mutedConversations, mutedGroups: _mutedGroups, ...notificationPreferenceDefaults } = normalizeNotificationPreferences({});
         await Promise.all([
@@ -101,9 +98,8 @@ export default function AiToolsSettingsScreen() {
           notificationsApi.updateNotificationSettings({ soundEnabled: notificationDefaults.soundEnabled, soundVolume: notificationDefaults.soundVolume, desktopNotifications: notificationDefaults.desktopNotifications, showPreview: notificationDefaults.showPreview }),
           notificationsApi.updateNotificationPreferences(notificationPreferenceDefaults),
           saveLocalNotificationPrefs(LOCAL_NOTIFICATION_PREFS_DEFAULTS),
-          AsyncStorage.setItem("app-appearance", JSON.stringify(appearanceDefaults)),
+          appearancePreferencesStore.reset(),
         ]);
-        DeviceEventEmitter.emit("app-appearance-updated", appearanceDefaults);
         await notificationSettingsStore.loadSettings({ refresh: true });
         setFontLarge(false);
         Alert.alert("Settings reset", "Your appearance, composer, AI and notification preferences were restored to defaults.");
@@ -141,7 +137,7 @@ export default function AiToolsSettingsScreen() {
       </SettingsGroup>
     </>}
     <Modal visible={toneOpen} transparent animationType={settings.reduceMotion || systemReduceMotion ? "none" : "slide"} onRequestClose={() => setToneOpen(false)}>
-      <View style={[styles.overlay, { backgroundColor: p.backdrop }]}><Pressable style={StyleSheet.absoluteFill} onPress={() => setToneOpen(false)} accessibilityLabel="Close tone selector" /><View style={[styles.sheet, { backgroundColor: p.card, borderColor: p.line }]}><View style={[styles.sheetHandle, { backgroundColor: p.line }]} /><SairaText style={[styles.sheetTitle, { color: p.text }]}>Default rewrite tone</SairaText><ScrollView style={{ maxHeight: 430 }}>{TONES.map((tone) => <OptionRow key={tone.key} label={tone.label} selected={settings.defaultTone === tone.key} onPress={() => { setToneOpen(false); void persist("defaultTone", tone.key); }} last={tone.key === "expand"} />)}</ScrollView></View></View>
+      <View style={[styles.overlay, { backgroundColor: p.backdrop }]}><Pressable style={StyleSheet.absoluteFill} onPress={() => setToneOpen(false)} accessibilityLabel="Close tone selector" /><View style={[styles.sheet, { backgroundColor: p.card, borderColor: p.line, paddingBottom: getBottomSafeAreaPadding(insets.bottom) }]}><View style={[styles.sheetHandle, { backgroundColor: p.line }]} /><SairaText style={[styles.sheetTitle, { color: p.text }]}>Default rewrite tone</SairaText><ScrollView style={{ maxHeight: 430 }}>{TONES.map((tone) => <OptionRow key={tone.key} label={tone.label} selected={settings.defaultTone === tone.key} onPress={() => { setToneOpen(false); void persist("defaultTone", tone.key); }} last={tone.key === "expand"} />)}</ScrollView></View></View>
     </Modal>
   </Page>;
 }

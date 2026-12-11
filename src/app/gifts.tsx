@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   BackHandler,
   ActivityIndicator,
@@ -11,9 +17,12 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
-import GiftStoreDialog, { type GiftDialogConfig } from "../components/gifts/GiftStoreDialog";
+import GiftStoreDialog, {
+  type GiftDialogConfig,
+} from "../components/gifts/GiftStoreDialog";
 import { GiftArtwork } from "../components/gifts/GiftArtwork";
 import { GiftSkeletonBlock as SkeletonBlock } from "../components/gifts/GiftSkeletonBlock";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -35,6 +44,7 @@ import {
 } from "../components/settings/settings";
 import { alpha, useTheme } from "../theme/theme";
 import { RADIUS } from "../theme/radius";
+import { getBottomContentPadding } from "../theme/layout";
 import type { AppColors } from "../theme/themes";
 import {
   getGiftErrorMessage,
@@ -140,7 +150,11 @@ const categoryIconName = (name: string): IconName => {
   }
 };
 
-function rarityTone(rarity: string | undefined, p: UiPalette, colors: AppColors) {
+function rarityTone(
+  rarity: string | undefined,
+  p: UiPalette,
+  colors: AppColors,
+) {
   switch ((rarity || "").toLowerCase()) {
     case "legendary":
       return colors.warning;
@@ -162,6 +176,8 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
   const router = useRouter();
   const params = useLocalSearchParams<{ tab?: string }>();
   const { width: windowWidth } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const contentBottomPadding = getBottomContentPadding(insets.bottom);
 
   const p = usePalette();
   const { colors } = useTheme();
@@ -202,7 +218,10 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
         : "store";
 
   const visibleTabs = useMemo(
-    () => initialTab === "wallet" || params.tab === "wallet" ? [...TABS, WALLET_TAB] : TABS,
+    () =>
+      initialTab === "wallet" || params.tab === "wallet"
+        ? [...TABS, WALLET_TAB]
+        : TABS,
     [initialTab, params.tab],
   );
 
@@ -232,17 +251,50 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
     baseQueryRef.current = { category: selectedCategory, search, sortBy };
   }, [selectedCategory, search, sortBy]);
 
-  const showGiftDialog = useCallback((title: string, message: string, buttons?: { text: string; style?: string; onPress?: () => void }[]) => {
-    const normalized = title.toLowerCase();
-    const tone: GiftDialogConfig["tone"] = /sent|claimed|success/.test(normalized) ? "success" : /failed|error|favorite/.test(normalized) ? "error" : /insufficient|unavailable|daily bonus|validation|select recipient/.test(normalized) ? "warning" : /confirm/.test(normalized) ? "confirm" : "info";
-    setDialog({ title, message, tone, actions: buttons?.map((button, index) => ({ label: button.text, kind: button.style === "cancel" || index === 0 && buttons.length > 1 ? "secondary" : "primary", onPress: button.onPress })) });
-  }, []);
+  const showGiftDialog = useCallback(
+    (
+      title: string,
+      message: string,
+      buttons?: { text: string; style?: string; onPress?: () => void }[],
+    ) => {
+      const normalized = title.toLowerCase();
+      const tone: GiftDialogConfig["tone"] = /sent|claimed|success/.test(
+        normalized,
+      )
+        ? "success"
+        : /failed|error|favorite/.test(normalized)
+          ? "error"
+          : /insufficient|unavailable|daily bonus|validation|select recipient/.test(
+                normalized,
+              )
+            ? "warning"
+            : /confirm/.test(normalized)
+              ? "confirm"
+              : "info";
+      setDialog({
+        title,
+        message,
+        tone,
+        actions: buttons?.map((button, index) => ({
+          label: button.text,
+          kind:
+            button.style === "cancel" || (index === 0 && buttons.length > 1)
+              ? "secondary"
+              : "primary",
+          onPress: button.onPress,
+        })),
+      });
+    },
+    [],
+  );
 
   const numColumns = windowWidth < 340 ? 2 : 3;
   const cardGap = 10;
   const horizontalPad = 16;
   const gridCardWidth = Math.floor(
-    (Math.min(windowWidth, 640) - horizontalPad * 2 - cardGap * (numColumns - 1)) /
+    (Math.min(windowWidth, 640) -
+      horizontalPad * 2 -
+      cardGap * (numColumns - 1)) /
       numColumns,
   );
 
@@ -258,11 +310,13 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
       const targetTab =
         initialTab === "wallet"
           ? "wallet"
-          : params.tab && params.tab !== "wallet" && VALID_TABS.includes(params.tab as Tab)
-          ? (params.tab as Tab)
-          : initialTab && VALID_TABS.includes(initialTab)
-            ? initialTab
-            : null;
+          : params.tab &&
+              params.tab !== "wallet" &&
+              VALID_TABS.includes(params.tab as Tab)
+            ? (params.tab as Tab)
+            : initialTab && VALID_TABS.includes(initialTab)
+              ? initialTab
+              : null;
 
       if (targetTab) {
         Promise.resolve().then(() => setTab(targetTab));
@@ -354,9 +408,13 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
     const term = search.trim().toLowerCase();
     if (!term) return catalog;
     return catalog.filter((gift) =>
-      [gift.name, gift.description, gift.category, gift.subcategory, gift.slug].some(
-        (v) => typeof v === "string" && v.toLowerCase().includes(term),
-      ),
+      [
+        gift.name,
+        gift.description,
+        gift.category,
+        gift.subcategory,
+        gift.slug,
+      ].some((v) => typeof v === "string" && v.toLowerCase().includes(term)),
     );
   }, [catalog, search]);
 
@@ -435,7 +493,10 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
     setClaiming(true);
     try {
       const res = await giftsStore.claimDailyBonus();
-      showGiftDialog("Bonus claimed", res.message || `Added ${res.claimedAmount} Coins.`);
+      showGiftDialog(
+        "Bonus claimed",
+        res.message || `Added ${res.claimedAmount} Coins.`,
+      );
     } catch (err: unknown) {
       const msg = getGiftErrorMessage(err, "Could not claim the daily bonus.");
       showGiftDialog("Daily bonus", msg);
@@ -445,7 +506,12 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
   };
 
   const executeSendGift = async () => {
-    if (!selected || !selectedRecipientId || sendingGift || sendingGiftRef.current) {
+    if (
+      !selected ||
+      !selectedRecipientId ||
+      sendingGift ||
+      sendingGiftRef.current
+    ) {
       return;
     }
     if (selected.isActive === false) {
@@ -458,7 +524,16 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
       return;
     }
     if (selected.coinPrice > balance) {
-      setDialog({ title: "Insufficient Coins", message: `This gift costs ${selected.coinPrice} Coins. Your available balance is ${balance} Coins.`, tone: "warning", gift: { name: selected.name, price: selected.coinPrice, icon: selected.icon } });
+      setDialog({
+        title: "Insufficient Coins",
+        message: `This gift costs ${selected.coinPrice} Coins. Your available balance is ${balance} Coins.`,
+        tone: "warning",
+        gift: {
+          name: selected.name,
+          price: selected.coinPrice,
+          icon: selected.icon,
+        },
+      });
       return;
     }
 
@@ -482,12 +557,21 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
       });
       pendingSendKeyRef.current = null;
       const recipient = contacts.find((c) => c.id === selectedRecipientId);
-      setDialog({ title: "Gift Sent!", message: "Your gift is on its way.", tone: "success", gift: { name: selected.name, icon: selected.icon }, recipient: recipient?.fullName || recipient?.username || "your contact" });
+      setDialog({
+        title: "Gift Sent!",
+        message: "Your gift is on its way.",
+        tone: "success",
+        gift: { name: selected.name, icon: selected.icon },
+        recipient: recipient?.fullName || recipient?.username || "your contact",
+      });
       detailRequestRef.current += 1;
       setSelected(null);
       setPersonalNote("");
     } catch (err: unknown) {
-      const msg = getGiftErrorMessage(err, "Could not send this gift. Check your balance and try again.");
+      const msg = getGiftErrorMessage(
+        err,
+        "Could not send this gift. Check your balance and try again.",
+      );
       showGiftDialog("Gift sending failed", msg);
     } finally {
       sendingGiftRef.current = false;
@@ -502,20 +586,55 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
       return;
     }
     if (!selectedRecipientId) {
-      setDialog({ title: "Select Recipient", message: "Choose a contact to receive this gift.", tone: "info", gift: { name: selected.name, price: selected.coinPrice, icon: selected.icon } });
+      setDialog({
+        title: "Select Recipient",
+        message: "Choose a contact to receive this gift.",
+        tone: "info",
+        gift: {
+          name: selected.name,
+          price: selected.coinPrice,
+          icon: selected.icon,
+        },
+      });
       return;
     }
     const balance = wallet?.availableBalance ?? wallet?.balance ?? null;
     if (balance === null) {
-      showGiftDialog("Balance unavailable", "Your coin balance is still loading.");
+      showGiftDialog(
+        "Balance unavailable",
+        "Your coin balance is still loading.",
+      );
       return;
     }
     if (selected.coinPrice > balance) {
-      setDialog({ title: "Insufficient Coins", message: `This gift costs ${selected.coinPrice} Coins. Your available balance is ${balance} Coins.`, tone: "warning", gift: { name: selected.name, price: selected.coinPrice, icon: selected.icon } });
+      setDialog({
+        title: "Insufficient Coins",
+        message: `This gift costs ${selected.coinPrice} Coins. Your available balance is ${balance} Coins.`,
+        tone: "warning",
+        gift: {
+          name: selected.name,
+          price: selected.coinPrice,
+          icon: selected.icon,
+        },
+      });
       return;
     }
     const recipient = contacts.find((c) => c.id === selectedRecipientId);
-    setDialog({ title: "Confirm Gift", message: `Send this gift for ${selected.coinPrice} Coins?`, tone: "confirm", gift: { name: selected.name, price: selected.coinPrice, icon: selected.icon }, recipient: recipient?.fullName || recipient?.username || "this contact", actions: [{ label: "Cancel", kind: "secondary" }, { label: "Send Gift", onPress: () => void executeSendGift() }] });
+    setDialog({
+      title: "Confirm Gift",
+      message: `Send this gift for ${selected.coinPrice} Coins?`,
+      tone: "confirm",
+      gift: {
+        name: selected.name,
+        price: selected.coinPrice,
+        icon: selected.icon,
+      },
+      recipient: recipient?.fullName || recipient?.username || "this contact",
+      actions: [
+        { label: "Cancel", kind: "secondary" },
+        { label: "Send Gift", onPress: () => void executeSendGift() },
+      ],
+    });
   };
 
   const renderGiftCard = (
@@ -552,7 +671,12 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
           accessibilityLabel={`${gift.name}, ${gift.coinPrice} Coins`}
         >
           <View style={s.giftArtBox}>
-            <GiftArtwork sourceUri={imageUrl(gift.image)} style={s.giftImage} fallbackStyle={s.giftEmoji} fallback={gift.icon || "🎁"} />
+            <GiftArtwork
+              sourceUri={imageUrl(gift.image)}
+              style={s.giftImage}
+              fallbackStyle={s.giftEmoji}
+              fallback={gift.icon || "🎁"}
+            />
           </View>
 
           <SairaText style={s.giftName} numberOfLines={1}>
@@ -566,12 +690,12 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
 
           {gift.rarity || tag ? (
             <View
-              style={[
-                s.giftTagPill,
-                { backgroundColor: alpha(tone, 0.12) },
-              ]}
+              style={[s.giftTagPill, { backgroundColor: alpha(tone, 0.12) }]}
             >
-              <SairaText style={[s.giftTagText, { color: tone }]} numberOfLines={1}>
+              <SairaText
+                style={[s.giftTagText, { color: tone }]}
+                numberOfLines={1}
+              >
                 {unavailable ? "Unavailable" : tag || prettyRarity(gift.rarity)}
               </SairaText>
             </View>
@@ -600,9 +724,21 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
       <View style={s.skeletonGrid}>
         {[0, 1, 2, 3, 4, 5].map((idx) => (
           <View key={idx} style={[s.skeletonCard, { width: gridCardWidth }]}>
-            <SkeletonBlock style={s.skeletonArt} baseColor={p.surface} shimmerColor={alpha(p.text, 0.08)} />
-            <SkeletonBlock style={s.skeletonLineWide} baseColor={p.surface} shimmerColor={alpha(p.text, 0.08)} />
-            <SkeletonBlock style={s.skeletonLineShort} baseColor={p.surface} shimmerColor={alpha(p.text, 0.08)} />
+            <SkeletonBlock
+              style={s.skeletonArt}
+              baseColor={p.surface}
+              shimmerColor={alpha(p.text, 0.08)}
+            />
+            <SkeletonBlock
+              style={s.skeletonLineWide}
+              baseColor={p.surface}
+              shimmerColor={alpha(p.text, 0.08)}
+            />
+            <SkeletonBlock
+              style={s.skeletonLineShort}
+              baseColor={p.surface}
+              shimmerColor={alpha(p.text, 0.08)}
+            />
           </View>
         ))}
       </View>
@@ -620,169 +756,221 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
               label="Try again"
               icon="arrow-redo-outline"
               variant="ghost"
-              onPress={() => void giftsStore.ensureBaseLoaded({ ...baseQueryRef.current, force: true })}
+              onPress={() =>
+                void giftsStore.ensureBaseLoaded({
+                  ...baseQueryRef.current,
+                  force: true,
+                })
+              }
             />
           </View>
         </>
       )}
 
-      {!search && !selectedCategory && featuredLoading && !featuredList.length && (
+      {!search &&
+        !selectedCategory &&
+        featuredLoading &&
+        !featuredList.length && (
+          <>
+            <SectionTitle
+              title="Featured gifts"
+              icon="sparkles-outline"
+              sairaOnly
+            />
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={s.featuredRow}
+            >
+              {[0, 1, 2].map((idx) => (
+                <View
+                  key={idx}
+                  style={[
+                    s.skeletonCard,
+                    { width: Math.max(gridCardWidth, 108) },
+                  ]}
+                >
+                  <SkeletonBlock
+                    style={s.skeletonArt}
+                    baseColor={p.surface}
+                    shimmerColor={alpha(p.text, 0.08)}
+                  />
+                  <SkeletonBlock
+                    style={s.skeletonLineWide}
+                    baseColor={p.surface}
+                    shimmerColor={alpha(p.text, 0.08)}
+                  />
+                  <SkeletonBlock
+                    style={s.skeletonLineShort}
+                    baseColor={p.surface}
+                    shimmerColor={alpha(p.text, 0.08)}
+                  />
+                </View>
+              ))}
+            </ScrollView>
+          </>
+        )}
+      {!search && !selectedCategory && featuredList.length > 0 && (
         <>
-          <SectionTitle title="Featured gifts" icon="sparkles-outline" sairaOnly />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.featuredRow}>
-            {[0, 1, 2].map((idx) => <View key={idx} style={[s.skeletonCard, { width: Math.max(gridCardWidth, 108) }]}>
-              <SkeletonBlock style={s.skeletonArt} baseColor={p.surface} shimmerColor={alpha(p.text, 0.08)} />
-              <SkeletonBlock style={s.skeletonLineWide} baseColor={p.surface} shimmerColor={alpha(p.text, 0.08)} />
-              <SkeletonBlock style={s.skeletonLineShort} baseColor={p.surface} shimmerColor={alpha(p.text, 0.08)} />
-            </View>)}
+          <SectionTitle
+            title="Featured gifts"
+            icon="sparkles-outline"
+            hint={`${featuredList.length} picks`}
+            sairaOnly
+          />
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={s.featuredRow}
+          >
+            {featuredList.slice(0, 8).map(({ gift, tag }) =>
+              renderGiftCard(gift, {
+                tag,
+                cardWidth: Math.max(gridCardWidth, 108),
+              }),
+            )}
           </ScrollView>
         </>
       )}
-      {(!search && !selectedCategory && featuredList.length > 0) && (
-            <>
-              <SectionTitle
-                title="Featured gifts"
-                icon="sparkles-outline"
-                hint={`${featuredList.length} picks`}
-                sairaOnly
-              />
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={s.featuredRow}
-              >
-                {featuredList.slice(0, 8).map(({ gift, tag }) =>
-                  renderGiftCard(gift, { tag, cardWidth: Math.max(gridCardWidth, 108) }),
-                )}
-              </ScrollView>
-            </>
-          )}
 
-          {categoriesLoading && !categories.length && <><Gap size={20} /><SectionTitle title="Categories" icon="pricetags-outline" sairaOnly /><View style={s.skeletonChips}>{[78, 92, 84, 74].map((w, i) => <SkeletonBlock key={i} style={[s.skeletonChip, { width: w }]} baseColor={p.surface} shimmerColor={alpha(p.text, 0.08)} />)}</View></>}
-          {categories.length > 0 && (
-            <>
-              <Gap size={20} />
-              <SectionTitle
-                title="Categories"
-                icon="pricetags-outline"
-                hint={`${categories.length}`}
-                sairaOnly
+      {categoriesLoading && !categories.length && (
+        <>
+          <Gap size={20} />
+          <SectionTitle title="Categories" icon="pricetags-outline" sairaOnly />
+          <View style={s.skeletonChips}>
+            {[78, 92, 84, 74].map((w, i) => (
+              <SkeletonBlock
+                key={i}
+                style={[s.skeletonChip, { width: w }]}
+                baseColor={p.surface}
+                shimmerColor={alpha(p.text, 0.08)}
               />
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={s.chipScrollRow}
-              >
-                <Pressable
-                  onPress={() => setSelectedCategory("")}
-                  style={[s.filterChip, !selectedCategory && s.filterChipActive]}
-                  accessibilityRole="button"
-                >
-                  <Ionicons
-                    name="apps-outline"
-                    size={14}
-                    color={!selectedCategory ? p.onPrimary : p.primary}
-                  />
-                  <SairaText
-                    style={[
-                      s.filterChipText,
-                      !selectedCategory && s.filterChipTextActive,
-                    ]}
-                  >
-                    All
-                  </SairaText>
-                </Pressable>
-                {categories.map((cat: GiftCategory) => {
-                  const active = selectedCategory === cat.id;
-                  const count = cat.itemCount ?? cat.count;
-                  return (
-                    <Pressable
-                      key={cat.id}
-                      onPress={() =>
-                        setSelectedCategory((prev) => (prev === cat.id ? "" : cat.id))
-                      }
-                      style={[s.filterChip, active && s.filterChipActive]}
-                      accessibilityRole="button"
-                    >
-                      <Ionicons
-                        name={categoryIconName(cat.name)}
-                        size={14}
-                        color={active ? p.onPrimary : p.primary}
-                      />
-                      <SairaText
-                        style={[
-                          s.filterChipText,
-                          active && s.filterChipTextActive,
-                        ]}
-                      >
-                        {cat.name}
-                        {count ? ` (${count})` : ""}
-                      </SairaText>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            </>
-          )}
-
+            ))}
+          </View>
+        </>
+      )}
+      {categories.length > 0 && (
+        <>
           <Gap size={20} />
           <SectionTitle
-            title="All gifts"
-            icon="gift-outline"
-            hint={
-              catalogLoading
-                ? "Updating"
-                : `${visibleCatalog.length} ${visibleCatalog.length === 1 ? "gift" : "gifts"}`
-            }
+            title="Categories"
+            icon="pricetags-outline"
+            hint={`${categories.length}`}
             sairaOnly
           />
-
-          <View style={s.searchBox}>
-            <Ionicons name="search-outline" size={18} color={p.muted} />
-            <SairaTextInput
-              value={search}
-              onChangeText={setSearch}
-              placeholder="Search gifts by name or category"
-              placeholderTextColor={p.muted}
-              style={s.searchInput}
-              returnKeyType="search"
-            />
-            {!!search && (
-              <Pressable
-                onPress={() => setSearch("")}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Clear search"
-              >
-                <Ionicons name="close-circle" size={18} color={p.muted} />
-              </Pressable>
-            )}
-          </View>
-
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={s.chipScrollRow}
           >
-            {SORT_OPTIONS.map((choice) => {
-              const active = sortBy === choice.key;
+            <Pressable
+              onPress={() => setSelectedCategory("")}
+              style={[s.filterChip, !selectedCategory && s.filterChipActive]}
+              accessibilityRole="button"
+            >
+              <Ionicons
+                name="apps-outline"
+                size={14}
+                color={!selectedCategory ? p.onPrimary : p.primary}
+              />
+              <SairaText
+                style={[
+                  s.filterChipText,
+                  !selectedCategory && s.filterChipTextActive,
+                ]}
+              >
+                All
+              </SairaText>
+            </Pressable>
+            {categories.map((cat: GiftCategory) => {
+              const active = selectedCategory === cat.id;
+              const count = cat.itemCount ?? cat.count;
               return (
                 <Pressable
-                  key={choice.key}
-                  onPress={() => setSortBy(choice.key)}
-                  style={[s.sortChip, active && s.sortChipActive]}
+                  key={cat.id}
+                  onPress={() =>
+                    setSelectedCategory((prev) =>
+                      prev === cat.id ? "" : cat.id,
+                    )
+                  }
+                  style={[s.filterChip, active && s.filterChipActive]}
                   accessibilityRole="button"
                 >
+                  <Ionicons
+                    name={categoryIconName(cat.name)}
+                    size={14}
+                    color={active ? p.onPrimary : p.primary}
+                  />
                   <SairaText
-                    style={[s.sortChipText, active && s.sortChipTextActive]}
+                    style={[s.filterChipText, active && s.filterChipTextActive]}
                   >
-                    {choice.label}
+                    {cat.name}
+                    {count ? ` (${count})` : ""}
                   </SairaText>
                 </Pressable>
               );
             })}
           </ScrollView>
+        </>
+      )}
 
+      <Gap size={20} />
+      <SectionTitle
+        title="All gifts"
+        icon="gift-outline"
+        hint={
+          catalogLoading
+            ? "Updating"
+            : `${visibleCatalog.length} ${visibleCatalog.length === 1 ? "gift" : "gifts"}`
+        }
+        sairaOnly
+      />
+
+      <View style={s.searchBox}>
+        <Ionicons name="search-outline" size={18} color={p.muted} />
+        <SairaTextInput
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Search gifts by name or category"
+          placeholderTextColor={p.muted}
+          style={s.searchInput}
+          returnKeyType="search"
+        />
+        {!!search && (
+          <Pressable
+            onPress={() => setSearch("")}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
+          >
+            <Ionicons name="close-circle" size={18} color={p.muted} />
+          </Pressable>
+        )}
+      </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={s.chipScrollRow}
+      >
+        {SORT_OPTIONS.map((choice) => {
+          const active = sortBy === choice.key;
+          return (
+            <Pressable
+              key={choice.key}
+              onPress={() => setSortBy(choice.key)}
+              style={[s.sortChip, active && s.sortChipActive]}
+              accessibilityRole="button"
+            >
+              <SairaText
+                style={[s.sortChipText, active && s.sortChipTextActive]}
+              >
+                {choice.label}
+              </SairaText>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
     </View>
   );
 
@@ -800,7 +988,8 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
             : "Browse gifts and send with Coins"
         }
         onBack={goBack}
-        right={tab === "wallet" ? (
+        right={
+          tab === "wallet" ? (
             <HeaderPill
               icon="wallet-outline"
               label={
@@ -811,7 +1000,8 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
               color={wallet ? p.primary : p.muted}
               accessibilityLabel={`Wallet balance ${wallet?.balance ?? "unavailable"} Coins`}
             />
-          ) : undefined}
+          ) : undefined
+        }
       />
 
       {/* Segment-style tab strip matching Account & Security surfaces */}
@@ -861,6 +1051,7 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
           contentContainerStyle={[
             settingsStyles.content,
             s.compactContent,
+            { paddingBottom: contentBottomPadding },
           ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
@@ -879,7 +1070,11 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
             }
           }}
           ListEmptyComponent={
-            catalogLoading ? <View style={s.catalogLoadingSkeleton}>{renderStoreSkeleton()}</View> : (
+            catalogLoading ? (
+              <View style={s.catalogLoadingSkeleton}>
+                {renderStoreSkeleton()}
+              </View>
+            ) : (
               <SettingsGroup compact>
                 <Setting
                   sairaOnly
@@ -896,10 +1091,25 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
               {loadingMore ? (
                 <View style={[s.skeletonGrid, { marginTop: 14 }]}>
                   {[0, 1, 2].map((idx) => (
-                    <View key={idx} style={[s.skeletonCard, { width: gridCardWidth }]}>
-                      <SkeletonBlock style={s.skeletonArt} baseColor={p.surface} shimmerColor={alpha(p.text, 0.08)} />
-                      <SkeletonBlock style={s.skeletonLineWide} baseColor={p.surface} shimmerColor={alpha(p.text, 0.08)} />
-                      <SkeletonBlock style={s.skeletonLineShort} baseColor={p.surface} shimmerColor={alpha(p.text, 0.08)} />
+                    <View
+                      key={idx}
+                      style={[s.skeletonCard, { width: gridCardWidth }]}
+                    >
+                      <SkeletonBlock
+                        style={s.skeletonArt}
+                        baseColor={p.surface}
+                        shimmerColor={alpha(p.text, 0.08)}
+                      />
+                      <SkeletonBlock
+                        style={s.skeletonLineWide}
+                        baseColor={p.surface}
+                        shimmerColor={alpha(p.text, 0.08)}
+                      />
+                      <SkeletonBlock
+                        style={s.skeletonLineShort}
+                        baseColor={p.surface}
+                        shimmerColor={alpha(p.text, 0.08)}
+                      />
                     </View>
                   ))}
                 </View>
@@ -909,23 +1119,39 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
         />
       ) : (
         <ScrollView
-          contentContainerStyle={[settingsStyles.content, s.compactContent]}
+          contentContainerStyle={[
+            settingsStyles.content,
+            s.compactContent,
+            { paddingBottom: contentBottomPadding },
+          ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           onScroll={(event) => {
             if (tab !== "sent" && tab !== "received") return;
-            const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-            const nearBottom = contentOffset.y + layoutMeasurement.height >= contentSize.height - 200;
-            const hasMoreHistory = tab === "sent" ? sentHasMore : receivedHasMore;
-            if (!nearBottom || !hasMoreHistory || loadingMore || historyPageLoadingRef.current) return;
+            const { contentOffset, contentSize, layoutMeasurement } =
+              event.nativeEvent;
+            const nearBottom =
+              contentOffset.y + layoutMeasurement.height >=
+              contentSize.height - 200;
+            const hasMoreHistory =
+              tab === "sent" ? sentHasMore : receivedHasMore;
+            if (
+              !nearBottom ||
+              !hasMoreHistory ||
+              loadingMore ||
+              historyPageLoadingRef.current
+            )
+              return;
 
             historyPageLoadingRef.current = true;
-            void giftsStore.loadHistoryTab(tab, {
-              page: (tab === "sent" ? sentPage : receivedPage) + 1,
-              append: true,
-            }).finally(() => {
-              historyPageLoadingRef.current = false;
-            });
+            void giftsStore
+              .loadHistoryTab(tab, {
+                page: (tab === "sent" ? sentPage : receivedPage) + 1,
+                append: true,
+              })
+              .finally(() => {
+                historyPageLoadingRef.current = false;
+              });
           }}
           scrollEventThrottle={200}
         >
@@ -1051,7 +1277,9 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
               <SectionTitle
                 title="Transactions"
                 icon="receipt-outline"
-                hint={transactions.length ? `${transactions.length}` : undefined}
+                hint={
+                  transactions.length ? `${transactions.length}` : undefined
+                }
                 sairaOnly
               />
               <ScrollView
@@ -1128,14 +1356,10 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
                         key={tx.id || tx._id || idx}
                         sairaOnly
                         icon={
-                          isCredit
-                            ? "arrow-down-outline"
-                            : "arrow-up-outline"
+                          isCredit ? "arrow-down-outline" : "arrow-up-outline"
                         }
                         tint={
-                          isCredit
-                            ? [SUCCESS, alpha(SUCCESS, 0.14)]
-                            : undefined
+                          isCredit ? [SUCCESS, alpha(SUCCESS, 0.14)] : undefined
                         }
                         label={tx.giftName || tx.type.replace(/_/g, " ")}
                         sub={`${metaParts}${Number.isFinite(tx.balanceAfter) ? ` · Bal ${tx.balanceAfter}` : ""}`}
@@ -1236,7 +1460,12 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
                             sairaOnly
                             leading={
                               <View style={s.historyLeading}>
-                                <GiftArtwork sourceUri={imageUrl(g.image)} style={s.historyImg} fallbackStyle={{ fontSize: 22 }} fallback={g.icon || "🎁"} />
+                                <GiftArtwork
+                                  sourceUri={imageUrl(g.image)}
+                                  style={s.historyImg}
+                                  fallbackStyle={{ fontSize: 22 }}
+                                  fallback={g.icon || "🎁"}
+                                />
                               </View>
                             }
                             label={g.name || "Gift"}
@@ -1247,7 +1476,9 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
                               entry.createdAt
                                 ? new Date(entry.createdAt).toLocaleDateString()
                                 : "",
-                              entry.personalMessage ? `“${entry.personalMessage}”` : "",
+                              entry.personalMessage
+                                ? `“${entry.personalMessage}”`
+                                : "",
                             ]
                               .filter(Boolean)
                               .join(" · ")}
@@ -1263,7 +1494,9 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
                       })}
                     </SettingsGroup>
                     {hasMoreList && loadingMore ? (
-                      <View style={{ alignItems: "center", paddingVertical: 16 }}>
+                      <View
+                        style={{ alignItems: "center", paddingVertical: 16 }}
+                      >
                         <ActivityIndicator size="small" color={p.primary} />
                       </View>
                     ) : null}
@@ -1347,7 +1580,12 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
                 </View>
 
                 <View style={s.detailArtWrap}>
-                  <GiftArtwork sourceUri={imageUrl(selected.image)} style={s.detailImage} fallbackStyle={s.detailEmoji} fallback={selected.icon || "🎁"} />
+                  <GiftArtwork
+                    sourceUri={imageUrl(selected.image)}
+                    style={s.detailImage}
+                    fallbackStyle={s.detailEmoji}
+                    fallback={selected.icon || "🎁"}
+                  />
                 </View>
 
                 <View style={s.detailMetaRow}>
@@ -1403,7 +1641,10 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
                           <SairaText
                             style={[
                               s.recipientChipText,
-                              active && { color: p.onPrimary, fontFamily: fonts.semiBold },
+                              active && {
+                                color: p.onPrimary,
+                                fontFamily: fonts.semiBold,
+                              },
                             ]}
                             numberOfLines={1}
                           >
@@ -1447,10 +1688,7 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
                     }
                     icon="paper-plane-outline"
                     loading={sendingGift}
-                    disabled={
-                      sendingGift ||
-                      selected.isActive === false
-                    }
+                    disabled={sendingGift || selected.isActive === false}
                     onPress={confirmSendGift}
                   />
                 </View>
@@ -1529,7 +1767,10 @@ export default function GiftsScreen({ initialTab }: { initialTab?: Tab }) {
                       ? new Date(selectedTx.createdAt).toLocaleString()
                       : "—"
                   }
-                  last={!selectedTx.sender?.fullName && !selectedTx.recipient?.fullName}
+                  last={
+                    !selectedTx.sender?.fullName &&
+                    !selectedTx.recipient?.fullName
+                  }
                 />
                 {selectedTx.sender?.fullName ? (
                   <Setting

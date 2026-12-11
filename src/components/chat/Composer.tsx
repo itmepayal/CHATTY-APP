@@ -1,4 +1,5 @@
 import { RADIUS } from "../../theme/radius";
+import { getBottomSafeAreaPadding } from "../../theme/layout";
 import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -231,7 +232,9 @@ export function Composer({
         {
           backgroundColor: tokens.composerBg,
           borderTopColor: tokens.headerBorder,
-          paddingBottom: keyboardVisible ? 10 : Math.max(bottomInset, 10),
+          paddingBottom: keyboardVisible
+            ? 10
+            : getBottomSafeAreaPadding(bottomInset),
         },
       ]}
     >

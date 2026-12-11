@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { fonts, usePalette, type UiPalette } from "../../components/ui";
@@ -18,6 +18,7 @@ import {
 import { getGiftErrorMessage, giftsApi, type GiftHistoryItem, type GiftRecord } from "../../lib/api/gifts.api";
 import { BASE_URL } from "../../lib/api/client";
 import { RADIUS } from "../../theme/radius";
+import { getBottomContentPadding } from "../../theme/layout";
 import { alpha } from "../../theme/theme";
 import { GiftSkeletonBlock } from "../../components/gifts/GiftSkeletonBlock";
 import { GiftArtwork } from "../../components/gifts/GiftArtwork";
@@ -36,6 +37,7 @@ export default function GiftCollectionScreen() {
   const router = useRouter();
   const { width: windowWidth } = useWindowDimensions();
   const p = usePalette();
+  const insets = useSafeAreaInsets();
   const settingsStyles = useSettingsStyles();
   const s = useMemo(() => makeStyles(p), [p]);
 
@@ -100,7 +102,13 @@ export default function GiftCollectionScreen() {
       />
 
       <ScrollView
-        contentContainerStyle={[settingsStyles.content, { paddingTop: 12 }]}
+        contentContainerStyle={[
+          settingsStyles.content,
+          {
+            paddingTop: 12,
+            paddingBottom: getBottomContentPadding(insets.bottom, 24, 48),
+          },
+        ]}
         showsVerticalScrollIndicator={false}
       >
         {loading && userId ? (

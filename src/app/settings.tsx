@@ -90,7 +90,7 @@ const ITEMS: SettingItem[] = [
   },
   {
     id: "badges",
-    label: "Badges & achievements",
+    label: "Badges & Achievements",
     sub: "Your collection, progress and featured badge",
     group: "Tools",
     icon: "ribbon-outline",
@@ -99,7 +99,7 @@ const ITEMS: SettingItem[] = [
   },
   {
     id: "notifications",
-    label: "Notifications & sounds",
+    label: "Notifications & Sounds",
     sub: "Messages, groups, calls",
     group: "Personalization",
     icon: "notifications-outline",
@@ -109,7 +109,7 @@ const ITEMS: SettingItem[] = [
   },
   {
     id: "appearance",
-    label: "Appearance & themes",
+    label: "Appearance & Themes",
     sub: "Theme, text size, bubble style",
     value: "Light",
     group: "Personalization",
@@ -119,7 +119,7 @@ const ITEMS: SettingItem[] = [
   },
   {
     id: "chat",
-    label: "Chat preferences",
+    label: "Chat Preferences",
     sub: "Downloads, disappearing messages and composer",
     group: "Messaging",
     icon: "chatbubble-ellipses-outline",
@@ -128,7 +128,7 @@ const ITEMS: SettingItem[] = [
   },
   {
     id: "ai",
-    label: "AI & tools",
+    label: "AI & Tools",
     sub: "Composer assistant, writing preferences and accessibility",
     group: "Tools",
     icon: "sparkles-outline",
@@ -137,7 +137,7 @@ const ITEMS: SettingItem[] = [
   },
   {
     id: "receipts",
-    label: "Read receipts",
+    label: "Read Receipts",
     sub: "Let others see when you have read their messages",
     group: "Messaging",
     icon: "checkmark-done-outline",
@@ -146,7 +146,7 @@ const ITEMS: SettingItem[] = [
   },
   {
     id: "typing",
-    label: "Typing indicators",
+    label: "Typing Indicators",
     sub: "Show when you are actively typing in a chat",
     group: "Messaging",
     icon: "ellipsis-horizontal-circle-outline",
@@ -155,7 +155,7 @@ const ITEMS: SettingItem[] = [
   },
   {
     id: "scheduled",
-    label: "Scheduled messages",
+    label: "Scheduled Messages",
     sub: "Manage upcoming auto-send messages",
     group: "Messaging",
     icon: "calendar-outline",
@@ -164,7 +164,7 @@ const ITEMS: SettingItem[] = [
   },
   {
     id: "saved",
-    label: "Saved messages",
+    label: "Saved Messages",
     sub: "Notes, bookmarks, folders and tags",
     group: "Messaging",
     icon: "bookmark-outline",
@@ -201,7 +201,7 @@ const ITEMS: SettingItem[] = [
   },
   {
     id: "help",
-    label: "Help & support",
+    label: "Help & Support",
     sub: "FAQ, contact us, report a problem",
     group: "Support",
     icon: "help-circle-outline",
@@ -755,9 +755,7 @@ export default function Settings() {
 
   const [query, setQuery] = useState("");
 
-  /* ── user profile (asli data) ── */
   const [profile, setProfile] = useState<UserProfile | null>(cachedProfile);
-  // Skeleton sirf tab jab cache bhi khali ho (pehli baar)
   const [profileLoading, setProfileLoading] = useState(!cachedProfile);
   const [profileError, setProfileError] = useState(false);
 
@@ -776,8 +774,6 @@ export default function Settings() {
     }
   }, []);
 
-  // Tabs me screen mounted rehti hai, isliye har focus par naya data lo
-  // (Edit profile se wapas aate hi naam/photo update dikhe)
   useFocusEffect(
     useCallback(() => {
       let alive = true;
@@ -843,7 +839,6 @@ export default function Settings() {
         if (i.id === "appearance")
           return { ...i, value: prettyName(themeName) };
         if (i.id === "account") {
-          // Profile aane tak 2FA badge ki jagah skeleton
           if (profileLoading && !profile && tfState.twoFactorEnabled === null) {
             return { ...i, valueLoading: true };
           }

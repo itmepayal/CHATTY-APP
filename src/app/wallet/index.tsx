@@ -8,12 +8,13 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import { usePalette, fonts, type UiPalette } from "../../components/ui";
+import { getBottomContentPadding } from "../../theme/layout";
 import { SairaText } from "../../components/ui/SairaText";
 import {
   ActionButton,
@@ -102,6 +103,7 @@ const errorMessage = (error: unknown, fallback: string) =>
 export default function WalletScreen() {
   const router = useRouter();
   const p = usePalette();
+  const insets = useSafeAreaInsets();
   const s = useSettingsStyles();
   const ui = makeStyles(p);
   const toast = useToast();
@@ -291,7 +293,11 @@ export default function WalletScreen() {
       />
 
       <ScrollView
-        contentContainerStyle={[s.content, ui.content]}
+        contentContainerStyle={[
+          s.content,
+          ui.content,
+          { paddingBottom: getBottomContentPadding(insets.bottom) },
+        ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl

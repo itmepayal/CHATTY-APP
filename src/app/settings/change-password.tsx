@@ -27,9 +27,7 @@ const RULES: {
   },
   {
     label: `No more than ${PASSWORD_MAX_LENGTH} characters`,
-    test: (password) =>
-      password.length >= PASSWORD_MIN_LENGTH &&
-      password.length <= PASSWORD_MAX_LENGTH,
+    test: (password) => password.length <= PASSWORD_MAX_LENGTH,
   },
   {
     label: "Different from current password",
@@ -46,12 +44,22 @@ type AlertState = {
 };
 
 // Extracts a readable message from a backend or network error
-const getErrorMessage = (e: any): string => {
+const getErrorMessage = (e: any, submittedPasswords: string[]): string => {
   const status = e?.response?.status;
   const msg = e?.response?.data?.message ?? e?.response?.data?.error;
-  if (typeof msg === "string" && msg.length > 0) return msg;
-  if (status === 400 || status === 401 || status === 403)
-    return "Your current password looks incorrect. Please try again.";
+  if (
+    typeof msg === "string" &&
+    msg.length > 0 &&
+    !submittedPasswords.some(
+      (secret) => secret && msg.toLowerCase().includes(secret.toLowerCase()),
+    )
+  ) return msg;
+  if (status === 400 || status === 422)
+    return "Check the password requirements and try again.";
+  if (status === 401)
+    return "Your current password is incorrect. Please try again.";
+  if (status === 403)
+    return "You aren't authorized to change this password. Please sign in again.";
   if (!e?.response)
     return "Can't reach the server. Check your internet and try again.";
   return "Something went wrong. Please try again.";
@@ -170,7 +178,7 @@ export default function ChangePassword() {
         visible: true,
         type: "error",
         title: "Couldn't update password",
-        message: getErrorMessage(e),
+        message: getErrorMessage(e, [cur, next, confirm]),
       });
     } finally {
       setLoading(false);
@@ -179,6 +187,7 @@ export default function ChangePassword() {
 
   return (
     <Page
+      compact
       icon="lock-closed-outline"
       title="Change Password"
       subtitle="Update your password to keep your account secure."

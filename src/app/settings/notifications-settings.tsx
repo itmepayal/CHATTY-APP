@@ -1,4 +1,5 @@
 import { RADIUS } from "../../theme/radius";
+import { getBottomSafeAreaPadding } from "../../theme/layout";
 import { SairaText, SairaTextInput } from "../../components/ui/SairaText";
 import React, {
   useCallback,
@@ -11,6 +12,7 @@ import { ActivityIndicator, AppState, BackHandler, Image, Modal, Platform, Press
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { alpha } from "../../theme/theme";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts, usePalette, secondaryFonts} from "../../components/ui";
 import {
   ActionButton,
@@ -428,6 +430,7 @@ export default function NotificationsSettings() {
   const router = useRouter();
   const p = usePalette();
   const toast = useToast();
+  const insets = useSafeAreaInsets();
 
   const {
     settings,
@@ -1977,7 +1980,14 @@ export default function NotificationsSettings() {
       >
         <Pressable style={st.modalBackdrop} onPress={() => setTonePicker(null)}>
           <Pressable
-            style={[st.sheet, { backgroundColor: p.card, borderColor: p.line }]}
+            style={[
+              st.sheet,
+              {
+                backgroundColor: p.card,
+                borderColor: p.line,
+                paddingBottom: getBottomSafeAreaPadding(insets.bottom),
+              },
+            ]}
             onPress={(e) => e.stopPropagation?.()}
           >
             <View style={[st.sheetHandle, { backgroundColor: p.line }]} />
@@ -2605,7 +2615,7 @@ const st = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 16,
     paddingTop: 10,
-    paddingBottom: Platform.OS === "ios" ? 34 : 20,
+    paddingBottom: 12,
     gap: 14,
     width: "100%",
     maxWidth: 560,

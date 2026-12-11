@@ -33,7 +33,13 @@ export type NotificationSocketHandlers = {
     version?: number;
     updatedAt?: string;
   }) => void;
-  onAppearanceUpdated?: (payload: { userId?: string; appearance?: unknown; updatedAt?: string }) => void;
+  onAppearanceUpdated?: (payload: { userId?: string; appearance?: unknown; version?: number; updatedAt?: string }) => void;
+  onChatPreferencesUpdated?: (payload: {
+    userId?: string;
+    preferences?: unknown;
+    version?: number;
+    updatedAt?: string | null;
+  }) => void;
   onRelationsUpdated?: (payload: {
     blockedUsers?: string[];
     favorites?: string[];
@@ -485,8 +491,20 @@ const handleSocketIoEvent = (eventName: string, payload: any) => {
       emitToSubscribers((h) => h.onAppearanceUpdated?.({
         userId: payload?.userId ? String(payload.userId) : undefined,
         appearance: payload?.appearance ?? payload,
+        version: Number.isFinite(Number(payload?.version)) ? Number(payload.version) : undefined,
         updatedAt: payload?.updatedAt,
       }));
+      break;
+    }
+    case "chat-preferences:updated": {
+      if (payload && typeof payload === "object") {
+        emitToSubscribers((h) => h.onChatPreferencesUpdated?.({
+          userId: payload.userId ? String(payload.userId) : undefined,
+          preferences: payload.preferences,
+          version: Number.isFinite(Number(payload.version)) ? Number(payload.version) : 0,
+          updatedAt: typeof payload.updatedAt === "string" ? payload.updatedAt : null,
+        }));
+      }
       break;
     }
     case "privacy:settings-updated":

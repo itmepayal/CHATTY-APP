@@ -8,11 +8,12 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { usePalette, type UiPalette } from "../../components/ui";
+import { getBottomContentPadding } from "../../theme/layout";
 import { SairaText } from "../../components/ui/SairaText";
 import {
   ActionButton,
@@ -111,6 +112,7 @@ const formatDate = (value?: string) => {
 export default function WalletTransactionsScreen() {
   const router = useRouter();
   const p = usePalette();
+  const insets = useSafeAreaInsets();
   const s = useSettingsStyles();
   const ui = makeStyles(p);
   const [filter, setFilter] = useState<GiftTxFilter>("all");
@@ -210,7 +212,11 @@ export default function WalletTransactionsScreen() {
       <StatusBar style={p.isDarkBg ? "light" : "dark"} />
       <ScreenHeader sairaOnly icon="receipt-outline" title="Transaction history" subtitle="Your complete wallet activity" onBack={goBack} />
       <ScrollView
-        contentContainerStyle={[s.content, ui.content]}
+        contentContainerStyle={[
+          s.content,
+          ui.content,
+          { paddingBottom: getBottomContentPadding(insets.bottom) },
+        ]}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={p.primary} colors={[p.primary]} />}
       >

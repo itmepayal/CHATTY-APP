@@ -1092,16 +1092,19 @@ export function PreviewText({
   children,
   strong,
   accent,
+  fontSize,
 }: {
   children: React.ReactNode;
   strong?: boolean;
   accent?: boolean;
+  fontSize?: number;
 }) {
   const s = useStyles();
   const style: StyleProp<TextStyle> = [
     s.preview,
     strong && s.previewStrong,
     accent && s.previewAccent,
+    fontSize ? { fontSize } : undefined,
   ];
   return (
     <Text style={style} numberOfLines={1}>

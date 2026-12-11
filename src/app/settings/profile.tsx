@@ -7,17 +7,21 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { ActivityIndicator, Alert, Animated, Easing, Image, Keyboard, Pressable, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  Animated,
+  Easing,
+  Image,
+  Keyboard,
+  Pressable,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { StatusBar } from "expo-status-bar";
 import { useFocusEffect, useRouter } from "expo-router";
-import {
-  Avatar,
-  fonts,
-  secondaryFonts,
-  usePalette,
-} from "../../components/ui";
+import { Avatar, fonts, secondaryFonts, usePalette } from "../../components/ui";
 import AppAlert from "../../components/common/AppAlert";
 import {
   ActionButton,
@@ -844,7 +848,11 @@ export default function Profile() {
                   </View>
                 ) : (
                   <View style={st.camera}>
-                    <Ionicons name="camera" size={14} color={palette.onPrimary} />
+                    <Ionicons
+                      name="camera"
+                      size={14}
+                      color={palette.onPrimary}
+                    />
                   </View>
                 )}
               </Pressable>
@@ -874,7 +882,9 @@ export default function Profile() {
                     accessibilityLabel="Remove photo"
                     style={st.link}
                   >
-                    <SairaText style={[st.linkText, st.linkDanger]}>Remove</SairaText>
+                    <SairaText style={[st.linkText, st.linkDanger]}>
+                      Remove
+                    </SairaText>
                   </Pressable>
                 ) : null}
               </View>
@@ -887,7 +897,9 @@ export default function Profile() {
               ) : null}
 
               {avatarErr ? (
-                <SairaText style={[st.error, { marginTop: 6 }]}>{avatarErr}</SairaText>
+                <SairaText style={[st.error, { marginTop: 6 }]}>
+                  {avatarErr}
+                </SairaText>
               ) : null}
             </View>
           </View>
@@ -986,15 +998,20 @@ export default function Profile() {
                         disabled={saving}
                         onPress={() => set("gender")(active ? "" : g)}
                         accessibilityRole="radio"
-                        accessibilityState={{ selected: active, disabled: saving }}
+                        accessibilityState={{
+                          selected: active,
+                          disabled: saving,
+                        }}
                         accessibilityLabel={g}
                         style={[st.segItem, active && st.segItemActive]}
                       >
-                        <SairaText style={[
-                          st.segText,
-                          active && st.segTextActive,
-                          active && { color: palette.onPrimary },
-                        ]}>
+                        <SairaText
+                          style={[
+                            st.segText,
+                            active && st.segTextActive,
+                            active && { color: palette.onPrimary },
+                          ]}
+                        >
                           {g}
                         </SairaText>
                       </Pressable>
@@ -1017,9 +1034,23 @@ export default function Profile() {
                   editable={false}
                   hint="Your email is verified and can't be changed here."
                   right={
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                      <Ionicons name="shield-checkmark" size={16} color={palette.primary} />
-                      <Ionicons name="lock-closed-outline" size={14} color={palette.muted} />
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 6,
+                      }}
+                    >
+                      <Ionicons
+                        name="shield-checkmark"
+                        size={16}
+                        color={palette.primary}
+                      />
+                      <Ionicons
+                        name="lock-closed-outline"
+                        size={14}
+                        color={palette.muted}
+                      />
                     </View>
                   }
                 />

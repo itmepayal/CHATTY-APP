@@ -1,4 +1,5 @@
 import { RADIUS } from "../../theme/radius";
+import { getBottomContentPadding } from "../../theme/layout";
 import { SairaText } from "../../components/ui/SairaText";
 import React, {
   useCallback,
@@ -7,11 +8,25 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Animated, DeviceEventEmitter, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, UIManager, View, useWindowDimensions } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  Animated,
+  LayoutAnimation,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  UIManager,
+  View,
+  useWindowDimensions,
+} from "react-native";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useRouter } from "expo-router";
 import { alpha, useTheme } from "../../theme/theme";
 import {
   defaultTheme,
@@ -19,18 +34,26 @@ import {
   themes,
   ThemeName,
 } from "../../theme/themes";
-import { Text, fonts, usePalette, UiPalette, secondaryFonts} from "../../components/ui";
+import {
+  fonts,
+  usePalette,
+  UiPalette,
+  secondaryFonts,
+} from "../../components/ui";
 import {
   Gap,
   HeaderPill,
   ScreenHeader,
-  Segmented,
   Setting,
   SectionTitle,
   SettingsGroup,
-  ToggleRow,
   useSettingsStyles,
 } from "../../components/settings/settings";
+import {
+  MOBILE_APPEARANCE_DEFAULTS,
+  appearancePreferencesStore,
+  useAppearancePreferences,
+} from "../../lib/appearance/appearancePreferencesStore";
 
 if (
   Platform.OS === "android" &&
@@ -39,6 +62,7 @@ if (
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
+type IconName = React.ComponentProps<typeof Ionicons>["name"];
 type FontSize = "small" | "medium" | "large";
 type Bubble = "round" | "soft" | "sharp";
 type Spacing = "cozy" | "compact";
@@ -53,15 +77,8 @@ export type Appearance = {
   timeFormat: TimeFormat;
 };
 
-export const APPEARANCE_DEFAULTS: Appearance = {
-  fontSize: "medium",
-  bubble: "round",
-  spacing: "cozy",
-  timestamps: true,
-  timeFormat: "12h",
-};
+export const APPEARANCE_DEFAULTS: Appearance = MOBILE_APPEARANCE_DEFAULTS;
 
-const STORAGE_KEY = "app-appearance";
 const COLLAPSED_COUNT = 6;
 
 export const FONT_PX: Record<FontSize, number> = {
@@ -99,50 +116,69 @@ const fmtTime = (h: number, m: number, f: TimeFormat) => {
 };
 
 export function useAppearance() {
-  const [state, setState] = useState<Appearance>(APPEARANCE_DEFAULTS);
-
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const raw = await AsyncStorage.getItem(STORAGE_KEY);
-        if (active && raw)
-          setState({ ...APPEARANCE_DEFAULTS, ...JSON.parse(raw) });
-      } catch {}
-    })();
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    const subscription = DeviceEventEmitter.addListener("app-appearance-updated", (appearance: Appearance) => setState({ ...APPEARANCE_DEFAULTS, ...appearance }));
-    return () => subscription.remove();
-  }, []);
-
+  const state = useAppearancePreferences();
   const update = useCallback(
-    <K extends keyof Appearance>(k: K, v: Appearance[K]) => {
-      setState((prev) => {
-        const next = { ...prev, [k]: v };
-        AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch(() => {});
-        return next;
-      });
-    },
+    <K extends keyof Appearance>(key: K, value: Appearance[K]) =>
+      appearancePreferencesStore.update(key, value),
     [],
   );
-
-  const reset = useCallback(() => {
-    setState(APPEARANCE_DEFAULTS);
-    AsyncStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify(APPEARANCE_DEFAULTS),
-    ).catch(() => {});
-  }, []);
-
+  const reset = useCallback(() => appearancePreferencesStore.reset(), []);
   return [state, update, reset] as const;
 }
 
 type Styles = ReturnType<typeof makeStyles>;
+
+/* ------------------------------------------------------------------ */
+/* Segment strip (same look as Gift Store tab strip)                   */
+/* ------------------------------------------------------------------ */
+
+function SegmentStrip<T extends string>({
+  value,
+  onChange,
+  options,
+  p,
+  s,
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  options: { value: T; label: string; icon?: IconName }[];
+  p: UiPalette;
+  s: Styles;
+}) {
+  return (
+    <View style={s.segRow}>
+      {options.map((o) => {
+        const active = value === o.value;
+        return (
+          <Pressable
+            key={o.value}
+            onPress={() => onChange(o.value)}
+            style={[s.segItem, active && s.segItemActive]}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+          >
+            {o.icon ? (
+              <Ionicons
+                name={o.icon}
+                size={14}
+                color={active ? p.text : p.muted}
+              />
+            ) : null}
+            <SairaText
+              style={[
+                s.segText,
+                active && { color: p.text, fontFamily: fonts.semiBold },
+              ]}
+              numberOfLines={1}
+            >
+              {o.label}
+            </SairaText>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
 
 /* ------------------------------------------------------------------ */
 /* Theme card                                                          */
@@ -253,11 +289,13 @@ function ThemeCard({
             </SairaText>
             <View style={s.cardModeRow}>
               <Ionicons
-                name={dark ? "moon" : "sunny"}
-                size={10}
+                name={dark ? "moon-outline" : "sunny-outline"}
+                size={11}
                 color={p.muted}
               />
-              <SairaText style={s.cardMode}>{dark ? "Dark" : "Light"}</SairaText>
+              <SairaText style={s.cardMode}>
+                {dark ? "Dark" : "Light"}
+              </SairaText>
             </View>
           </View>
           <View style={s.checkOff}>
@@ -321,15 +359,15 @@ function Preview({ a, s }: { a: Appearance; s: Styles }) {
       <View style={s.phone}>
         <View style={s.notch} />
 
-        {/* Screen */}
         <View style={[s.screen, { backgroundColor: c.background }]}>
-          {/* Compact header */}
           <View style={[s.pHeader, { borderBottomColor: c.border }]}>
             <Ionicons name="chevron-back" size={15} color={c.text} />
             <View
               style={[s.pAvatar, { backgroundColor: alpha(c.primary, 0.18) }]}
             >
-              <SairaText style={[s.pAvatarText, { color: c.primary }]}>J</SairaText>
+              <SairaText style={[s.pAvatarText, { color: c.primary }]}>
+                J
+              </SairaText>
               <View
                 style={[
                   s.pOnline,
@@ -341,18 +379,21 @@ function Preview({ a, s }: { a: Appearance; s: Styles }) {
               <SairaText style={[s.pName, { color: c.text }]} numberOfLines={1}>
                 John Duo
               </SairaText>
-              <SairaText style={[s.pStatus, { color: c.online }]}>Online</SairaText>
+              <SairaText style={[s.pStatus, { color: c.online }]}>
+                Online
+              </SairaText>
             </View>
             <Ionicons name="call-outline" size={14} color={c.muted} />
             <Ionicons name="ellipsis-vertical" size={14} color={c.muted} />
           </View>
 
-          {/* Messages */}
           <View style={[s.pBody, { gap }]}>
             <View
               style={[s.pDayChip, { backgroundColor: alpha(c.muted, 0.16) }]}
             >
-              <SairaText style={[s.pDayText, { color: c.muted }]}>Today</SairaText>
+              <SairaText style={[s.pDayText, { color: c.muted }]}>
+                Today
+              </SairaText>
             </View>
 
             {MESSAGES.map((m) => {
@@ -402,7 +443,6 @@ function Preview({ a, s }: { a: Appearance; s: Styles }) {
             })}
           </View>
 
-          {/* Composer */}
           <View style={[s.pComposer, { borderTopColor: c.border }]}>
             <View style={[s.pInput, { backgroundColor: alpha(c.muted, 0.14) }]}>
               <SairaText
@@ -428,15 +468,25 @@ function Preview({ a, s }: { a: Appearance; s: Styles }) {
 /* ------------------------------------------------------------------ */
 
 export default function AppearanceScreen() {
+  const router = useRouter();
   const p = usePalette();
-  const ui = useSettingsStyles(); // shared: safe, content
-  const s = useMemo(() => makeStyles(p), [p]); // local: grid, card, preview
+  const ui = useSettingsStyles();
+  const s = useMemo(() => makeStyles(p), [p]);
   const { name, setTheme } = useTheme();
   const { width: W } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [a, update, reset] = useAppearance();
 
   const [filter, setFilter] = useState<Filter>("all");
   const [expanded, setExpanded] = useState(false);
+
+  const goBack = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/settings" as never);
+    }
+  }, [router]);
 
   const filtered = useMemo(() => {
     if (filter === "all") return themeNames;
@@ -456,7 +506,7 @@ export default function AppearanceScreen() {
     return head;
   }, [filtered, expanded, name]);
 
-  const cardW = Math.floor((W - 32 - 12) / 2);
+  const cardW = Math.floor((Math.min(W, 640) - 32 - 10) / 2);
 
   const animate = () =>
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -471,12 +521,14 @@ export default function AppearanceScreen() {
       <StatusBar style={p.isDarkBg ? "light" : "dark"} />
 
       <ScreenHeader
-        icon="color-palette"
+        sairaOnly
+        icon="color-palette-outline"
         title="Appearance"
         subtitle="Theme, text and bubbles"
+        onBack={goBack}
         right={
           <HeaderPill
-            icon="refresh"
+            icon="refresh-outline"
             label="Reset"
             onPress={resetAll}
             accessibilityLabel="Reset appearance to defaults"
@@ -485,7 +537,11 @@ export default function AppearanceScreen() {
       />
 
       <ScrollView
-        contentContainerStyle={ui.content}
+        contentContainerStyle={[
+          ui.content,
+          s.compactContent,
+          { paddingBottom: getBottomContentPadding(insets.bottom, 24, 48) },
+        ]}
         showsVerticalScrollIndicator={false}
       >
         {/* Preview */}
@@ -493,17 +549,21 @@ export default function AppearanceScreen() {
           title="Preview"
           icon="eye-outline"
           hint={`${cap(name)} theme`}
+          sairaOnly
         />
         <Preview a={a} s={s} />
 
         {/* Theme */}
-        <Gap />
+        <Gap size={20} />
         <SectionTitle
           title="Theme"
           icon="color-palette-outline"
           hint={`${filtered.length} available`}
+          sairaOnly
         />
-        <Segmented<Filter>
+        <SegmentStrip<Filter>
+          p={p}
+          s={s}
           value={filter}
           onChange={(v) => {
             animate();
@@ -511,9 +571,9 @@ export default function AppearanceScreen() {
             setExpanded(false);
           }}
           options={[
-            { value: "all", label: "All" },
-            { value: "light", label: "Light" },
-            { value: "dark", label: "Dark" },
+            { value: "all", label: "All", icon: "apps-outline" },
+            { value: "light", label: "Light", icon: "sunny-outline" },
+            { value: "dark", label: "Dark", icon: "moon-outline" },
           ]}
         />
 
@@ -555,83 +615,111 @@ export default function AppearanceScreen() {
         )}
 
         {/* Messages */}
-        <Gap />
-        <SectionTitle title="Messages" icon="chatbubbles-outline" />
-        <SettingsGroup>
+        <Gap size={20} />
+        <SectionTitle title="Messages" icon="chatbubbles-outline" sairaOnly />
+        <SettingsGroup compact>
           <Setting
+            sairaOnly
             icon="text-outline"
             label="Font size"
             sub="Size of message text"
           >
-            <Segmented<FontSize>
-              value={a.fontSize}
-              onChange={(v) => update("fontSize", v)}
-              options={[
-                { value: "small", label: "Small" },
-                { value: "medium", label: "Medium" },
-                { value: "large", label: "Large" },
-              ]}
-            />
+            <View style={s.settingBody}>
+              <SegmentStrip<FontSize>
+                p={p}
+                s={s}
+                value={a.fontSize}
+                onChange={(v) => update("fontSize", v)}
+                options={[
+                  { value: "small", label: "Small" },
+                  { value: "medium", label: "Medium" },
+                  { value: "large", label: "Large" },
+                ]}
+              />
+            </View>
           </Setting>
 
           <Setting
+            sairaOnly
             icon="chatbubble-ellipses-outline"
             label="Bubble style"
             sub="Shape of message bubbles"
           >
-            <Segmented<Bubble>
-              value={a.bubble}
-              onChange={(v) => update("bubble", v)}
-              options={[
-                { value: "round", label: "Round" },
-                { value: "soft", label: "Soft" },
-                { value: "sharp", label: "Sharp" },
-              ]}
-            />
+            <View style={s.settingBody}>
+              <SegmentStrip<Bubble>
+                p={p}
+                s={s}
+                value={a.bubble}
+                onChange={(v) => update("bubble", v)}
+                options={[
+                  { value: "round", label: "Round" },
+                  { value: "soft", label: "Soft" },
+                  { value: "sharp", label: "Sharp" },
+                ]}
+              />
+            </View>
           </Setting>
 
           <Setting
+            sairaOnly
             icon="reorder-three-outline"
             label="Message spacing"
             sub="Gap between messages"
           >
-            <Segmented<Spacing>
-              value={a.spacing}
-              onChange={(v) => update("spacing", v)}
-              options={[
-                { value: "cozy", label: "Cozy" },
-                { value: "compact", label: "Compact" },
-              ]}
-            />
+            <View style={s.settingBody}>
+              <SegmentStrip<Spacing>
+                p={p}
+                s={s}
+                value={a.spacing}
+                onChange={(v) => update("spacing", v)}
+                options={[
+                  { value: "cozy", label: "Cozy" },
+                  { value: "compact", label: "Compact" },
+                ]}
+              />
+            </View>
           </Setting>
 
-          <ToggleRow
+          <Setting
+            sairaOnly
             icon="time-outline"
             label="Timestamps"
             sub="Show the time under each message"
-            value={a.timestamps}
-            onValueChange={(v) => {
-              animate();
-              update("timestamps", v);
-            }}
             last={!a.timestamps}
+            right={
+              <Switch
+                value={a.timestamps}
+                onValueChange={(v) => {
+                  animate();
+                  update("timestamps", v);
+                }}
+                trackColor={{ false: p.line, true: alpha(p.primary, 0.5) }}
+                thumbColor={a.timestamps ? p.primary : p.muted}
+                accessibilityLabel="Show timestamps"
+              />
+            }
           />
 
           {a.timestamps && (
             <Setting
+              sairaOnly
               icon="timer-outline"
               label="Time format"
               sub="12-hour or 24-hour clock"
               last
             >
-              <Segmented<TimeFormat>
-                value={a.timeFormat}
-                onChange={(v) => update("timeFormat", v)}
-                options={[
-                  { value: "12h", label: "12-hour" },
-                  { value: "24h", label: "24-hour" },
-                ]}
-              />
+              <View style={s.settingBody}>
+                <SegmentStrip<TimeFormat>
+                  p={p}
+                  s={s}
+                  value={a.timeFormat}
+                  onChange={(v) => update("timeFormat", v)}
+                  options={[
+                    { value: "12h", label: "12-hour" },
+                    { value: "24h", label: "24-hour" },
+                  ]}
+                />
+              </View>
             </Setting>
           )}
         </SettingsGroup>
@@ -641,26 +729,66 @@ export default function AppearanceScreen() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Styles — only Appearance-specific (grid, cards, preview)            */
+/* Styles                                                              */
 /* ------------------------------------------------------------------ */
 
 const makeStyles = (p: UiPalette) =>
   StyleSheet.create({
+    compactContent: { paddingTop: 12, paddingBottom: 32 },
+    settingBody: { marginTop: 10 },
+
+    /* segment strip (same as Gift Store tab bar) */
+    segRow: {
+      flexDirection: "row",
+      padding: 3,
+      borderRadius: RADIUS.global,
+      backgroundColor: p.surface,
+      borderWidth: 1,
+      borderColor: p.line,
+      gap: 4,
+    },
+    segItem: {
+      flex: 1,
+      minWidth: 0,
+      height: 36,
+      borderRadius: RADIUS.global,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 5,
+      paddingHorizontal: 8,
+    },
+    segItemActive: {
+      backgroundColor: p.card,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: p.line,
+    },
+    segText: {
+      fontFamily: fonts.medium,
+      fontSize: 12,
+      lineHeight: 16,
+      color: p.muted,
+      includeFontPadding: false,
+    },
+
     /* theme grid */
     grid: {
       flexDirection: "row",
       flexWrap: "wrap",
-      gap: 12,
+      gap: 10,
       marginTop: 12,
     },
     card: {
-      padding: 7,
+      padding: 10,
       borderRadius: RADIUS.global,
-      borderWidth: 1.5,
+      borderWidth: 1,
       borderColor: p.line,
       backgroundColor: p.card,
     },
-    cardOn: { borderColor: p.primary },
+    cardOn: {
+      borderColor: p.primary,
+      backgroundColor: alpha(p.primary, 0.06),
+    },
     mock: {
       height: 84,
       borderRadius: RADIUS.global,
@@ -678,19 +806,23 @@ const makeStyles = (p: UiPalette) =>
       flexDirection: "row",
       alignItems: "center",
       marginTop: 8,
-      paddingHorizontal: 3,
-      paddingBottom: 1,
+      paddingHorizontal: 2,
     },
     cardName: {
-      fontFamily: fonts.medium,
+      fontFamily: fonts.semiBold,
       fontSize: 12.5,
       lineHeight: 17,
       color: p.text,
       includeFontPadding: false,
     },
-    cardModeRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+    cardModeRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      marginTop: 1,
+    },
     cardMode: {
-      fontFamily: secondaryFonts.regular,
+      fontFamily: fonts.medium,
       fontSize: 10.5,
       lineHeight: 14,
       color: p.muted,
@@ -699,7 +831,7 @@ const makeStyles = (p: UiPalette) =>
     checkOff: {
       width: 18,
       height: 18,
-      borderRadius: RADIUS.global,
+      borderRadius: RADIUS.full,
       borderWidth: 1.5,
       borderColor: p.line,
       alignItems: "center",
@@ -711,15 +843,17 @@ const makeStyles = (p: UiPalette) =>
       left: -1.5,
       width: 18,
       height: 18,
-      borderRadius: RADIUS.global,
+      borderRadius: RADIUS.full,
       backgroundColor: p.primary,
       alignItems: "center",
       justifyContent: "center",
     },
     moreBtn: {
       marginTop: 12,
-      height: 40,
+      minHeight: 38,
       borderRadius: RADIUS.global,
+      borderWidth: 1,
+      borderColor: p.line,
       backgroundColor: p.surface,
       flexDirection: "row",
       alignItems: "center",
@@ -728,8 +862,8 @@ const makeStyles = (p: UiPalette) =>
     },
     moreText: {
       fontFamily: fonts.medium,
-      fontSize: 12.5,
-      lineHeight: 17,
+      fontSize: 12,
+      lineHeight: 16,
       color: p.primary,
       includeFontPadding: false,
     },

@@ -1,4 +1,5 @@
 import { RADIUS } from "../theme/radius";
+import { getBottomSafeAreaPadding } from "../theme/layout";
 import { SairaText } from "../components/ui/SairaText";
 import React, { memo, useCallback, useMemo, useState } from "react";
 import {
@@ -839,7 +840,10 @@ export default function NewChat() {
               contentContainerStyle={[
                 settingsStyles.content,
                 listContentStyle,
-                bulkMode && { paddingBottom: 96 + insets.bottom },
+                bulkMode && {
+                  paddingBottom:
+                    84 + getBottomSafeAreaPadding(insets.bottom),
+                },
               ]}
               ItemSeparatorComponent={() => <View style={local.cardGap} />}
               ListHeaderComponent={
@@ -926,7 +930,7 @@ export default function NewChat() {
                 style={[
                   s.bulkBar,
                   {
-                    paddingBottom: Math.max(insets.bottom, 12),
+                    paddingBottom: getBottomSafeAreaPadding(insets.bottom),
                     backgroundColor: p.card,
                     borderTopColor: p.line,
                   },

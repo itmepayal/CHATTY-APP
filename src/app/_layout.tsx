@@ -1,4 +1,5 @@
 import { RADIUS } from "../theme/radius";
+import { getBottomSafeAreaPadding } from "../theme/layout";
 import { SairaText } from "../components/ui/SairaText";
 import "../lib/polyfills/crypto";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -67,6 +68,7 @@ import { AchievementUnlockModal } from "../components/badges/AchievementUnlockMo
 import { stickersStore } from "../lib/stickers/stickersStore";
 import { giftsStore } from "../lib/gifts/giftsStore";
 import { authState } from "../lib/storage/authState";
+import { appearancePreferencesStore } from "../lib/appearance/appearancePreferencesStore";
 import { recoverCurrentSessionLocation } from "../lib/sessions/sessionLocation";
 import { tokenStorage } from "../lib/storage/tokenStorage";
 import { ToastProvider, toast, toastService } from "../components/toast";
@@ -383,6 +385,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     stickersStore.startRealtime();
     badgesStore.startRealtime(activeUserId);
     giftsStore.startRealtime();
+    appearancePreferencesStore.startRealtime();
     void privacyStore.fetchPrivacy({ refresh: false });
   }, [authed, isE2EEReady, activeUserId]);
 
@@ -704,7 +707,10 @@ function FloatingTabBar({
   return (
     <View
       pointerEvents="box-none"
-      style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 10) }]}
+      style={[
+        styles.wrap,
+        { paddingBottom: getBottomSafeAreaPadding(insets.bottom) },
+      ]}
     >
       <View style={styles.bar} onLayout={onLayout}>
         {tabW > 0 && (
@@ -816,6 +822,7 @@ function AppTabs() {
         options={{ title: "Notifications" }}
       />
       <Tabs.Screen name="settings/profile" options={{ title: "Profile" }} />
+      <Tabs.Screen name="settings/profile-photo" options={{ title: "ProfilePhoto" }} />
       <Tabs.Screen name="settings/sessions" options={{ title: "Sessions" }} />
       <Tabs.Screen
         name="settings/trusted-devices"

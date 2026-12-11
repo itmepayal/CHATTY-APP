@@ -295,6 +295,7 @@ describe("Notifications Backend <-> React Native Integration (All 8 APIs + Socke
         path.join(APP_DIR, "src/lib/notifications/notificationHelpers.ts"),
         path.join(APP_DIR, "src/lib/realtime/notificationSocket.ts"),
         path.join(APP_DIR, "src/lib/notifications/notificationStore.ts"),
+        path.join(APP_DIR, "src/components/privacy/PrivacyFootnote.tsx"),
         path.join(APP_DIR, "src/components/notifications/NotificationCard.tsx"),
         path.join(APP_DIR, "src/components/notifications/NotificationSkeletons.tsx"),
         path.join(APP_DIR, "src/app/notifications.tsx"),
@@ -613,6 +614,18 @@ describe("Notifications Backend <-> React Native Integration (All 8 APIs + Socke
       if (request.endsWith("components/common/AppAlert")) {
         return { __esModule: true, default: NamedBox("AppAlert") };
       }
+      if (request.endsWith("gifts/GiftSkeletonBlock")) {
+        return { GiftSkeletonBlock: NamedBox("GiftSkeletonBlock") };
+      }
+      if (request.endsWith("privacy/PrivacySkeletons")) {
+        return {
+          PrivacyHeaderSkeleton: NamedBox("PrivacyHeaderSkeleton"),
+          SkeletonBone: NamedBox("SkeletonBone"),
+          SkeletonIntroCard: NamedBox("SkeletonIntroCard"),
+          SkeletonSectionTitle: NamedBox("SkeletonSectionTitle"),
+          SkeletonSettingRow: NamedBox("SkeletonSettingRow"),
+        };
+      }
       if (
         request.endsWith("settings/settings") ||
         request.endsWith("components/settings/settings")
@@ -620,7 +633,22 @@ describe("Notifications Backend <-> React Native Integration (All 8 APIs + Socke
         return {
           ActionButton: NamedBox("ActionButton"),
           Banner: NamedBox("Banner"),
+          Gap: NamedBox("Gap"),
+          HeaderPill: NamedBox("HeaderPill"),
+          NavRow: NamedBox("NavRow"),
           ScreenHeader: NamedBox("ScreenHeader"),
+          SectionTitle: NamedBox("SectionTitle"),
+          Setting: NamedBox("Setting"),
+          SettingsGroup: NamedBox("SettingsGroup"),
+          useSettingsStyles: () => ({
+            safe: {},
+            content: {},
+            contentCompact: {},
+            backBtn: {},
+            setting: {},
+            settingCompact: {},
+            settingDivider: {},
+          }),
           DANGER: "#DC2626",
           INFO: "#3B82F6",
           SUCCESS: "#16A34A",

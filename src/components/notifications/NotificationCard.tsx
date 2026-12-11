@@ -1,24 +1,34 @@
-import { RADIUS } from "../../theme/radius";
-import { SairaText } from "../ui/SairaText";
 import React, { memo } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { alpha } from "../../theme/theme";
-import { secondaryFonts } from "../../theme/typography";
-import { UiPalette, fonts, usePalette } from "../ui";
-import { DANGER, INFO, SUCCESS, WARN } from "../settings/settings";
+import { SairaText } from "../ui/SairaText";
+import { UiPalette, usePalette } from "../ui";
+import {
+  DANGER,
+  INFO,
+  SUCCESS,
+  WARN,
+  useSettingsStyles,
+} from "../settings/settings";
+import { GiftSkeletonBlock } from "../gifts/GiftSkeletonBlock";
 import type { NotificationItem } from "../../lib/api/notifications.api";
 import {
   formatNotificationTime,
   getCategoryLabel,
   resolveNotificationVisual,
 } from "../../lib/notifications/notificationHelpers";
+import { RADIUS } from "../../theme/radius";
+import { alpha } from "../../theme/theme";
+import { fonts } from "../../theme/typography";
 
 type Props = {
   item: NotificationItem;
   pending: boolean;
   onPress: (item: NotificationItem) => void;
   onOpenActions: (item: NotificationItem) => void;
+  embedded?: boolean;
+  last?: boolean;
+  leadingAccessory?: React.ReactNode;
 };
 
 const toneToColor = (
@@ -40,17 +50,31 @@ const toneToColor = (
   }
 };
 
+/** "0m ago" / "0 min ago" -> "Just now" so all fresh items read the same. */
+const normalizeTimeLabel = (label?: string | null) => {
+  if (!label) return label ?? "";
+  return /^0\s*(m|min|mins|minute|minutes|s|sec|secs|second|seconds)\b/i.test(
+    label.trim(),
+  )
+    ? "Just now"
+    : label;
+};
+
 function NotificationCardBase({
   item,
   pending,
   onPress,
   onOpenActions,
+  embedded = false,
+  last = false,
+  leadingAccessory,
 }: Props) {
   const p = usePalette();
+  const s = useSettingsStyles();
   const st = makeStyles(p);
   const visual = resolveNotificationVisual(item);
   const accent = toneToColor(visual.tone, p);
-  const timeLabel = formatNotificationTime(item.createdAt);
+  const timeLabel = normalizeTimeLabel(formatNotificationTime(item.createdAt));
   const categoryLabel = getCategoryLabel(item.category);
   const unread = !item.isRead;
 
@@ -61,77 +85,127 @@ function NotificationCardBase({
       disabled={pending}
       accessibilityRole="button"
       accessibilityLabel={`${unread ? "Unread notification: " : ""}${item.title}. ${item.body ? `${item.body}. ` : ""}${categoryLabel}${timeLabel ? `, ${timeLabel}` : ""}`}
-      style={({ pressed }) => [
-        st.card,
-        unread && st.cardUnread,
-        pressed && !pending && { opacity: 0.82 },
-        pending && { opacity: 0.68 },
+      style={[
+        embedded ? s.settingCompact : st.standaloneCard,
+        embedded ? st.embeddedRow : undefined,
+        embedded && !last ? s.settingDivider : undefined,
+        !embedded && unread && st.cardUnread,
+        pending && { opacity: 0.7 },
       ]}
     >
-      <View
-        style={[
-          st.iconWrap,
-          { backgroundColor: alpha(accent, unread ? 0.16 : 0.11) },
-        ]}
-      >
-        <Ionicons name={visual.icon} size={17} color={accent} />
-        {unread ? <View style={[st.unreadDot, { borderColor: p.card }]} /> : null}
-      </View>
+      {({ pressed }) => (
+        <>
+          {/* Embedded mode: rounded tint layer (unread / pressed) */}
+          {embedded && (unread || (pressed && !pending)) ? (
+            <View
+              pointerEvents="none"
+              style={[
+                st.embeddedBg,
+                {
+                  backgroundColor: alpha(
+                    p.primary,
+                    pressed && !pending
+                      ? p.isDarkBg
+                        ? 0.16
+                        : 0.09
+                      : p.isDarkBg
+                        ? 0.11
+                        : 0.06,
+                  ),
+                },
+              ]}
+            />
+          ) : null}
 
-      <View style={st.body}>
-        <View style={st.topRow}>
-          <SairaText
-            style={[st.title, unread && st.titleUnread]}
-            numberOfLines={2}
-          >
-            {item.title}
-          </SairaText>
+          {/* Standalone mode: pressed overlay */}
+          {!embedded && pressed && !pending ? (
+            <View
+              pointerEvents="none"
+              style={[
+                StyleSheet.absoluteFill,
+                {
+                  borderRadius: RADIUS.global,
+                  backgroundColor: alpha(p.primary, p.isDarkBg ? 0.09 : 0.05),
+                },
+              ]}
+            />
+          ) : null}
 
-          <Pressable
-            onPress={() => onOpenActions(item)}
-            disabled={pending}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel={`More actions for ${item.title}`}
-            style={({ pressed }) => [
-              st.moreBtn,
-              pressed && { backgroundColor: p.surface },
+          {leadingAccessory}
+
+          <View
+            style={[
+              st.iconWrap,
+              { backgroundColor: alpha(accent, unread ? 0.16 : 0.11) },
             ]}
           >
-            {pending ? (
-              <ActivityIndicator size="small" color={p.primary} />
-            ) : (
-              <Ionicons
-                name="ellipsis-vertical"
-                size={16}
-                color={p.muted}
-              />
-            )}
-          </Pressable>
-        </View>
-
-        {!!item.body && (
-          <SairaText style={st.desc} numberOfLines={3}>
-            {item.body}
-          </SairaText>
-        )}
-
-        <View style={st.metaRow}>
-          <View style={st.catPill}>
-            <SairaText style={st.catText}>{categoryLabel}</SairaText>
+            <Ionicons name={visual.icon} size={17} color={accent} />
+            {unread ? (
+              <View style={[st.unreadDot, { borderColor: p.card }]} />
+            ) : null}
           </View>
-          {item.sender?.fullName ? (
-            <SairaText style={st.senderText} numberOfLines={1}>
-              {item.sender.fullName}
-            </SairaText>
-          ) : null}
-          {!!timeLabel && (
-            <SairaText style={[st.time, unread && { color: p.primary }]}>
-              {timeLabel}
-            </SairaText>
-          )}
-        </View>
-      </View>
+
+          <View style={st.body}>
+            <View style={st.topRow}>
+              <SairaText
+                style={[st.title, unread && st.titleUnread]}
+                numberOfLines={2}
+              >
+                {item.title}
+              </SairaText>
+
+              <Pressable
+                onPress={() => onOpenActions(item)}
+                disabled={pending}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel={`More actions for ${item.title}`}
+                style={({ pressed: morePressed }) => [
+                  st.moreBtn,
+                  embedded && st.moreBtnEmbedded,
+                  morePressed && { backgroundColor: p.surface },
+                ]}
+              >
+                {pending ? (
+                  <GiftSkeletonBlock
+                    style={st.pendingBone}
+                    baseColor={alpha(p.primary, 0.2)}
+                    shimmerColor={alpha(p.primary, 0.45)}
+                  />
+                ) : (
+                  <Ionicons
+                    name="ellipsis-vertical"
+                    size={16}
+                    color={p.muted}
+                  />
+                )}
+              </Pressable>
+            </View>
+
+            {item.body ? (
+              <SairaText style={st.desc} numberOfLines={3}>
+                {item.body}
+              </SairaText>
+            ) : null}
+
+            <View style={st.metaRow}>
+              <View style={st.catPill}>
+                <SairaText style={st.catText}>{categoryLabel}</SairaText>
+              </View>
+              {item.sender?.fullName ? (
+                <SairaText style={st.senderText} numberOfLines={1}>
+                  {item.sender.fullName}
+                </SairaText>
+              ) : null}
+              {timeLabel ? (
+                <SairaText style={[st.time, unread && { color: p.primary }]}>
+                  {timeLabel}
+                </SairaText>
+              ) : null}
+            </View>
+          </View>
+        </>
+      )}
     </Pressable>
   );
 }
@@ -140,7 +214,22 @@ export const NotificationCard = memo(NotificationCardBase);
 
 const makeStyles = (p: UiPalette) =>
   StyleSheet.create({
-    card: {
+    embeddedRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 12,
+      minHeight: 68,
+      // no overflow:hidden -> tint layer can extend past the row padding
+    },
+    embeddedBg: {
+      position: "absolute",
+      top: 2,
+      bottom: 2,
+      left: -6,
+      right: -6,
+      borderRadius: 12,
+    },
+    standaloneCard: {
       flexDirection: "row",
       alignItems: "flex-start",
       gap: 12,
@@ -152,12 +241,12 @@ const makeStyles = (p: UiPalette) =>
       backgroundColor: p.card,
     },
     cardUnread: {
-      borderColor: alpha(p.primary, 0.34),
-      backgroundColor: alpha(p.primary, 0.06),
+      backgroundColor: alpha(p.primary, p.isDarkBg ? 0.08 : 0.04),
+      borderRadius: RADIUS.global,
     },
     iconWrap: {
-      width: 34,
-      height: 34,
+      width: 36,
+      height: 36,
       borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
@@ -187,8 +276,8 @@ const makeStyles = (p: UiPalette) =>
     title: {
       flex: 1,
       fontFamily: fonts.medium,
-      fontSize: 14,
-      lineHeight: 19,
+      fontSize: 14.5,
+      lineHeight: 20,
       color: p.text,
       includeFontPadding: false,
     },
@@ -204,10 +293,18 @@ const makeStyles = (p: UiPalette) =>
       marginTop: -2,
       marginRight: -4,
     },
+    moreBtnEmbedded: {
+      marginRight: 0,
+    },
+    pendingBone: {
+      width: 16,
+      height: 16,
+      borderRadius: RADIUS.full,
+    },
     desc: {
-      fontFamily: secondaryFonts.regular,
-      fontSize: 11.5,
-      lineHeight: 16,
+      fontFamily: fonts.regular,
+      fontSize: 12.5,
+      lineHeight: 17,
       color: p.text2,
       includeFontPadding: false,
     },
@@ -225,14 +322,14 @@ const makeStyles = (p: UiPalette) =>
       backgroundColor: p.surface,
     },
     catText: {
-      fontFamily: secondaryFonts.medium,
-      fontSize: 10.5,
+      fontFamily: fonts.medium,
+      fontSize: 11,
       lineHeight: 14,
       color: p.muted,
       includeFontPadding: false,
     },
     senderText: {
-      fontFamily: secondaryFonts.medium,
+      fontFamily: fonts.medium,
       fontSize: 11,
       lineHeight: 15,
       color: p.muted,
@@ -240,7 +337,7 @@ const makeStyles = (p: UiPalette) =>
       includeFontPadding: false,
     },
     time: {
-      fontFamily: secondaryFonts.medium,
+      fontFamily: fonts.medium,
       fontSize: 11,
       lineHeight: 15,
       color: p.muted,

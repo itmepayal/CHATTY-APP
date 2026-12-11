@@ -1,84 +1,209 @@
+import React from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { StatusBar } from "expo-status-bar";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
+import { Gap, SettingsGroup, useSettingsStyles } from "../settings/settings";
+import { usePalette } from "../ui";
+import {
+  PrivacyHeaderSkeleton,
+  SkeletonBone,
+  SkeletonIntroCard,
+  SkeletonSectionTitle,
+  SkeletonSettingRow,
+} from "../privacy/PrivacySkeletons";
+import { getBottomContentPadding } from "../../theme/layout";
 import { RADIUS } from "../../theme/radius";
-import React, { useEffect, useRef } from "react";
-import { Animated, View } from "react-native";
-import { UiPalette, radius, usePalette } from "../ui";
-import { alpha } from "../../theme/theme";
 
-function NotificationSkeletonCard({ p }: { p: UiPalette }) {
-  const pulse = useRef(new Animated.Value(0.45)).current;
-
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, {
-          toValue: 1,
-          duration: 700,
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulse, {
-          toValue: 0.45,
-          duration: 700,
-          useNativeDriver: true,
-        }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [pulse]);
-
-  const bar = (w: number | string, h = 10) => (
-    <View
-      style={{
-        width: w as any,
-        height: h,
-        borderRadius: RADIUS.full,
-        backgroundColor: alpha(p.muted, 0.18),
-      }}
-    />
-  );
-
+export function NotificationRowSkeleton({ last = false }: { last?: boolean }) {
+  const s = useSettingsStyles();
   return (
-    <Animated.View
-      style={{
-        opacity: pulse,
-        flexDirection: "row",
-        gap: 12,
-        paddingHorizontal: 14,
-        paddingVertical: 14,
-        borderRadius: radius.card,
-        borderWidth: 1,
-        borderColor: p.line,
-        backgroundColor: p.card,
-      }}
-    >
-      <View
-        style={{
-          width: 42,
-          height: 42,
-          borderRadius: RADIUS.global,
-          backgroundColor: alpha(p.muted, 0.18),
-        }}
-      />
-      <View style={{ flex: 1, gap: 8 }}>
-        {bar("65%", 13)}
-        {bar("90%", 10)}
-        <View style={{ flexDirection: "row", justifyContent: "space-between", paddingTop: 2 }}>
-          {bar(62, 16)}
-          {bar(48, 12)}
+    <View style={[s.setting, s.settingCompact, !last && s.settingDivider]}>
+      <View style={st.rowTop}>
+        <SkeletonBone width={36} height={36} radius={RADIUS.global} />
+        <View style={st.rowBody}>
+          <View style={st.titleRow}>
+            <SkeletonBone width="62%" height={14} radius={5} />
+            <SkeletonBone width={28} height={28} radius={RADIUS.global} />
+          </View>
+          <SkeletonBone width="86%" height={11} radius={4} />
+          <View style={st.metaRow}>
+            <SkeletonBone width={58} height={16} radius={RADIUS.full} />
+            <SkeletonBone width={44} height={11} radius={4} />
+          </View>
         </View>
       </View>
-    </Animated.View>
-  );
-}
-
-export function NotificationSkeletons() {
-  const p = usePalette();
-  return (
-    <View style={{ gap: 10 }}>
-      <NotificationSkeletonCard p={p} />
-      <NotificationSkeletonCard p={p} />
-      <NotificationSkeletonCard p={p} />
-      <NotificationSkeletonCard p={p} />
     </View>
   );
 }
+
+/** Grouped skeleton rows used for section-matched placeholders and pagination. */
+export function NotificationSkeletons({ count = 4 }: { count?: number }) {
+  return (
+    <SettingsGroup compact>
+      {Array.from({ length: count }, (_, idx) => (
+        <NotificationRowSkeleton key={idx} last={idx === count - 1} />
+      ))}
+    </SettingsGroup>
+  );
+}
+
+/** Pagination skeleton matching grouped notification rows when loading older items. */
+export function NotificationPaginationSkeleton() {
+  return (
+    <View
+      style={st.paginationWrap}
+      accessibilityLabel="Loading older notifications"
+      accessibilityState={{ busy: true }}
+    >
+      <SkeletonSectionTitle width={96} />
+      <NotificationSkeletons count={2} />
+    </View>
+  );
+}
+
+/** 100% screen-matched skeleton for initial Notifications load (matches Account & Security). */
+export function NotificationScreenSkeleton() {
+  const p = usePalette();
+  const s = useSettingsStyles();
+  const insets = useSafeAreaInsets();
+
+  return (
+    <SafeAreaView style={s.safe} edges={["top"]}>
+      <StatusBar style={p.isDarkBg ? "light" : "dark"} />
+      <PrivacyHeaderSkeleton
+        hasPill
+        titleWidth={128}
+        subtitleWidth={146}
+        accessibilityLabel="Loading notifications"
+      />
+
+      {/* Category filter strip skeleton matching filterBar height */}
+      <View
+        style={[
+          st.filterBar,
+          { borderBottomColor: p.line, backgroundColor: p.bg },
+        ]}
+      >
+        {[52, 74, 62, 54, 68].map((w, idx) => (
+          <SkeletonBone
+            key={idx}
+            width={w}
+            height={32}
+            radius={RADIUS.global}
+          />
+        ))}
+      </View>
+
+      <ScrollView
+        contentContainerStyle={[
+          s.content,
+          s.contentCompact,
+          { paddingBottom: getBottomContentPadding(insets.bottom, 24, 28) },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View
+          accessibilityLabel="Loading notifications"
+          accessibilityState={{ busy: true }}
+        >
+          <SkeletonSectionTitle width={96} />
+          <SettingsGroup compact>
+            <SkeletonSettingRow trailing="pill" />
+            <SkeletonSettingRow trailing="chevron" last />
+          </SettingsGroup>
+
+          <Gap size={20} />
+
+          <SkeletonSectionTitle width={132} hasHint />
+          <NotificationSkeletons count={5} />
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+/** 100% screen-matched skeleton for Sounds & Notifications preferences screen. */
+export function NotificationSettingsSkeleton() {
+  const p = usePalette();
+  const s = useSettingsStyles();
+  const insets = useSafeAreaInsets();
+
+  return (
+    <SafeAreaView style={s.safe} edges={["top"]}>
+      <StatusBar style={p.isDarkBg ? "light" : "dark"} />
+      <PrivacyHeaderSkeleton
+        hasPill
+        titleWidth={178}
+        subtitleWidth={224}
+        accessibilityLabel="Loading notification preferences"
+      />
+      <ScrollView
+        contentContainerStyle={[
+          s.content,
+          s.contentCompact,
+          { paddingBottom: getBottomContentPadding(insets.bottom, 24, 28) },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <SkeletonIntroCard />
+
+        <Gap size={20} />
+
+        <SkeletonSectionTitle width={124} />
+        <SettingsGroup compact>
+          <SkeletonSettingRow trailing="toggle" />
+          <SkeletonSettingRow trailing="toggle" />
+          <SkeletonSettingRow trailing="chevron" last />
+        </SettingsGroup>
+
+        <Gap size={20} />
+
+        <SkeletonSectionTitle width={138} />
+        <SettingsGroup compact>
+          <SkeletonSettingRow trailing="toggle" />
+          <SkeletonSettingRow trailing="toggle" />
+          <SkeletonSettingRow trailing="toggle" last />
+        </SettingsGroup>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const st = StyleSheet.create({
+  rowTop: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+  },
+  rowBody: {
+    flex: 1,
+    minWidth: 0,
+    gap: 6,
+  },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  metaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 2,
+  },
+  filterBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  paginationWrap: {
+    marginTop: 4,
+  },
+});

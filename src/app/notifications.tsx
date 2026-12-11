@@ -1,17 +1,44 @@
-import { RADIUS } from "../theme/radius";
-import { SairaText } from "../components/ui/SairaText";
 import React, { useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, BackHandler, FlatList, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import {
+  BackHandler,
+  FlatList,
+  Modal,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import { alpha } from "../theme/theme";
-import { UiPalette, fonts, radius, usePalette, secondaryFonts} from "../components/ui";
+import {
+  ActionButton,
+  Banner,
+  DANGER,
+  Gap,
+  HeaderPill,
+  NavRow,
+  ScreenHeader,
+  SectionTitle,
+  Setting,
+  SettingsGroup,
+  SUCCESS,
+  useSettingsStyles,
+} from "../components/settings/settings";
+import { SairaText } from "../components/ui/SairaText";
+import { UiPalette, usePalette } from "../components/ui";
 import AppAlert from "../components/common/AppAlert";
-import { ActionButton, Banner, DANGER, ScreenHeader } from "../components/settings/settings";
 import { NotificationCard } from "../components/notifications/NotificationCard";
-import { NotificationSkeletons } from "../components/notifications/NotificationSkeletons";
+import {
+  NotificationPaginationSkeleton,
+  NotificationScreenSkeleton,
+} from "../components/notifications/NotificationSkeletons";
+import { PrivacyFootnote } from "../components/privacy/PrivacyFootnote";
 import type { NotificationItem } from "../lib/api/notifications.api";
 import {
   NOTIFICATION_CATEGORY_FILTERS,
@@ -19,7 +46,6 @@ import {
   formatUnreadBadge,
   getCategoryLabel,
   resolveNotificationDestination,
-  type GroupedNotificationRow,
 } from "../lib/notifications/notificationHelpers";
 import {
   notificationStore,
@@ -30,11 +56,26 @@ import { useToast } from "../hooks/useToast";
 import { StoryViewerModal } from "../components/stories/StoryViewerModal";
 import { StoryViewersSheet } from "../components/stories/StoryViewersSheet";
 import { storiesStore } from "../lib/stories/storiesStore";
+import { getBottomContentPadding } from "../theme/layout";
+import { RADIUS } from "../theme/radius";
+import { alpha } from "../theme/theme";
+import { fonts } from "../theme/typography";
 
-type ConfirmCleanup = null | { mode: "clear_read" | "clear_all" } | { mode: "delete_one"; item: NotificationItem };
+type ConfirmCleanup =
+  | null
+  | { mode: "clear_read" | "clear_all" }
+  | { mode: "delete_one"; item: NotificationItem };
+
+type DateGroupSection = {
+  key: string;
+  label: string;
+  items: NotificationItem[];
+};
 
 export default function Notifications() {
   const p = usePalette();
+  const s = useSettingsStyles();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const toast = useToast();
   const st = useMemo(() => makeStyles(p), [p]);
@@ -72,7 +113,11 @@ export default function Notifications() {
 
   useFocusEffect(
     useCallback(() => {
-      void notificationStore.fetchNotifications({ page: 1, refresh: true });
+      const hasExisting = notificationStore.getState().items.length > 0;
+      void notificationStore.fetchNotifications({
+        page: 1,
+        refresh: hasExisting,
+      });
       void notificationStore.refreshUnreadCount();
       const sub = BackHandler?.addEventListener?.(
         "hardwareBackPress",
@@ -104,7 +149,9 @@ export default function Notifications() {
       void notificationStore.markOpened(item.id);
       if (item.category === "story" && item.type !== "story_reply") {
         const storyId =
-          typeof item.data?.storyId === "string" ? item.data.storyId : undefined;
+          typeof item.data?.storyId === "string"
+            ? item.data.storyId
+            : undefined;
         if (
           item.type === "story_reaction" ||
           item.type === "story_view" ||
@@ -112,7 +159,7 @@ export default function Notifications() {
         ) {
           await storiesStore.fetchMyStories({ silent: true });
           const hasStory =
-            storiesStore.getState().myStories.some((st) => st._id === storyId) ||
+            storiesStore.getState().myStories.some((x) => x._id === storyId) ||
             storiesStore.getState().myStories.length > 0;
           if (hasStory) {
             storiesStore.openMyStoryViewer(storyId);
@@ -135,7 +182,10 @@ export default function Notifications() {
           dest.pathname === "/chats" ||
           dest.pathname === "/group/[id]" ||
           dest.pathname === "/groups";
-        if (requiresReadyE2ee && mobileE2EEManager.status !== E2EE_STATUS.READY) {
+        if (
+          requiresReadyE2ee &&
+          mobileE2EEManager.status !== E2EE_STATUS.READY
+        ) {
           toast.info("Complete encryption setup before opening chats.");
           return;
         }
@@ -145,7 +195,7 @@ export default function Notifications() {
     [router, selectionMode, toast],
   );
 
-  const handleMarkAllRead = async () => {
+  const handleMarkAllRead = useCallback(async () => {
     if (mutatingBulk) return;
     const ok = await notificationStore.markAllAsRead(selectedCategory);
     if (ok) {
@@ -155,7 +205,7 @@ export default function Notifications() {
           : `All ${getCategoryLabel(selectedCategory).toLowerCase()} notifications marked as read.`,
       );
     }
-  };
+  }, [mutatingBulk, selectedCategory, showToast]);
 
   const executeConfirm = async () => {
     if (!confirmCleanup) return;
@@ -183,15 +233,27 @@ export default function Notifications() {
   const activeCategoryUnread =
     selectedCategory === "all"
       ? unreadCount
-      : categoryCounts[selectedCategory] ??
-        items.filter((x) => !x.isRead && x.category === selectedCategory).length;
+      : (categoryCounts[selectedCategory] ??
+        items.filter((x) => !x.isRead && x.category === selectedCategory)
+          .length);
 
   const isFiltered = selectedCategory !== "all" || unreadOnly;
 
-  const groupedRows = useMemo(
-    () => buildGroupedNotificationRows(items),
-    [items],
-  );
+  const dateSections = useMemo<DateGroupSection[]>(() => {
+    const groupedRows = buildGroupedNotificationRows(items);
+    const sections: DateGroupSection[] = [];
+    for (const row of groupedRows) {
+      if (row.kind === "header") {
+        sections.push({ key: row.key, label: row.label, items: [] });
+      } else {
+        const current = sections[sections.length - 1];
+        if (current) {
+          current.items.push(row.item);
+        }
+      }
+    }
+    return sections;
+  }, [items]);
 
   const toggleSelectionMode = useCallback(() => {
     setSelectionMode((prev) => {
@@ -220,91 +282,115 @@ export default function Notifications() {
     }
   }, [selectedIds, showToast]);
 
-  const renderItem = useCallback(
-    ({ item }: { item: GroupedNotificationRow }) => {
-      if (item.kind === "header") {
-        return (
-          <View style={st.dateHeaderWrap}>
-            <SairaText style={st.dateHeaderText}>{item.label}</SairaText>
-          </View>
-        );
-      }
-      const notif = item.item;
-      const checked = selectedIds.includes(notif.id);
-      return (
-        <View style={selectionMode ? st.selectRow : undefined}>
-          {selectionMode ? (
-            <Pressable
-              onPress={() => void handleOpenNotification(notif)}
-              style={st.selectCheck}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked }}
-            >
-              <Ionicons
-                name={checked ? "checkbox" : "square-outline"}
-                size={20}
-                color={checked ? p.primary : p.muted}
+  const renderSection = useCallback(
+    ({ item: section }: { item: DateGroupSection }) => (
+      <View>
+        <SectionTitle
+          icon="time-outline"
+          title={section.label}
+          hint={`${section.items.length} alert${section.items.length === 1 ? "" : "s"}`}
+          sairaOnly
+        />
+        <SettingsGroup compact>
+          {section.items.map((notif, idx) => {
+            const checked = selectedIds.includes(notif.id);
+            return (
+              <NotificationCard
+                key={notif.id}
+                item={notif}
+                pending={Boolean(pendingIds[notif.id])}
+                onPress={handleOpenNotification}
+                onOpenActions={setItemMenu}
+                embedded
+                last={idx === section.items.length - 1}
+                leadingAccessory={
+                  selectionMode ? (
+                    <Pressable
+                      onPress={() => void handleOpenNotification(notif)}
+                      style={st.selectCheck}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked }}
+                    >
+                      <Ionicons
+                        name={checked ? "checkbox" : "square-outline"}
+                        size={20}
+                        color={checked ? p.primary : p.muted}
+                      />
+                    </Pressable>
+                  ) : undefined
+                }
               />
-            </Pressable>
-          ) : null}
-          <View style={selectionMode ? { flex: 1 } : undefined}>
-            <NotificationCard
-              item={notif}
-              pending={Boolean(pendingIds[notif.id])}
-              onPress={handleOpenNotification}
-              onOpenActions={setItemMenu}
-            />
-          </View>
-        </View>
-      );
-    },
-    [handleOpenNotification, p.muted, p.primary, pendingIds, selectedIds, selectionMode, st.dateHeaderText, st.dateHeaderWrap, st.selectCheck, st.selectRow],
+            );
+          })}
+        </SettingsGroup>
+        <Gap size={20} />
+      </View>
+    ),
+    [
+      handleOpenNotification,
+      p.muted,
+      p.primary,
+      pendingIds,
+      selectedIds,
+      selectionMode,
+      st.selectCheck,
+    ],
   );
 
-  const keyExtractor = useCallback((row: GroupedNotificationRow) => row.key, []);
+  const keyExtractor = useCallback(
+    (section: DateGroupSection) => section.key,
+    [],
+  );
+
+  if (loading && items.length === 0) {
+    return <NotificationScreenSkeleton />;
+  }
+
+  const unreadPillColor = unreadCount > 0 ? p.primary : SUCCESS;
 
   return (
-    <SafeAreaView style={st.safe} edges={["top", "bottom"]}>
+    <SafeAreaView style={s.safe} edges={["top"]}>
       <StatusBar style={p.isDarkBg ? "light" : "dark"} />
 
       <ScreenHeader
         icon="notifications-outline"
         title="Notifications"
-        subtitle={unreadCount > 0 ? `${unreadCount} unread` : "All caught up"}
+        subtitle={
+          unreadCount > 0
+            ? `${unreadCount} unread across inbox`
+            : "All caught up"
+        }
         onBack={handleBack}
-        right={(
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Pressable
-              onPress={handleMarkAllRead}
-              disabled={mutatingBulk || activeCategoryUnread === 0}
-              accessibilityRole="button"
-              accessibilityLabel="Mark all notifications as read"
-              hitSlop={6}
-              style={({ pressed }) => [
-                st.markAllBtn,
-                (mutatingBulk || activeCategoryUnread === 0) && { opacity: 0.45 },
-                pressed && { opacity: 0.72 },
-              ]}
-            >
-              {mutatingBulk ? (
-                <ActivityIndicator size="small" color={p.primary} />
-              ) : (
-                <Ionicons name="checkmark-done-outline" size={18} color={p.primary} />
-              )}
-              <SairaText style={st.markAllText}>Read all</SairaText>
-            </Pressable>
+        sairaOnly
+        right={
+          <View style={st.headerActions}>
+            {activeCategoryUnread > 0 || mutatingBulk ? (
+              <HeaderPill
+                icon={mutatingBulk ? "sync-outline" : "checkmark-done-outline"}
+                label={mutatingBulk ? "Reading…" : "Read all"}
+                color={p.primary}
+                onPress={() => void handleMarkAllRead()}
+                accessibilityLabel="Mark all notifications as read"
+              />
+            ) : (
+              <HeaderPill
+                icon="checkmark-circle-outline"
+                label="Caught up"
+                color={SUCCESS}
+              />
+            )}
             <Pressable
               onPress={() => setOptionsMenuOpen(true)}
               disabled={mutatingBulk}
               accessibilityRole="button"
               accessibilityLabel="Notification cleanup options"
               hitSlop={8}
-              style={({ pressed }) => [st.iconBtn, pressed && { opacity: 0.65 }]}
+              style={({ pressed }) => [s.backBtn, pressed && { opacity: 0.65 }]}
             >
-              <Ionicons name="ellipsis-horizontal" size={20} color={p.text} />
+              <Ionicons name="ellipsis-horizontal" size={18} color={p.text} />
             </Pressable>
           </View>
-        )}
+        }
       />
 
       {/* Category Filter Strip */}
@@ -317,9 +403,7 @@ export default function Notifications() {
           {NOTIFICATION_CATEGORY_FILTERS.map((cat) => {
             const active = selectedCategory === cat.key;
             const catCount =
-              cat.key === "all"
-                ? unreadCount
-                : (categoryCounts[cat.key] ?? 0);
+              cat.key === "all" ? unreadCount : (categoryCounts[cat.key] ?? 0);
             const badgeText = formatUnreadBadge(catCount);
 
             return (
@@ -330,7 +414,9 @@ export default function Notifications() {
                 accessibilityState={{ selected: active }}
                 style={[st.filterChip, active && st.filterChipActive]}
               >
-                <SairaText style={[st.filterText, active && st.filterTextActive]}>
+                <SairaText
+                  style={[st.filterText, active && st.filterTextActive]}
+                >
                   {cat.label}
                 </SairaText>
                 {badgeText ? (
@@ -362,26 +448,21 @@ export default function Notifications() {
               size={12}
               color={unreadOnly ? p.onPrimary : p.primary}
             />
-            <SairaText style={[st.filterText, unreadOnly && st.filterTextActive]}>
+            <SairaText
+              style={[st.filterText, unreadOnly && st.filterTextActive]}
+            >
               Unread only
             </SairaText>
           </Pressable>
         </ScrollView>
       </View>
 
-      {/* Error Banner */}
-      {actionError ? (
-        <View style={st.bannerWrap}>
-          <Banner tone="danger" text={actionError} />
-        </View>
-      ) : null}
-
       {selectionMode ? (
         <View style={st.selectToolbar}>
           <SairaText style={st.selectCountText}>
             {selectedIds.length} selected
           </SairaText>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View style={st.selectActions}>
             <Pressable
               onPress={() => void handleBulkMarkRead()}
               disabled={selectedIds.length === 0 || mutatingBulk}
@@ -394,7 +475,9 @@ export default function Notifications() {
               disabled={selectedIds.length === 0 || mutatingBulk}
               style={[st.selectActionBtn, { borderColor: DANGER }]}
             >
-              <SairaText style={[st.selectActionText, { color: DANGER }]}>Delete</SairaText>
+              <SairaText style={[st.selectActionText, { color: DANGER }]}>
+                Delete
+              </SairaText>
             </Pressable>
             <Pressable onPress={toggleSelectionMode} style={st.selectActionBtn}>
               <SairaText style={st.selectActionText}>Cancel</SairaText>
@@ -404,70 +487,192 @@ export default function Notifications() {
       ) : null}
 
       {/* Content */}
-      {loading && items.length === 0 ? (
-        <View style={st.listPad}>
-          <NotificationSkeletons />
-        </View>
-      ) : error && items.length === 0 ? (
-        <View style={st.stateCenter}>
-          <View
-            style={[st.stateIcon, { backgroundColor: alpha(DANGER, 0.14) }]}
-          >
-            <Ionicons name="cloud-offline-outline" size={28} color={DANGER} />
-          </View>
-          <SairaText style={st.stateTitle}>Couldn&apos;t load notifications</SairaText>
-          <SairaText style={st.stateDesc}>{error}</SairaText>
-          <View style={st.stateAction}>
-            <ActionButton
-              label="Retry"
-              icon="refresh-outline"
-              onPress={() =>
+      {error && items.length === 0 ? (
+        <ScrollView
+          contentContainerStyle={[
+            s.content,
+            s.contentCompact,
+            { paddingBottom: getBottomContentPadding(insets.bottom, 24, 28) },
+          ]}
+          showsVerticalScrollIndicator={false}
+        >
+          <Banner tone="danger" text={error} sairaOnly />
+          <Gap size={16} />
+          <SettingsGroup compact>
+            <View style={st.stateCardBody}>
+              <View
+                style={[st.stateIcon, { backgroundColor: alpha(DANGER, 0.12) }]}
+              >
+                <Ionicons
+                  name="cloud-offline-outline"
+                  size={26}
+                  color={DANGER}
+                />
+              </View>
+              <SairaText style={st.stateTitle}>
+                Couldn&apos;t load notifications
+              </SairaText>
+              <SairaText style={st.stateDesc}>
+                Check your connection and retry to sync your recent inbox
+                alerts.
+              </SairaText>
+              <View style={st.stateAction}>
+                <ActionButton
+                  label="Retry"
+                  icon="refresh-outline"
+                  onPress={() =>
+                    void notificationStore.fetchNotifications({
+                      page: 1,
+                      refresh: false,
+                    })
+                  }
+                />
+              </View>
+            </View>
+          </SettingsGroup>
+        </ScrollView>
+      ) : items.length === 0 ? (
+        <ScrollView
+          contentContainerStyle={[
+            s.content,
+            s.contentCompact,
+            { paddingBottom: getBottomContentPadding(insets.bottom, 24, 28) },
+          ]}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() =>
                 void notificationStore.fetchNotifications({
                   page: 1,
                   refresh: true,
                 })
               }
+              tintColor={p.primary}
+              colors={[p.primary]}
             />
-          </View>
-        </View>
-      ) : items.length === 0 ? (
-        <View style={st.stateCenter}>
-          <View style={st.stateIcon}>
-            <Ionicons
-              name={isFiltered ? "filter-outline" : "notifications-off-outline"}
-              size={28}
-              color={p.primary}
+          }
+        >
+          <SectionTitle icon="pulse-outline" title="Overview" sairaOnly />
+          <SettingsGroup compact>
+            <NavRow
+              icon="settings-outline"
+              label="Notification preferences"
+              sub="Manage sound alerts, message previews, and quiet hours"
+              value="Configure"
+              onPress={() =>
+                router.push("/settings/notifications-settings" as never)
+              }
+              last
+              sairaOnly
             />
-          </View>
-          <SairaText style={st.stateTitle}>
-            {isFiltered ? "No matching notifications" : "You're all caught up"}
-          </SairaText>
-          <SairaText style={st.stateDesc}>
-            {isFiltered
-              ? "Try switching filters to view other notifications."
-              : "New messages, security alerts, and updates will appear here."}
-          </SairaText>
-          {isFiltered ? (
-            <View style={st.stateAction}>
-              <ActionButton
-                label="Show all notifications"
-                variant="ghost"
-                onPress={() => {
-                  notificationStore.setCategory("all");
-                  notificationStore.setUnreadOnly(false);
-                }}
-              />
+          </SettingsGroup>
+
+          <Gap size={20} />
+
+          <SettingsGroup compact>
+            <View style={st.stateCardBody}>
+              <View style={st.stateIcon}>
+                <Ionicons
+                  name={
+                    isFiltered ? "filter-outline" : "notifications-off-outline"
+                  }
+                  size={26}
+                  color={p.primary}
+                />
+              </View>
+              <SairaText style={st.stateTitle}>
+                {isFiltered
+                  ? "No matching notifications"
+                  : "You're all caught up"}
+              </SairaText>
+              <SairaText style={st.stateDesc}>
+                {isFiltered
+                  ? "Try switching filters to view other notifications."
+                  : "New messages, security alerts, and updates will appear here."}
+              </SairaText>
+              {isFiltered ? (
+                <View style={st.stateAction}>
+                  <ActionButton
+                    label="Show all notifications"
+                    variant="ghost"
+                    onPress={() => {
+                      notificationStore.setCategory("all");
+                      notificationStore.setUnreadOnly(false);
+                    }}
+                  />
+                </View>
+              ) : null}
             </View>
-          ) : null}
-        </View>
+          </SettingsGroup>
+        </ScrollView>
       ) : (
         <FlatList
-          data={groupedRows}
+          data={dateSections}
           keyExtractor={keyExtractor}
-          renderItem={renderItem}
-          contentContainerStyle={st.listPad}
-          ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
+          renderItem={renderSection}
+          contentContainerStyle={[
+            s.content,
+            s.contentCompact,
+            { paddingBottom: getBottomContentPadding(insets.bottom, 24, 28) },
+          ]}
           showsVerticalScrollIndicator={false}
+          ListHeaderComponent={
+            <View>
+              {actionError ? (
+                <>
+                  <Banner tone="danger" text={actionError} sairaOnly />
+                  <Gap size={16} />
+                </>
+              ) : null}
+
+              <SectionTitle icon="pulse-outline" title="Overview" sairaOnly />
+              <SettingsGroup compact>
+                <Setting
+                  icon="notifications-outline"
+                  label="Unread alerts"
+                  sub={
+                    unreadCount > 0
+                      ? `${unreadCount} unread waiting in your inbox`
+                      : "All notifications have been reviewed"
+                  }
+                  sairaOnly
+                  right={
+                    <View
+                      style={[
+                        st.statusPill,
+                        {
+                          backgroundColor: alpha(
+                            unreadPillColor,
+                            p.isDarkBg ? 0.18 : 0.12,
+                          ),
+                          borderColor: alpha(unreadPillColor, 0.28),
+                        },
+                      ]}
+                    >
+                      <SairaText
+                        style={[st.statusPillText, { color: unreadPillColor }]}
+                      >
+                        {unreadCount > 0 ? `${unreadCount} unread` : "Clear"}
+                      </SairaText>
+                    </View>
+                  }
+                />
+                <NavRow
+                  icon="settings-outline"
+                  label="Notification preferences"
+                  sub="Manage sound alerts, message previews, and quiet hours"
+                  onPress={() =>
+                    router.push("/settings/notifications-settings" as never)
+                  }
+                  last
+                  sairaOnly
+                />
+              </SettingsGroup>
+
+              <Gap size={20} />
+            </View>
+          }
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -486,19 +691,19 @@ export default function Notifications() {
             void notificationStore.loadMore();
           }}
           ListFooterComponent={
-            loadingMore ? (
-              <View style={st.footerLoader}>
-                <ActivityIndicator size="small" color={p.primary} />
-                <SairaText style={st.footerLoaderText}>Loading more...</SairaText>
-              </View>
-            ) : hasMore ? (
-              <Pressable
-                onPress={() => void notificationStore.loadMore()}
-                style={st.loadMoreBtn}
-              >
-                <SairaText style={st.loadMoreBtnText}>Load older notifications</SairaText>
-              </Pressable>
-            ) : undefined
+            <View>
+              {loadingMore ? (
+                <NotificationPaginationSkeleton />
+              ) : hasMore ? (
+                <ActionButton
+                  label="Load older notifications"
+                  icon="chevron-down-outline"
+                  variant="ghost"
+                  onPress={() => void notificationStore.loadMore()}
+                />
+              ) : null}
+              <PrivacyFootnote text="Real-time alerts synchronize automatically across your signed-in Chatty devices." />
+            </View>
           }
         />
       )}
@@ -678,6 +883,7 @@ export default function Notifications() {
       <AppAlert
         visible={Boolean(confirmCleanup)}
         type="warning"
+        sairaOnly
         title={
           confirmCleanup?.mode === "delete_one"
             ? "Delete notification?"
@@ -722,57 +928,10 @@ export default function Notifications() {
 
 const makeStyles = (p: UiPalette) =>
   StyleSheet.create({
-    safe: { flex: 1, backgroundColor: p.bg },
-    header: {
+    headerActions: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 10,
-      paddingHorizontal: 16,
-      paddingTop: 8,
-      paddingBottom: 12,
-      backgroundColor: p.bg,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: p.line,
-    },
-    iconBtn: {
-      width: 38,
-      height: 38,
-      borderRadius: RADIUS.global,
-      backgroundColor: p.surface,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: p.line,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    headerTitleWrap: { flex: 1, minWidth: 0 },
-    headerTitle: {
-      fontFamily: fonts.semiBold,
-      fontSize: 18,
-      lineHeight: 23,
-      color: p.text,
-      includeFontPadding: false,
-    },
-    headerSub: {
-      fontFamily: secondaryFonts.regular,
-      fontSize: 12,
-      lineHeight: 16,
-      color: p.muted,
-      includeFontPadding: false,
-    },
-    markAllBtn: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 5,
-      height: 36,
-      paddingHorizontal: 11,
-      borderRadius: RADIUS.global,
-      backgroundColor: alpha(p.primary, 0.1),
-    },
-    markAllText: {
-      fontFamily: fonts.semiBold,
-      fontSize: 12,
-      color: p.primary,
-      includeFontPadding: false,
+      gap: 8,
     },
     filterBar: {
       backgroundColor: p.bg,
@@ -790,12 +949,15 @@ const makeStyles = (p: UiPalette) =>
       alignItems: "center",
       gap: 6,
       height: 32,
-      paddingHorizontal: 13,
-      borderRadius: radius.pill,
+      paddingHorizontal: 12,
+      borderRadius: RADIUS.global,
       backgroundColor: p.surface,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: p.line,
     },
     filterChipActive: {
       backgroundColor: p.primary,
+      borderColor: p.primary,
     },
     filterText: {
       fontFamily: fonts.medium,
@@ -829,32 +991,23 @@ const makeStyles = (p: UiPalette) =>
     filterBadgeTextActive: {
       color: p.primary,
     },
-    bannerWrap: {
-      paddingHorizontal: 16,
-      paddingTop: 12,
-    },
-    listPad: {
-      padding: 16,
-      paddingBottom: 28,
-    },
-    dateHeaderWrap: {
+    statusPill: {
+      borderRadius: RADIUS.full,
+      borderWidth: 1,
+      paddingHorizontal: 10,
       paddingVertical: 4,
-      paddingHorizontal: 2,
-    },
-    dateHeaderText: {
-      fontFamily: fonts.bold,
-      fontSize: 11,
-      textTransform: "uppercase",
-      letterSpacing: 0.8,
-      color: p.muted,
-    },
-    selectRow: {
-      flexDirection: "row",
       alignItems: "center",
-      gap: 8,
+      justifyContent: "center",
+    },
+    statusPillText: {
+      fontSize: 12,
+      fontFamily: fonts.bold,
+      fontWeight: "700",
+      letterSpacing: 0.2,
     },
     selectCheck: {
       padding: 4,
+      marginTop: 4,
     },
     selectToolbar: {
       flexDirection: "row",
@@ -863,8 +1016,13 @@ const makeStyles = (p: UiPalette) =>
       paddingHorizontal: 16,
       paddingVertical: 10,
       backgroundColor: p.surface,
-      borderBottomWidth: 1,
+      borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: p.line,
+    },
+    selectActions: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
     },
     selectCountText: {
       fontFamily: fonts.semiBold,
@@ -874,7 +1032,7 @@ const makeStyles = (p: UiPalette) =>
     selectActionBtn: {
       paddingHorizontal: 10,
       paddingVertical: 5,
-      borderRadius: 8,
+      borderRadius: RADIUS.global,
       borderWidth: 1,
       borderColor: p.line,
     },
@@ -883,39 +1041,15 @@ const makeStyles = (p: UiPalette) =>
       fontSize: 12,
       color: p.primary,
     },
-    loadMoreBtn: {
+    stateCardBody: {
+      paddingHorizontal: 20,
+      paddingVertical: 28,
       alignItems: "center",
-      justifyContent: "center",
-      paddingVertical: 12,
-      marginTop: 8,
-    },
-    loadMoreBtnText: {
-      fontFamily: fonts.semiBold,
-      fontSize: 13,
-      color: p.primary,
-    },
-    footerLoader: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 8,
-      paddingVertical: 16,
-    },
-    footerLoaderText: {
-      fontFamily: secondaryFonts.regular,
-      fontSize: 12,
-      color: p.muted,
-    },
-    stateCenter: {
-      flex: 1,
-      alignItems: "center",
-      justifyContent: "center",
-      paddingHorizontal: 28,
       gap: 8,
     },
     stateIcon: {
-      width: 60,
-      height: 60,
+      width: 56,
+      height: 56,
       borderRadius: RADIUS.global,
       backgroundColor: alpha(p.primary, 0.12),
       alignItems: "center",
@@ -924,14 +1058,14 @@ const makeStyles = (p: UiPalette) =>
     },
     stateTitle: {
       fontFamily: fonts.semiBold,
-      fontSize: 16,
+      fontSize: 15.5,
       color: p.text,
       textAlign: "center",
     },
     stateDesc: {
-      fontFamily: secondaryFonts.regular,
-      fontSize: 13,
-      lineHeight: 19,
+      fontFamily: fonts.regular,
+      fontSize: 12.5,
+      lineHeight: 18,
       color: p.muted,
       textAlign: "center",
     },

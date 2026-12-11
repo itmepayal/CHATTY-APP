@@ -8,7 +8,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { ActivityIndicator, AppState, BackHandler, Image, Modal, Platform, Pressable, RefreshControl, StyleSheet, Switch, View, type StyleProp, type ViewStyle } from "react-native";
+import { AppState, BackHandler, Image, Modal, Platform, Pressable, RefreshControl, StyleSheet, Switch, View, type StyleProp, type ViewStyle } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { alpha } from "../../theme/theme";
@@ -28,6 +28,10 @@ import {
   WARN,
   DANGER,
 } from "../../components/settings/settings";
+import {
+  NotificationSettingsSkeleton,
+  NotificationSkeletons,
+} from "../../components/notifications/NotificationSkeletons";
 import { NotificationVolumeSlider } from "../../components/notifications/NotificationVolumeSlider";
 import { QuietHoursTimePickerModal } from "../../components/notifications/QuietHoursTimePickerModal";
 import type { PreviewPrivacy } from "../../lib/api/notifications.api";
@@ -825,6 +829,10 @@ export default function NotificationsSettings() {
 
   /* ───────────── Render ───────────── */
 
+  if (initialLoading) {
+    return <NotificationSettingsSkeleton />;
+  }
+
   return (
     <Page
       icon="notifications-outline"
@@ -843,46 +851,30 @@ export default function NotificationsSettings() {
         />
       }
       right={
-        initialLoading ? (
-          <ActivityIndicator size="small" color={p.primary} />
-        ) : (
-          <HeaderPill
-            icon={
-              saving
-                ? "refresh-outline"
+        <HeaderPill
+          icon={
+            saving
+              ? "refresh-outline"
+              : masterActive
+                ? "notifications"
+                : "notifications-off-outline"
+          }
+          label={
+            saving
+              ? "Saving…"
+              : showSavedFeedback
+                ? "Saved"
                 : masterActive
-                  ? "notifications"
-                  : "notifications-off-outline"
-            }
-            label={
-              saving
-                ? "Saving…"
-                : showSavedFeedback
-                  ? "Saved"
-                  : masterActive
-                    ? "Active"
-                    : "Paused"
-            }
-            color={masterActive ? SUCCESS : WARN}
-            accessibilityLabel={
-              masterActive ? "Notifications active" : "Notifications paused"
-            }
-          />
-        )
+                  ? "Active"
+                  : "Paused"
+          }
+          color={masterActive ? SUCCESS : WARN}
+          accessibilityLabel={
+            masterActive ? "Notifications active" : "Notifications paused"
+          }
+        />
       }
     >
-      {/* Loading state */}
-      {initialLoading ? (
-        <>
-          <Card style={st.loadingCard}>
-            <ActivityIndicator size="small" color={p.primary} />
-            <SairaText style={[st.loadingText, { color: p.muted }]}>
-              Loading notification preferences…
-            </SairaText>
-          </Card>
-          <Gap />
-        </>
-      ) : null}
 
       {/* Error / status banners */}
       {error && !isLoaded ? (
@@ -1854,12 +1846,7 @@ export default function NotificationsSettings() {
             ) : null}
 
             {loadingMuted && mutedItems.length === 0 ? (
-              <View style={st.emptyState}>
-                <ActivityIndicator size="small" color={p.primary} />
-                <SairaText style={[st.rowSub, { color: p.muted }]}>
-                  Loading muted conversations…
-                </SairaText>
-              </View>
+              <NotificationSkeletons count={2} />
             ) : totalMutedCount === 0 ? (
               <View style={st.emptyState}>
                 <IconTile

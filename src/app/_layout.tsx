@@ -804,7 +804,19 @@ function AppTabs() {
       {/* Settings sub-screens */}
       <Tabs.Screen name="settings/security" options={{ title: "Security" }} />
       <Tabs.Screen name="settings/privacy" options={{ title: "Privacy" }} />
+      <Tabs.Screen name="settings/privacy-last-seen" options={{ title: "Last Seen" }} />
+      <Tabs.Screen name="settings/privacy-profile-photo" options={{ title: "Profile Photo" }} />
+      <Tabs.Screen name="settings/privacy-about" options={{ title: "About Me" }} />
+      <Tabs.Screen name="settings/privacy-status" options={{ title: "Status Updates" }} />
+      <Tabs.Screen name="settings/privacy-contacts" options={{ title: "Select Contacts" }} />
+      <Tabs.Screen name="settings/privacy-badges" options={{ title: "Badge Visibility" }} />
+      <Tabs.Screen name="settings/privacy-groups" options={{ title: "Groups Privacy" }} />
+      <Tabs.Screen name="settings/privacy-blocked" options={{ title: "Blocked Contacts" }} />
+      <Tabs.Screen name="settings/privacy-messaging" options={{ title: "Messaging Privacy" }} />
       <Tabs.Screen name="settings/app-lock" options={{ title: "AppLock" }} />
+      <Tabs.Screen name="settings/app-lock-pin" options={{ title: "AppLockPin" }} />
+      <Tabs.Screen name="settings/app-lock-biometrics" options={{ title: "Biometrics" }} />
+      <Tabs.Screen name="settings/app-lock-auto-lock" options={{ title: "AutoLock" }} />
       <Tabs.Screen
         name="settings/appearance"
         options={{ title: "Appearance" }}

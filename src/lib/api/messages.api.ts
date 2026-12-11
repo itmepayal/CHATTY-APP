@@ -359,6 +359,7 @@ export type SidebarUser = {
   readReceipts?: boolean;
   typingIndicator?: boolean;
   isAboutRestricted?: boolean;
+  isCustomStatusRestricted?: boolean;
   isPhotoRestricted?: boolean;
   isLastSeenRestricted?: boolean;
   isOnlineRestricted?: boolean;

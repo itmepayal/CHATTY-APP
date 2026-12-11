@@ -134,14 +134,18 @@ export default function ChatInfoScreen() {
       (!contact?.isPhotoRestricted && contact?.avatar?.url) ||
       (!sb?.isPhotoRestricted && sb?.avatar) ||
       null;
-    const bio =
-      (!contact?.isAboutRestricted && contact?.bio) ||
-      (!sb?.isAboutRestricted && sb?.bio) ||
-      "";
-    const customStatus =
-      (!contact?.isAboutRestricted && contact?.customStatus) ||
-      (!sb?.isAboutRestricted && (sb as any)?.customStatus) ||
-      "";
+    const isAboutRestricted = Boolean(
+      contact?.isAboutRestricted || sb?.isAboutRestricted,
+    );
+    const bio = !isAboutRestricted
+      ? contact?.bio || sb?.bio || ""
+      : "";
+    const isCustomStatusRestricted = Boolean(
+      contact?.isCustomStatusRestricted || sb?.isCustomStatusRestricted,
+    );
+    const customStatus = !isCustomStatusRestricted
+      ? contact?.customStatus || (sb as any)?.customStatus || ""
+      : "";
     const username = contact?.username || "";
     const isOnline =
       Boolean(contactsState.onlineUserIds[userId]) ||

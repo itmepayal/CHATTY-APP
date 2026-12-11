@@ -603,6 +603,7 @@ export default function Chats() {
           isLastSeenRestricted: sb.isLastSeenRestricted,
           isOnlineRestricted: sb.isOnlineRestricted,
           isAboutRestricted: sb.isAboutRestricted,
+          isCustomStatusRestricted: sb.isCustomStatusRestricted,
         },
         lastMessage:
           (sb.lastMessage as EnrichedChatListItem["lastMessage"]) ?? null,

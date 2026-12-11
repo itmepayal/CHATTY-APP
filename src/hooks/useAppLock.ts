@@ -20,6 +20,7 @@ const TIMEOUT_MS: Record<AppLockTimeout, number> = {
 };
 
 type AppLockState = {
+  isReady: boolean;
   isLocked: boolean;
   isUnlockedThisSession: boolean;
   isConfigured: boolean;
@@ -34,6 +35,7 @@ type AppLockState = {
 };
 
 let globalState: AppLockState = {
+  isReady: false,
   isLocked: false,
   isUnlockedThisSession: false,
   isConfigured: false,
@@ -187,6 +189,7 @@ async function hydrateFromLocalStorage(userId?: string | null): Promise<void> {
   const shouldLock = isConfigured && !globalState.isUnlockedThisSession;
 
   globalState = {
+    isReady: true,
     isLocked: shouldLock,
     isUnlockedThisSession: isConfigured ? globalState.isUnlockedThisSession : false,
     isConfigured,

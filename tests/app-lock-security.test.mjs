@@ -376,19 +376,23 @@ test("React Native App Lock PBKDF2 Crypto, Leading-Zero PINs, Restart Persistenc
     // Verify Saira-only fonts (zero Poppins) across all mobile lock/privacy UI files + 30s option present
     const uiFiles = [
       "src/app/settings/app-lock.tsx",
+      "src/app/settings/app-lock-biometrics.tsx",
+      "src/app/settings/app-lock-auto-lock.tsx",
       "src/app/settings/privacy.tsx",
       "src/components/security/AppLockScreen.tsx",
-      "src/components/security/AppLockSetupModal.tsx",
+      "src/components/security/PinFlowView.tsx",
       "src/components/security/AppLockRecoveryModal.tsx",
       "src/components/chat/ChatUnlockModal.tsx",
     ];
     for (const rel of uiFiles) {
       const src = fs.readFileSync(path.join(APP_DIR, rel), "utf8");
       assert.equal(/Poppins/i.test(src), false, `${rel} must not reference Poppins font`);
-      assert.ok(src.includes("Saira"), `${rel} must use Saira typography`);
+      assert.ok(/Saira|sairaOnly/.test(src), `${rel} must use Saira typography`);
     }
-    const appLockScreenPageSrc = fs.readFileSync(path.join(APP_DIR, "src/app/settings/app-lock.tsx"), "utf8");
-    assert.ok(appLockScreenPageSrc.includes('"30s"'), "app-lock.tsx must expose 30s timeout option");
+    const privacyCfgSrc = fs.readFileSync(path.join(APP_DIR, "src/components/privacy/privacyConfig.ts"), "utf8");
+    const autoLockPageSrc = fs.readFileSync(path.join(APP_DIR, "src/app/settings/app-lock-auto-lock.tsx"), "utf8");
+    assert.ok(privacyCfgSrc.includes('"30s"'), "privacyConfig.ts must expose 30s timeout option");
+    assert.ok(autoLockPageSrc.includes("APP_LOCK_TIMEOUT_OPTIONS"), "app-lock-auto-lock.tsx must render APP_LOCK_TIMEOUT_OPTIONS");
     const screenCaptureSrc = fs.readFileSync(path.join(APP_DIR, "src/lib/security/screenPrivacy.ts"), "utf8");
     assert.ok(screenCaptureSrc.includes("expo-screen-capture"), "screenPrivacy helper must wire expo-screen-capture");
   });

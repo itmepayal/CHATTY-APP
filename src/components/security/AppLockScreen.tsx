@@ -1,19 +1,31 @@
-import { RADIUS } from "../../theme/radius";
-import { SairaText } from "../ui/SairaText";
-import React, { useState, useEffect, useRef } from "react";
-import { View, Pressable, ActivityIndicator, StyleSheet } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import React, { useEffect, useRef, useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import {
+  Banner,
+  DANGER,
+  HeaderPill,
+  Hero,
+  useSettingsStyles,
+} from "../settings/settings";
+import { usePalette } from "../ui";
+import { SairaText } from "../ui/SairaText";
+import { RADIUS } from "../../theme/radius";
 import { alpha } from "../../theme/theme";
-import { fonts, secondaryFonts, usePalette } from "../ui";
-import { DANGER } from "../settings/settings";
+import { fonts } from "../../theme/typography";
+import { getBottomContentPadding } from "../../theme/layout";
 import { useAppLock } from "../../hooks/useAppLock";
+import { PinVerificationSkeleton } from "../privacy/PrivacySkeletons";
 import { AppLockRecoveryModal } from "./AppLockRecoveryModal";
 
 export function AppLockScreen() {
   const p = usePalette();
+  const s = useSettingsStyles();
+  const insets = useSafeAreaInsets();
   const {
+    isReady,
     isLocked,
     isConfigured,
     inBackgroundShield,
@@ -58,7 +70,16 @@ export function AppLockScreen() {
     biometricsEnabled,
     biometricsSupported,
     isLockedOut,
+    unlockWithBiometrics,
   ]);
+
+  if (!isReady && isLocked) {
+    return (
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: p.bg, zIndex: 99999 }]}>
+        <PinVerificationSkeleton />
+      </View>
+    );
+  }
 
   if (!isConfigured || (!isLocked && !inBackgroundShield)) return null;
 
@@ -75,13 +96,10 @@ export function AppLockScreen() {
           },
         ]}
       >
-        <View
-          style={[
-            styles.iconWrap,
-            { backgroundColor: alpha(p.primary, p.isDarkBg ? 0.18 : 0.12) },
-          ]}
-        >
-          <Ionicons name="shield-checkmark" size={32} color={p.primary} />
+        <View style={[s.heroRing, { backgroundColor: alpha(p.primary, 0.08) }]}>
+          <View style={[s.heroCore, { backgroundColor: alpha(p.primary, 0.16) }]}>
+            <Ionicons name="shield-checkmark" size={30} color={p.primary} />
+          </View>
         </View>
       </View>
     );
@@ -101,7 +119,7 @@ export function AppLockScreen() {
       setVerifying(false);
       if (!ok) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
-        setErrorMsg("Incorrect PIN");
+        setErrorMsg("Incorrect PIN. Please try again.");
         setPin("");
       } else {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -111,61 +129,87 @@ export function AppLockScreen() {
   };
 
   const handleBackspace = () => {
-    if (verifying || isLockedOut) return;
+    if (verifying || isLockedOut || pin.length === 0) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setPin((prev) => prev.slice(0, -1));
   };
 
+  const activeError = errorMsg || biometricError;
+
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: p.bg, zIndex: 99999 }]}>
-      <SafeAreaView style={styles.container}>
-        <View style={styles.header}>
-          <View
-            style={[
-              styles.iconWrap,
-              { backgroundColor: alpha(p.primary, p.isDarkBg ? 0.18 : 0.12) },
-            ]}
-          >
-            <Ionicons name="lock-closed" size={32} color={p.primary} />
+      <SafeAreaView
+        edges={["top"]}
+        style={[
+          styles.container,
+          { paddingBottom: getBottomContentPadding(insets.bottom, 20, 24) },
+        ]}
+      >
+        <View style={styles.topRow}>
+          <HeaderPill
+            icon={isLockedOut ? "time-outline" : "lock-closed-outline"}
+            label={isLockedOut ? `Wait ${remainingCooldownSeconds}s` : "App Lock"}
+            color={isLockedOut ? DANGER : p.primary}
+          />
+        </View>
+
+        <View style={styles.center}>
+          <Hero
+            icon="lock-closed"
+            title="Chatty is locked"
+            text={
+              isLockedOut
+                ? `Too many failed attempts. Try again in ${remainingCooldownSeconds}s.`
+                : "Enter your 4-digit PIN to access your conversations."
+            }
+            tone={isLockedOut ? "danger" : "primary"}
+          />
+
+          <View style={styles.dotsRow}>
+            {[0, 1, 2, 3].map((idx) => {
+              const filled = pin.length > idx;
+              const isCurrent = pin.length === idx && !verifying && !isLockedOut;
+              return (
+                <View
+                  key={idx}
+                  style={[
+                    styles.dotBox,
+                    {
+                      backgroundColor: filled
+                        ? alpha(p.primary, 0.12)
+                        : p.surface,
+                      borderColor: activeError
+                        ? DANGER
+                        : filled || isCurrent
+                          ? p.primary
+                          : p.line,
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.dot,
+                      { backgroundColor: filled ? p.primary : "transparent" },
+                    ]}
+                  />
+                </View>
+              );
+            })}
           </View>
-          <SairaText style={[styles.title, { color: p.text }]}>Chatty is Locked</SairaText>
-          <SairaText style={[styles.subtitle, { color: p.muted }]}>
-            {isLockedOut
-              ? `Too many failed attempts. Try again in ${remainingCooldownSeconds}s`
-              : "Enter your 4-digit PIN to access your conversations"}
-          </SairaText>
-        </View>
 
-        {/* Dots */}
-        <View style={styles.dotsRow}>
-          {[0, 1, 2, 3].map((idx) => {
-            const filled = pin.length > idx;
-            return (
-              <View
-                key={idx}
-                style={[
-                  styles.dot,
-                  filled
-                    ? { backgroundColor: p.primary, borderColor: p.primary }
-                    : { backgroundColor: "transparent", borderColor: p.line },
-                ]}
+          <View style={styles.msgContainer}>
+            {verifying ? (
+              <HeaderPill
+                icon="sync-outline"
+                label="Verifying PIN…"
+                color={p.primary}
               />
-            );
-          })}
+            ) : activeError ? (
+              <Banner tone="danger" text={activeError} sairaOnly />
+            ) : null}
+          </View>
         </View>
 
-        {/* Error or Verifying notice */}
-        <View style={styles.msgContainer}>
-          {verifying ? (
-            <ActivityIndicator size="small" color={p.primary} />
-          ) : errorMsg || biometricError ? (
-            <SairaText style={[styles.errorText, { color: DANGER }]}>
-              {errorMsg || biometricError}
-            </SairaText>
-          ) : null}
-        </View>
-
-        {/* Keypad */}
         <View style={styles.keypad}>
           {[
             ["1", "2", "3"],
@@ -177,33 +221,54 @@ export function AppLockScreen() {
                 <Pressable
                   key={d}
                   disabled={verifying || isLockedOut}
-                  onPress={() => handleDigit(d)}
+                  onPress={() => {
+                    void handleDigit(d);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Digit ${d}`}
                   style={({ pressed }) => [
                     styles.key,
-                    { backgroundColor: p.surface, borderColor: p.line },
-                    pressed && { opacity: 0.7 },
+                    {
+                      backgroundColor: pressed
+                        ? alpha(p.primary, 0.12)
+                        : p.card,
+                      borderColor: p.line,
+                    },
                     isLockedOut && { opacity: 0.4 },
                   ]}
                 >
-                  <SairaText style={[styles.keyText, { color: p.text }]}>{d}</SairaText>
+                  <SairaText style={[styles.keyText, { color: p.text }]}>
+                    {d}
+                  </SairaText>
                 </Pressable>
               ))}
             </View>
           ))}
 
-          {/* Bottom row: Biometrics / Empty, 0, Backspace */}
           <View style={styles.keyRow}>
             {biometricsEnabled && biometricsSupported ? (
               <Pressable
                 disabled={verifying || isLockedOut}
-                onPress={() => unlockWithBiometrics()}
+                onPress={() => {
+                  void unlockWithBiometrics();
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Unlock with biometrics"
                 style={({ pressed }) => [
                   styles.key,
-                  { backgroundColor: "transparent" },
-                  pressed && { opacity: 0.7 },
+                  {
+                    backgroundColor: pressed
+                      ? alpha(p.primary, 0.12)
+                      : p.surface,
+                    borderColor: p.line,
+                  },
                 ]}
               >
-                <Ionicons name="finger-print-outline" size={30} color={p.primary} />
+                <Ionicons
+                  name="finger-print-outline"
+                  size={26}
+                  color={p.primary}
+                />
               </Pressable>
             ) : (
               <View style={styles.keyEmpty} />
@@ -211,11 +276,17 @@ export function AppLockScreen() {
 
             <Pressable
               disabled={verifying || isLockedOut}
-              onPress={() => handleDigit("0")}
+              onPress={() => {
+                void handleDigit("0");
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Digit 0"
               style={({ pressed }) => [
                 styles.key,
-                { backgroundColor: p.surface, borderColor: p.line },
-                pressed && { opacity: 0.7 },
+                {
+                  backgroundColor: pressed ? alpha(p.primary, 0.12) : p.card,
+                  borderColor: p.line,
+                },
                 isLockedOut && { opacity: 0.4 },
               ]}
             >
@@ -225,25 +296,30 @@ export function AppLockScreen() {
             <Pressable
               disabled={verifying || isLockedOut || pin.length === 0}
               onPress={handleBackspace}
+              accessibilityRole="button"
+              accessibilityLabel="Delete digit"
               style={({ pressed }) => [
                 styles.key,
-                { backgroundColor: "transparent" },
-                pressed && { opacity: 0.7 },
-                (pin.length === 0 || isLockedOut) && { opacity: 0.3 },
+                {
+                  backgroundColor: pressed ? p.surface : "transparent",
+                  borderColor: "transparent",
+                },
+                (pin.length === 0 || isLockedOut) && { opacity: 0.35 },
               ]}
             >
-              <Ionicons name="backspace-outline" size={26} color={p.text} />
+              <Ionicons name="backspace-outline" size={24} color={p.text} />
             </Pressable>
           </View>
         </View>
 
-        {/* Forgot PIN / Recovery link */}
         <Pressable
           onPress={() => setRecoveryOpen(true)}
-          style={styles.recoveryLink}
+          accessibilityRole="button"
+          accessibilityLabel="Forgot PIN"
+          style={({ pressed }) => [styles.recoveryLink, pressed && { opacity: 0.7 }]}
         >
           <SairaText style={[styles.recoveryLinkText, { color: p.primary }]}>
-            Forgot PIN?
+            Forgot PIN? Reset with password
           </SairaText>
         </Pressable>
       </SafeAreaView>
@@ -262,85 +338,72 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: 24,
-    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingHorizontal: 16,
   },
-  header: {
+  topRow: {
+    width: "100%",
     alignItems: "center",
-    marginTop: 20,
   },
-  iconWrap: {
-    width: 68,
-    height: 68,
-    borderRadius: RADIUS.global,
+  center: {
+    width: "100%",
     alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 16,
-  },
-  title: {
-    fontFamily: fonts.bold,
-    fontSize: 22,
-    marginBottom: 8,
-    includeFontPadding: false,
-  },
-  subtitle: {
-    fontFamily: secondaryFonts.regular,
-    fontSize: 13,
-    textAlign: "center",
-    paddingHorizontal: 20,
-    lineHeight: 18,
-    includeFontPadding: false,
   },
   dotsRow: {
     flexDirection: "row",
-    gap: 16,
-    marginVertical: 16,
+    gap: 12,
+    marginTop: 20,
+    marginBottom: 14,
+  },
+  dotBox: {
+    width: 52,
+    height: 58,
+    borderRadius: RADIUS.global,
+    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
   },
   dot: {
     width: 14,
     height: 14,
     borderRadius: RADIUS.full,
-    borderWidth: 2,
   },
   msgContainer: {
-    minHeight: 24,
+    minHeight: 44,
+    width: "100%",
     alignItems: "center",
     justifyContent: "center",
   },
-  errorText: {
-    color: "#EF4444",
-    fontFamily: secondaryFonts.semiBold,
-    fontSize: 13,
-    includeFontPadding: false,
-  },
   keypad: {
     width: "100%",
-    maxWidth: 290,
-    gap: 12,
+    maxWidth: 320,
+    gap: 10,
   },
   keyRow: {
     flexDirection: "row",
     justifyContent: "space-between",
+    gap: 10,
   },
   key: {
-    width: 72,
-    height: 72,
+    flex: 1,
+    height: 62,
     borderRadius: RADIUS.global,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },
   keyEmpty: {
-    width: 72,
-    height: 72,
+    flex: 1,
+    height: 62,
   },
   keyText: {
     fontFamily: fonts.semiBold,
-    fontSize: 24,
+    fontSize: 22,
     includeFontPadding: false,
   },
   recoveryLink: {
-    paddingVertical: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
   },
   recoveryLinkText: {
     fontFamily: fonts.semiBold,

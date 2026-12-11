@@ -16,18 +16,23 @@ import {
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { SairaText } from "../ui/SairaText";
 import { usePalette, type UiPalette } from "../ui";
+import { getBottomContentPadding } from "../../theme/layout";
 import { RADIUS } from "../../theme/radius";
 import { alpha } from "../../theme/theme";
+import { fonts } from "../../theme/typography";
 import {
   ActionButton,
   Banner,
   Field,
-  Page,
+  Gap,
+  HeaderPill,
+  ScreenHeader,
   SectionTitle,
+  SettingsGroup,
   useSettingsStyles,
 } from "../settings/settings";
 import { apiErrorMessage, performLogout } from "../../lib/api/auth.api";
@@ -44,7 +49,12 @@ import { notificationSocket } from "../../lib/realtime/notificationSocket";
 import { useToast } from "../../hooks/useToast";
 import { resolveDevicePlatformInfo } from "./TrustedDeviceCard";
 import { DeviceRevocationModal } from "./DeviceRevocationModal";
-import { GiftSkeletonBlock } from "../gifts/GiftSkeletonBlock";
+import { PrivacyFootnote } from "../privacy/PrivacyFootnote";
+import {
+  PrivacyHeaderSkeleton,
+  SkeletonSectionTitle,
+  SkeletonSettingRow,
+} from "../privacy/PrivacySkeletons";
 
 const SUCCESS = "#4ADE80";
 const WARNING = "#F59E0B";
@@ -89,33 +99,7 @@ function deviceSubtitle(d: TrustedDeviceItem, isCurrent: boolean): string {
 type Styles = ReturnType<typeof makeStyles>;
 type IconName = keyof typeof Ionicons.glyphMap;
 
-function SectionHeader({
-  styles,
-  p,
-  icon,
-  title,
-  aside,
-}: {
-  styles: Styles;
-  p: UiPalette;
-  icon: IconName;
-  title: string;
-  aside?: string;
-}) {
-  return (
-    <View style={styles.sectionHeader}>
-      <Ionicons name={icon} size={18} color={p.primary} />
-      <SairaText style={styles.sectionTitle} numberOfLines={1}>
-        {title}
-      </SairaText>
-      {aside ? (
-        <SairaText style={styles.sectionAside}>{aside}</SairaText>
-      ) : null}
-    </View>
-  );
-}
-
-/** Rounded card that puts a thin divider between its rows. */
+/** Rounded card aligned with Account & Security (SettingsGroup compact). */
 function Group({
   styles,
   children,
@@ -125,14 +109,14 @@ function Group({
 }) {
   const rows = React.Children.toArray(children);
   return (
-    <View style={styles.group}>
+    <SettingsGroup compact>
       {rows.map((row, index) => (
         <React.Fragment key={index}>
           {index > 0 ? <View style={styles.divider} /> : null}
           {row}
         </React.Fragment>
       ))}
-    </View>
+    </SettingsGroup>
   );
 }
 
@@ -202,44 +186,43 @@ function StatusBadge({
   );
 }
 
-function LoadingSkeleton({ styles, p }: { styles: Styles; p: UiPalette }) {
-  const block = alpha(p.muted, 0.18);
-  const shimmer = alpha(p.text, 0.08);
+function TrustedDevicesSkeleton() {
+  const p = usePalette();
+  const s = useSettingsStyles();
+  const insets = useSafeAreaInsets();
   return (
-    <View style={styles.stack}>
-      {[3, 3].map((count, section) => (
-        <View key={section} style={styles.section}>
-          <GiftSkeletonBlock
-            style={{ height: 19, width: 150, borderRadius: 6 }}
-            baseColor={block}
-            shimmerColor={shimmer}
-          />
-          <Group styles={styles}>
-            {Array.from({ length: count }, (_, i) => (
-              <View key={i} style={styles.row}>
-                <GiftSkeletonBlock
-                  style={styles.rowIcon}
-                  baseColor={block}
-                  shimmerColor={shimmer}
-                />
-                <View style={[styles.rowBody, { gap: 8 }]}>
-                  <GiftSkeletonBlock
-                    style={{ height: 19, width: "58%", borderRadius: 6 }}
-                    baseColor={block}
-                    shimmerColor={shimmer}
-                  />
-                  <GiftSkeletonBlock
-                    style={{ height: 16, width: "80%", borderRadius: 6 }}
-                    baseColor={block}
-                    shimmerColor={shimmer}
-                  />
-                </View>
-              </View>
-            ))}
-          </Group>
-        </View>
-      ))}
-    </View>
+    <SafeAreaView style={s.safe} edges={["top"]}>
+      <StatusBar style={p.isDarkBg ? "light" : "dark"} />
+      <PrivacyHeaderSkeleton
+        hasPill
+        titleWidth={146}
+        subtitleWidth={224}
+        accessibilityLabel="Loading trusted devices"
+      />
+      <ScrollView
+        contentContainerStyle={[
+          s.content,
+          s.contentCompact,
+          { paddingBottom: getBottomContentPadding(insets.bottom, 24, 28) },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <SkeletonSectionTitle width={132} />
+        <SettingsGroup compact>
+          <SkeletonSettingRow trailing="pill" />
+          <SkeletonSettingRow trailing="pill" />
+          <SkeletonSettingRow trailing="none" last />
+        </SettingsGroup>
+
+        <Gap size={20} />
+
+        <SkeletonSectionTitle width={108} />
+        <SettingsGroup compact>
+          <SkeletonSettingRow trailing="chevron" />
+          <SkeletonSettingRow trailing="chevron" last />
+        </SettingsGroup>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
@@ -446,30 +429,48 @@ export function TrustedDevicesScreen() {
     />
   );
 
-  return (
-    <Page
-      icon="shield-checkmark"
-      title="Trusted Devices"
-      subtitle="Phones and browsers approved for your account"
-      onBack={handleBack}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => void load({ isRefresh: true })}
-          tintColor={p.primary}
-          colors={[p.primary]}
-        />
-      }
-    >
-      <StatusBar style={p.isDarkBg ? "light" : "dark"} />
+  if (loading) {
+    return <TrustedDevicesSkeleton />;
+  }
 
-      {loading ? (
-        <LoadingSkeleton styles={styles} p={p} />
-      ) : error ? (
+  return (
+    <SafeAreaView style={settingsStyles.safe} edges={["top"]}>
+      <StatusBar style={p.isDarkBg ? "light" : "dark"} />
+      <ScreenHeader
+        icon="shield-checkmark"
+        title="Trusted Devices"
+        subtitle="Phones and browsers approved for your account"
+        onBack={handleBack}
+        sairaOnly
+        right={
+          <HeaderPill
+            icon="phone-portrait-outline"
+            label={`${devices.length} linked`}
+          />
+        }
+      />
+
+      <ScrollView
+        contentContainerStyle={[
+          settingsStyles.content,
+          settingsStyles.contentCompact,
+          { paddingBottom: getBottomContentPadding(insets.bottom, 24, 28) },
+        ]}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void load({ isRefresh: true })}
+            tintColor={p.primary}
+            colors={[p.primary]}
+          />
+        }
+      >
+      {error ? (
         <View style={styles.errorCard}>
           <Ionicons name="cloud-offline-outline" size={32} color={DANGER} />
           <SairaText style={styles.rowTitle}>Something went wrong</SairaText>
-          <Banner tone="danger" text={error} />
+          <Banner tone="danger" text={error} sairaOnly />
           <ActionButton
             label="Try again"
             icon="refresh-outline"
@@ -477,15 +478,13 @@ export function TrustedDevicesScreen() {
           />
         </View>
       ) : (
-        <View style={styles.stack}>
-          <View style={styles.section}>
-            <SectionHeader
-              styles={styles}
-              p={p}
-              icon="shield-checkmark-outline"
-              title="Device overview"
-            />
-            <Group styles={styles}>
+        <View>
+          <SectionTitle
+            icon="shield-checkmark-outline"
+            title="Device overview"
+            sairaOnly
+          />
+          <Group styles={styles}>
               <Row
                 styles={styles}
                 p={p}
@@ -530,24 +529,23 @@ export function TrustedDevicesScreen() {
                     : "Remove any device you don't recognise right away."
                 }
               />
-            </Group>
-          </View>
+          </Group>
 
           {currentDevices.length > 0 ? (
-            <View style={styles.section}>
-              <SectionHeader
-                styles={styles}
-                p={p}
+            <>
+              <Gap size={20} />
+              <SectionTitle
                 icon="phone-portrait-outline"
                 title="This device"
+                sairaOnly
               />
               <Group styles={styles}>{currentDevices.map(renderDevice)}</Group>
-            </View>
+            </>
           ) : null}
 
-          <View>
-            <SectionTitle title="Devices" icon="phone-portrait-outline" />
-            <Group styles={styles}>
+          <Gap size={20} />
+          <SectionTitle title="Devices" icon="phone-portrait-outline" sairaOnly />
+          <Group styles={styles}>
               {otherDevices.length > 0 ? (
                 otherDevices.map(renderDevice)
               ) : (
@@ -559,10 +557,12 @@ export function TrustedDevicesScreen() {
                   subtitle="Pull down to check again"
                 />
               )}
-            </Group>
-          </View>
+          </Group>
+
+          <PrivacyFootnote text="Revoking an unfamiliar device ends its session and clears its trusted encryption keys." />
         </View>
       )}
+      </ScrollView>
 
       <DeviceRevocationModal
         visible={Boolean(confirmTarget)}
@@ -733,7 +733,7 @@ export function TrustedDevicesScreen() {
           </View>
         </View>
       </Modal>
-    </Page>
+    </SafeAreaView>
   );
 }
 
@@ -744,55 +744,35 @@ const makeStyles = (
   typography: ReturnType<typeof useSettingsStyles>,
 ) =>
   StyleSheet.create({
-    stack: { gap: 22 },
-    section: { gap: 10 },
-
-    sectionHeader: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
-      paddingHorizontal: 2,
-    },
-    sectionTitle: {
-      ...typography.sectionTitle,
-      flex: 1,
-    },
-    sectionAside: typography.sectionHint,
-
-    group: {
-      borderRadius: RADIUS.lg,
-      borderWidth: 1,
-      borderColor: p.line,
-      backgroundColor: p.card,
-      overflow: "hidden",
-    },
+    stack: { gap: 16 },
     divider: {
       height: StyleSheet.hairlineWidth,
-      marginHorizontal: 14,
+      marginLeft: 62,
       backgroundColor: p.line,
     },
     row: {
       flexDirection: "row",
       alignItems: "center",
       gap: 12,
+      minHeight: 58,
       paddingHorizontal: 14,
-      paddingVertical: 12,
+      paddingVertical: 11,
     },
     rowIcon: {
       width: 34,
       height: 34,
-      borderRadius: RADIUS.md,
+      borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
     },
     rowBody: { flex: 1, minWidth: 0, gap: 1 },
-    rowTitle: typography.settingLabel,
-    rowSub: typography.settingSub,
+    rowTitle: { ...typography.settingLabel, fontFamily: fonts.semiBold },
+    rowSub: { ...typography.settingSub, fontFamily: fonts.regular },
 
     badge: {
       width: 28,
       height: 28,
-      borderRadius: 14,
+      borderRadius: RADIUS.full,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -800,15 +780,15 @@ const makeStyles = (
       flexDirection: "row",
       alignItems: "center",
       gap: 6,
-      paddingHorizontal: 12,
-      paddingVertical: 7,
-      borderRadius: RADIUS.md,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: RADIUS.global,
       backgroundColor: alpha(p.primary, 0.14),
     },
-    countText: { ...typography.settingValue, color: p.primary },
+    countText: { ...typography.settingValue, color: p.primary, fontFamily: fonts.bold },
 
     errorCard: {
-      borderRadius: RADIUS.lg,
+      borderRadius: RADIUS.global,
       borderWidth: 1,
       borderColor: p.line,
       backgroundColor: p.card,
@@ -817,7 +797,6 @@ const makeStyles = (
       gap: 12,
     },
 
-    /* bottom sheet */
     sheetBackdrop: {
       flex: 1,
       justifyContent: "flex-end",

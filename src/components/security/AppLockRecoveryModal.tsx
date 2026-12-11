@@ -1,10 +1,17 @@
-import { RADIUS } from "../../theme/radius";
-import { SairaText, SairaTextInput } from "../ui/SairaText";
 import React, { useState } from "react";
-import { View, Pressable, Modal, TextInput, ActivityIndicator, StyleSheet } from "react-native";
+import { Modal, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { fonts, secondaryFonts, usePalette } from "../ui";
-import { DANGER } from "../settings/settings";
+import {
+  ActionButton,
+  Banner,
+  Field,
+  SectionTitle,
+  SettingsGroup,
+} from "../settings/settings";
+import { usePalette } from "../ui";
+import { SairaText } from "../ui/SairaText";
+import { RADIUS } from "../../theme/radius";
+import { fonts } from "../../theme/typography";
 
 type Props = {
   visible: boolean;
@@ -18,6 +25,13 @@ export function AppLockRecoveryModal({ visible, onClose, onSubmit }: Props) {
   const [showPassword, setShowPassword] = useState(false);
   const [recovering, setRecovering] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const handleClose = () => {
+    if (recovering) return;
+    setError(null);
+    setPassword("");
+    onClose();
+  };
 
   const handleSubmit = async () => {
     if (!password.trim() || recovering) return;
@@ -40,67 +54,94 @@ export function AppLockRecoveryModal({ visible, onClose, onSubmit }: Props) {
       visible={visible}
       transparent
       animationType="fade"
-      onRequestClose={onClose}
+      onRequestClose={handleClose}
     >
-      <View style={styles.modalOverlay}>
-        <View style={[styles.modalContent, { backgroundColor: p.surface, borderColor: p.line }]}>
-          <View style={styles.modalHeader}>
-            <SairaText style={[styles.modalTitle, { color: p.text }]}>Reset App Lock</SairaText>
-            <Pressable onPress={onClose}>
-              <Ionicons name="close" size={22} color={p.muted} />
+      <View style={[st.overlay, { backgroundColor: p.backdrop }]}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={handleClose}
+          accessibilityLabel="Close PIN recovery modal"
+        />
+        <View
+          style={[
+            st.card,
+            { backgroundColor: p.card, borderColor: p.line },
+          ]}
+        >
+          <View style={st.header}>
+            <SectionTitle
+              title="Reset App Lock"
+              icon="key-outline"
+              sairaOnly
+            />
+            <Pressable
+              onPress={handleClose}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+            >
+              <Ionicons name="close" size={20} color={p.muted} />
             </Pressable>
           </View>
 
-          <SairaText style={[styles.modalDesc, { color: p.muted }]}>
+          <SairaText style={[st.desc, { color: p.muted }]}>
             Enter your account password to remove the App Lock PIN on this device.
           </SairaText>
 
-          <View style={[styles.inputRow, { borderColor: p.line, backgroundColor: p.bg }]}>
-            <SairaTextInput
-              secureTextEntry={!showPassword}
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Account password"
-              placeholderTextColor={p.muted}
-              style={[styles.input, { color: p.text }]}
-              autoCapitalize="none"
-            />
-            <Pressable onPress={() => setShowPassword(!showPassword)}>
-              <Ionicons
-                name={showPassword ? "eye-off-outline" : "eye-outline"}
-                size={20}
-                color={p.muted}
+          <SettingsGroup compact>
+            <View style={st.fieldWrap}>
+              <Field
+                label="Account password"
+                icon="lock-closed-outline"
+                secureTextEntry={!showPassword}
+                value={password}
+                onChangeText={(v) => {
+                  setPassword(v);
+                  if (error) setError(null);
+                }}
+                placeholder="Enter your password"
+                autoCapitalize="none"
+                editable={!recovering}
+                right={
+                  <Pressable
+                    onPress={() => setShowPassword((prev) => !prev)}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      showPassword ? "Hide password" : "Show password"
+                    }
+                  >
+                    <Ionicons
+                      name={showPassword ? "eye-off-outline" : "eye-outline"}
+                      size={18}
+                      color={p.muted}
+                    />
+                  </Pressable>
+                }
               />
-            </Pressable>
-          </View>
+            </View>
+          </SettingsGroup>
 
-          {error && (
-            <SairaText style={[styles.modalError, { color: DANGER }]}>
-              {error}
-            </SairaText>
-          )}
+          {error ? <Banner tone="danger" text={error} sairaOnly /> : null}
 
-          <View style={styles.modalActions}>
-            <Pressable
-              onPress={onClose}
-              style={[styles.modalBtn, { backgroundColor: p.line }]}
-            >
-              <SairaText style={[styles.modalBtnText, { color: p.text }]}>Cancel</SairaText>
-            </Pressable>
-            <Pressable
-              onPress={handleSubmit}
+          <View style={st.actions}>
+            <ActionButton
+              label="Cancel"
+              variant="ghost"
+              flex={1}
+              disabled={recovering}
+              onPress={handleClose}
+            />
+            <ActionButton
+              label={recovering ? "Resetting…" : "Reset PIN"}
+              variant="primary"
+              flex={1}
+              loading={recovering}
               disabled={recovering || !password.trim()}
-              style={[
-                styles.modalBtn,
-                { backgroundColor: p.primary, opacity: recovering || !password.trim() ? 0.6 : 1 },
-              ]}
-            >
-              {recovering ? (
-                <ActivityIndicator size="small" color="#fff" />
-              ) : (
-                <SairaText style={[styles.modalBtnText, { color: "#fff" }]}>Reset PIN</SairaText>
-              )}
-            </Pressable>
+              onPress={() => {
+                void handleSubmit();
+              }}
+            />
           </View>
         </View>
       </View>
@@ -108,77 +149,38 @@ export function AppLockRecoveryModal({ visible, onClose, onSubmit }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  modalOverlay: {
+const st = StyleSheet.create({
+  overlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.65)",
     alignItems: "center",
     justifyContent: "center",
     padding: 20,
   },
-  modalContent: {
+  card: {
     width: "100%",
-    maxWidth: 340,
+    maxWidth: 360,
     borderRadius: RADIUS.global,
     borderWidth: 1,
-    padding: 20,
+    padding: 16,
+    gap: 12,
   },
-  modalHeader: {
+  header: {
     flexDirection: "row",
+    alignItems: "center",
     justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 12,
   },
-  modalTitle: {
-    fontFamily: fonts.bold,
-    fontSize: 17,
-    includeFontPadding: false,
-  },
-  modalDesc: {
-    fontFamily: secondaryFonts.regular,
-    fontSize: 13,
+  desc: {
+    fontFamily: fonts.regular,
+    fontSize: 12.5,
     lineHeight: 18,
-    marginBottom: 16,
     includeFontPadding: false,
   },
-  inputRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderWidth: 1,
-    borderRadius: RADIUS.global,
-    paddingHorizontal: 12,
-    height: 48,
-    marginBottom: 12,
+  fieldWrap: {
+    paddingVertical: 10,
   },
-  input: {
-    flex: 1,
-    fontFamily: secondaryFonts.regular,
-    fontSize: 14,
-    marginRight: 8,
-    includeFontPadding: false,
-  },
-  modalError: {
-    color: "#EF4444",
-    fontFamily: secondaryFonts.regular,
-    fontSize: 12,
-    marginBottom: 12,
-    includeFontPadding: false,
-  },
-  modalActions: {
+  actions: {
     flexDirection: "row",
     gap: 10,
     marginTop: 4,
-  },
-  modalBtn: {
-    flex: 1,
-    height: 44,
-    borderRadius: RADIUS.global,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  modalBtnText: {
-    fontFamily: fonts.semiBold,
-    fontSize: 13,
-    includeFontPadding: false,
   },
 });

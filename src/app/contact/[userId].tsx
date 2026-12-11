@@ -89,13 +89,15 @@ function ContactSectionTitle({
   const icon =
     title === "About"
       ? "information-circle-outline"
-      : title === "Details"
-        ? "list-outline"
-        : title === "Badges & achievements"
-          ? "ribbon-outline"
-          : title === "Mutual Contacts"
-            ? "people-outline"
-            : "shield-outline";
+      : title === "Status"
+        ? "sparkles-outline"
+        : title === "Details"
+          ? "list-outline"
+          : title === "Badges & achievements"
+            ? "ribbon-outline"
+            : title === "Mutual Contacts"
+              ? "people-outline"
+              : "shield-outline";
   return (
     <>
       <Gap />
@@ -489,7 +491,12 @@ export default function ContactProfileScreen() {
   const isSelf = Boolean(activeUserId && userId && activeUserId === userId);
   const isFavorite = privacyState.favoriteUserIds.includes(userId);
   const isSavingFavorite = privacyState.savingFavoriteIds.includes(userId);
-  const person = contact ?? profile;
+  // The public profile is the authoritative, viewer-filtered source for
+  // private fields and their restriction flags. Keep contact-only fields
+  // (such as nickname) while preferring the profile response when present.
+  const person = contact || profile
+    ? { ...contact, ...profile }
+    : null;
   const publicBadgeData = badgeState.users[userId];
   const loadingBadges = badgeState.loadingUsers[userId];
   const badgesError = badgeState.userErrors[userId];
@@ -501,9 +508,15 @@ export default function ContactProfileScreen() {
     ? (person?.avatar?.url ?? null)
     : null;
   const bio = !person?.isAboutRestricted ? person?.bio || "" : "";
-  const customStatus = !person?.isAboutRestricted
-    ? (person as any)?.customStatus || ""
+  const isCustomStatusRestricted =
+    relationship === "blocked" || Boolean(person?.isCustomStatusRestricted);
+  const customStatus = !isCustomStatusRestricted
+    ? String((person as any)?.customStatus || "").trim()
     : "";
+  const hasStatusFields =
+    profile !== null ||
+    person?.isCustomStatusRestricted !== undefined ||
+    (person as any)?.customStatus !== undefined;
   const tint = getAvatarTint(userId || displayName);
   const presenceLabel = formatLastSeenLabel(
     isOnline,
@@ -1020,23 +1033,23 @@ export default function ContactProfileScreen() {
             </>
           )}
 
-          {/* Custom Status (independent from About) */}
-          {(customStatus || person?.isAboutRestricted) && (
-            <>
-              <ContactSectionTitle title="Status" />
-              <SettingsGroup>
-                <Setting
-                  icon="sparkles-outline"
-                  label={
-                    person?.isAboutRestricted
-                      ? "Hidden by user’s privacy settings."
-                      : customStatus
-                  }
-                  last
-                />
-              </SettingsGroup>
-            </>
-          )}
+          {/* Custom Status (controlled by Status Updates privacy) */}
+          <ContactSectionTitle title="Status" />
+          <SettingsGroup>
+            <Setting
+              icon="sparkles-outline"
+              label={
+                isCustomStatusRestricted
+                  ? "Status information is unavailable."
+                  : loading && !hasStatusFields
+                    ? "Loading status…"
+                    : error && !hasStatusFields
+                      ? "Could not load status."
+                      : customStatus || "No custom status available."
+              }
+              last
+            />
+          </SettingsGroup>
 
           {/* Profile Info */}
           {(profile?.location || profile?.website) && (

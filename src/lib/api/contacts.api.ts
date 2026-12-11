@@ -41,6 +41,7 @@ export type ContactUser = {
   isLastSeenRestricted?: boolean;
   isOnlineRestricted?: boolean;
   isAboutRestricted?: boolean;
+  isCustomStatusRestricted?: boolean;
   canAddToGroup?: boolean;
 };
 
@@ -112,6 +113,7 @@ export type ChatListUser = {
   isLastSeenRestricted?: boolean;
   isOnlineRestricted?: boolean;
   isAboutRestricted?: boolean;
+  isCustomStatusRestricted?: boolean;
 };
 
 export type ChatListItem = {
@@ -163,6 +165,7 @@ export type RequestPeerUser = {
   isLastSeenRestricted?: boolean;
   isOnlineRestricted?: boolean;
   isAboutRestricted?: boolean;
+  isCustomStatusRestricted?: boolean;
 };
 
 export type IncomingContactRequest = {
@@ -307,6 +310,7 @@ export type PublicUserProfile = {
   location?: string;
   website?: string;
   isAboutRestricted?: boolean;
+  isCustomStatusRestricted?: boolean;
   isPhotoRestricted?: boolean;
   isLastSeenRestricted?: boolean;
   isOnlineRestricted?: boolean;
@@ -624,6 +628,7 @@ export function normalizeContactUser(raw: any): ContactUser | null {
     isLastSeenRestricted: Boolean(raw.isLastSeenRestricted),
     isOnlineRestricted: Boolean(raw.isOnlineRestricted),
     isAboutRestricted: Boolean(raw.isAboutRestricted),
+    isCustomStatusRestricted: Boolean(raw.isCustomStatusRestricted),
     canAddToGroup:
       typeof raw.canAddToGroup === "boolean" ? raw.canAddToGroup : undefined,
   };
@@ -652,6 +657,7 @@ function normalizePeerUser(raw: any): RequestPeerUser | null {
     isLastSeenRestricted: Boolean(raw.isLastSeenRestricted),
     isOnlineRestricted: Boolean(raw.isOnlineRestricted),
     isAboutRestricted: Boolean(raw.isAboutRestricted),
+    isCustomStatusRestricted: Boolean(raw.isCustomStatusRestricted),
   };
 }
 
@@ -687,6 +693,7 @@ function normalizeChatItem(raw: any): ChatListItem | null {
       isLastSeenRestricted: Boolean(raw.user.isLastSeenRestricted),
       isOnlineRestricted: Boolean(raw.user.isOnlineRestricted),
       isAboutRestricted: Boolean(raw.user.isAboutRestricted),
+      isCustomStatusRestricted: Boolean(raw.user.isCustomStatusRestricted),
     },
     lastMessage:
       raw.lastMessage && typeof raw.lastMessage === "object"
@@ -1278,6 +1285,7 @@ export const contactsApi = {
         location: typeof u.location === "string" ? u.location : undefined,
         website: typeof u.website === "string" ? u.website : undefined,
         isAboutRestricted: Boolean(u.isAboutRestricted),
+        isCustomStatusRestricted: Boolean(u.isCustomStatusRestricted),
         isPhotoRestricted: Boolean(u.isPhotoRestricted),
         isLastSeenRestricted: Boolean(u.isLastSeenRestricted),
         isOnlineRestricted: Boolean(u.isOnlineRestricted),

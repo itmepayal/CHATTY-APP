@@ -5,51 +5,72 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import {
-  Avatar,
-  fonts,
-  secondaryFonts,
-  usePalette,
-} from "../ui";
+import { Avatar, fonts, secondaryFonts, usePalette } from "../ui";
 import { useStoriesFeed } from "../../hooks/useStories";
 import { getAvatarTint } from "../../lib/contacts/contactHelpers";
 import { alpha } from "../../theme/theme";
 import { getFirstActiveStory } from "../../lib/stories/storiesStore";
+import { ShimmerSweep, useReduceMotion } from "../motion";
 
-function StoryMediaThumbnail({ story, fallback }: { story: ReturnType<typeof getFirstActiveStory>; fallback: React.ReactNode }) {
+function StoryMediaThumbnail({
+  story,
+  fallback,
+}: {
+  story: ReturnType<typeof getFirstActiveStory>;
+  fallback: React.ReactNode;
+}) {
   const [failedUri, setFailedUri] = useState<string | null>(null);
-  const uri = story?.mediaType === "image"
-    ? story.mediaUrl
-    : story?.mediaType === "video"
-      ? story.thumbnailUrl || ""
-      : "";
+  const uri =
+    story?.mediaType === "image"
+      ? story.mediaUrl
+      : story?.mediaType === "video"
+        ? story.thumbnailUrl || ""
+        : "";
   if (story?.mediaType === "video" && (!uri || failedUri === uri)) {
-    return <View style={s.videoPlaceholder}><Ionicons name="play" size={18} color="#FFFFFF" /></View>;
+    return (
+      <View style={s.videoPlaceholder}>
+        <Ionicons name="play" size={18} color="#FFFFFF" />
+      </View>
+    );
   }
   if (!uri || failedUri === uri) return <>{fallback}</>;
-  return <Image source={{ uri }} style={s.mediaThumbnail} contentFit="cover" transition={120} onError={() => setFailedUri(uri)} />;
+  return (
+    <Image
+      source={{ uri }}
+      style={s.mediaThumbnail}
+      contentFit="cover"
+      transition={120}
+      onError={() => setFailedUri(uri)}
+    />
+  );
 }
 
 export const StoryTray = memo(function StoryTray() {
   const p = usePalette();
+  const reduceMotion = useReduceMotion();
   const {
     feed,
     myStories,
     loading,
+    error,
     disabled,
     openCreator,
     openMyStories,
     openFeedViewer,
     openMyStoryViewer,
+    refresh,
   } = useStoriesFeed();
 
   if (disabled) return null;
 
   const selfFeedIndex = feed.findIndex((g) => g.isSelf);
   const selfGroup = selfFeedIndex >= 0 ? feed[selfFeedIndex] : null;
-  const hasOwnStories = myStories.length > 0 || Boolean(selfGroup?.stories.length);
+  const hasOwnStories =
+    myStories.length > 0 || Boolean(selfGroup?.stories.length);
   const myStoryCount = myStories.length || selfGroup?.stories.length || 0;
-  const myFirstStory = getFirstActiveStory(myStories.length ? myStories : selfGroup?.stories ?? []);
+  const myFirstStory = getFirstActiveStory(
+    myStories.length ? myStories : (selfGroup?.stories ?? []),
+  );
   const otherEntries = feed
     .map((group, feedIndex) => ({ group, feedIndex }))
     .filter((entry) => !entry.group.isSelf);
@@ -89,7 +110,9 @@ export const StoryTray = memo(function StoryTray() {
             style={[s.managePill, { backgroundColor: alpha(p.primary, 0.1) }]}
           >
             <Ionicons name="add" size={13} color={p.primary} />
-            <SairaText style={[s.manageText, { color: p.primary }]}>Add</SairaText>
+            <SairaText style={[s.manageText, { color: p.primary }]}>
+              Add
+            </SairaText>
           </Pressable>
         </View>
       </View>
@@ -107,13 +130,17 @@ export const StoryTray = memo(function StoryTray() {
                   s.skeletonCircle,
                   { backgroundColor: alpha(p.muted, 0.16) },
                 ]}
-              />
+              >
+                <ShimmerSweep reduce={reduceMotion} radius={RADIUS.global} />
+              </View>
               <View
                 style={[
                   s.skeletonLine,
                   { backgroundColor: alpha(p.muted, 0.14) },
                 ]}
-              />
+              >
+                <ShimmerSweep reduce={reduceMotion} radius={RADIUS.full} />
+              </View>
             </View>
           ))}
         </ScrollView>
@@ -151,7 +178,14 @@ export const StoryTray = memo(function StoryTray() {
                   <View style={[s.ringInner, { backgroundColor: p.bg }]}>
                     <StoryMediaThumbnail
                       story={myFirstStory}
-                      fallback={<Avatar name={selfGroup?.user.fullName || "You"} uri={selfGroup?.user.avatar ?? null} tint={getAvatarTint(selfGroup?.user._id || "me")} size={38} />}
+                      fallback={
+                        <Avatar
+                          name={selfGroup?.user.fullName || "You"}
+                          uri={selfGroup?.user.avatar ?? null}
+                          tint={getAvatarTint(selfGroup?.user._id || "me")}
+                          size={38}
+                        />
+                      }
                     />
                   </View>
                 </LinearGradient>
@@ -193,81 +227,121 @@ export const StoryTray = memo(function StoryTray() {
 
           {/* Contacts / Feed Stories */}
           {otherEntries.map(({ group, feedIndex }) => {
-              const displayName =
-                group.user.fullName || group.user.username || "User";
-              const firstWord = displayName.split(" ")[0];
-              return (
-                <View key={group.user._id || feedIndex} style={s.item}>
-                  <Pressable
-                    onPress={() => openFeedViewer(feedIndex, 0)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${displayName}, ${group.stories.length} ${group.stories.length === 1 ? "story" : "stories"}${group.hasUnseen ? ", unseen" : ""}`}
-                    style={s.ringWrap}
-                  >
-                    {group.hasUnseen ? (
-                      <LinearGradient
-                        colors={[p.primary, "#ec4899", "#f59e0b"]}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
-                        style={s.gradientRing}
-                      >
-                        <View style={[s.ringInner, { backgroundColor: p.bg }]}>
-                          <StoryMediaThumbnail story={getFirstActiveStory(group.stories)} fallback={<Avatar name={displayName} uri={group.user.avatar ?? null} tint={getAvatarTint(group.user._id)} size={38} />} />
-                        </View>
-                      </LinearGradient>
-                    ) : (
-                      <View
+            const displayName =
+              group.user.fullName || group.user.username || "User";
+            const firstWord = displayName.split(" ")[0];
+            return (
+              <View key={group.user._id || feedIndex} style={s.item}>
+                <Pressable
+                  onPress={() => openFeedViewer(feedIndex, 0)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${displayName}, ${group.stories.length} ${group.stories.length === 1 ? "story" : "stories"}${group.hasUnseen ? ", unseen" : ""}`}
+                  style={s.ringWrap}
+                >
+                  {group.hasUnseen ? (
+                    <LinearGradient
+                      colors={[p.primary, "#ec4899", "#f59e0b"]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={s.gradientRing}
+                    >
+                      <View style={[s.ringInner, { backgroundColor: p.bg }]}>
+                        <StoryMediaThumbnail
+                          story={getFirstActiveStory(group.stories)}
+                          fallback={
+                            <Avatar
+                              name={displayName}
+                              uri={group.user.avatar ?? null}
+                              tint={getAvatarTint(group.user._id)}
+                              size={38}
+                            />
+                          }
+                        />
+                      </View>
+                    </LinearGradient>
+                  ) : (
+                    <View
+                      style={[
+                        s.seenRing,
+                        { borderColor: alpha(p.muted, 0.35) },
+                      ]}
+                    >
+                      <View style={[s.ringInner, { backgroundColor: p.bg }]}>
+                        <StoryMediaThumbnail
+                          story={getFirstActiveStory(group.stories)}
+                          fallback={
+                            <Avatar
+                              name={displayName}
+                              uri={group.user.avatar ?? null}
+                              tint={getAvatarTint(group.user._id)}
+                              size={38}
+                            />
+                          }
+                        />
+                      </View>
+                    </View>
+                  )}
+                  {group.stories.length > 1 && (
+                    <View
+                      style={[
+                        s.countBadge,
+                        {
+                          backgroundColor: group.hasUnseen
+                            ? p.primary
+                            : p.surface,
+                          borderColor: p.bg,
+                        },
+                      ]}
+                    >
+                      <SairaText
                         style={[
-                          s.seenRing,
-                          { borderColor: alpha(p.muted, 0.35) },
+                          s.countBadgeText,
+                          { color: group.hasUnseen ? "#FFFFFF" : p.text2 },
                         ]}
                       >
-                        <View style={[s.ringInner, { backgroundColor: p.bg }]}>
-                          <StoryMediaThumbnail story={getFirstActiveStory(group.stories)} fallback={<Avatar name={displayName} uri={group.user.avatar ?? null} tint={getAvatarTint(group.user._id)} size={38} />} />
-                        </View>
-                      </View>
-                    )}
-                    {group.stories.length > 1 && (
-                      <View
-                        style={[
-                          s.countBadge,
-                          {
-                            backgroundColor: group.hasUnseen
-                              ? p.primary
-                              : p.surface,
-                            borderColor: p.bg,
-                          },
-                        ]}
-                      >
-                        <SairaText
-                          style={[
-                            s.countBadgeText,
-                            { color: group.hasUnseen ? "#FFFFFF" : p.text2 },
-                          ]}
-                        >
-                          {group.stories.length}
-                        </SairaText>
-                      </View>
-                    )}
-                  </Pressable>
-                  <SairaText
-                    style={[
-                      s.label,
-                      {
-                        color: group.hasUnseen ? p.text : p.muted,
-                        fontFamily: group.hasUnseen
-                          ? fonts.semiBold
-                          : secondaryFonts.regular,
-                      },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {firstWord}
-                  </SairaText>
-                </View>
-              );
-            })}
+                        {group.stories.length}
+                      </SairaText>
+                    </View>
+                  )}
+                </Pressable>
+                <SairaText
+                  style={[
+                    s.label,
+                    {
+                      color: group.hasUnseen ? p.text : p.muted,
+                      fontFamily: group.hasUnseen
+                        ? fonts.semiBold
+                        : secondaryFonts.regular,
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {firstWord}
+                </SairaText>
+              </View>
+            );
+          })}
         </ScrollView>
+      )}
+      {!!error && (
+        <View style={s.errorRow}>
+          <SairaText
+            style={[s.errorText, { color: p.muted }]}
+            numberOfLines={1}
+          >
+            Couldn’t load stories
+          </SairaText>
+          <Pressable
+            onPress={() => void refresh().catch(() => {})}
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading stories"
+            hitSlop={8}
+          >
+            <SairaText style={[s.errorAction, { color: p.primary }]}>
+              Retry
+            </SairaText>
+          </Pressable>
+        </View>
       )}
     </View>
   );
@@ -275,7 +349,14 @@ export const StoryTray = memo(function StoryTray() {
 
 const s = StyleSheet.create({
   mediaThumbnail: { width: 38, height: 38, borderRadius: RADIUS.full },
-  videoPlaceholder: { width: 38, height: 38, borderRadius: RADIUS.full, alignItems: "center", justifyContent: "center", backgroundColor: "#475569" },
+  videoPlaceholder: {
+    width: 38,
+    height: 38,
+    borderRadius: RADIUS.full,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#475569",
+  },
   container: {
     paddingTop: 6,
     paddingBottom: 8,
@@ -318,6 +399,21 @@ const s = StyleSheet.create({
     paddingHorizontal: 14,
     gap: 12,
     alignItems: "center",
+  },
+  errorRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingTop: 7,
+  },
+  errorText: {
+    fontFamily: fonts.regular,
+    fontSize: 11.5,
+  },
+  errorAction: {
+    fontFamily: fonts.semiBold,
+    fontSize: 11.5,
   },
   item: {
     width: 54,

@@ -17,7 +17,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   BottomSheet,
   EmptyState,
-  HeaderButton,
   PrimaryButton,
   Screen,
   SearchBar,
@@ -27,6 +26,8 @@ import { StickerPickerSheet } from "../../components/chat/StickerPickerSheet";
 import GiftStoreModal from "../../components/chat/GiftStoreModal";
 import { ChatConversationSkeleton } from "../../components/chat/ChatSkeleton";
 import { ChatHeader } from "../../components/chat/ChatHeader";
+import { E2EEInfoBanner } from "../../components/security/E2EEInfoBanner";
+import { ChatIconButton } from "../../components/chat/ChatIconButton";
 import { Composer } from "../../components/chat/Composer";
 import VideoRecorderModal from "../../components/chat/VideoRecorderModal";
 import { CreatePollSheet } from "../../components/chat/CreatePollSheet";
@@ -62,6 +63,7 @@ import {
 import { chatLockManager } from "../../lib/messages/chatLockManager";
 import { useScreenPrivacyProtection } from "../../lib/security/screenPrivacy";
 import { E2EE_STATUS, mobileE2EEManager } from "../../lib/e2ee/e2eeManager";
+import { useMessageSecurityStatus } from "../../hooks/useMessageSecurityStatus";
 import { messagesApi, type ReactNativeUploadFile } from "../../lib/api/messages.api";
 import { aiApi } from "../../lib/api/ai.api";
 import { takeAiDraft } from "../../lib/ai/aiDraftBridge";
@@ -73,6 +75,8 @@ import {
 } from "../../lib/messages/messagesStore";
 import { alpha } from "../../theme/theme";
 import { fonts, secondaryFonts } from "../../theme/themes";
+import { callingStore } from "../../lib/calls/callingStore";
+import { notificationSettingsStore, useNotificationSettingsStore } from "../../lib/notifications/notificationSettingsStore";
 
 export default function ConversationScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -80,11 +84,15 @@ export default function ConversationScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const tokens = useChatTokens();
+  const notificationSettings = useNotificationSettingsStore();
+  const isConversationMuted = notificationSettings.preferences.mutedConversations.includes(String(userId));
   const toast = useToast();
   const [e2eeStatus, setE2eeStatus] = useState(mobileE2EEManager.status);
+  const messageSecurityStatus = useMessageSecurityStatus({ kind: "direct", conversationId: userId, e2eeStatus });
   useScreenPrivacyProtection(chatLockManager.isChatLockConfigured(userId), `chat-${userId}`);
 
   useEffect(() => {
+    void notificationSettingsStore.loadSettings({ refresh: false });
     setE2eeStatus(mobileE2EEManager.status);
     return mobileE2EEManager.subscribe((next) => setE2eeStatus(next));
   }, []);
@@ -663,24 +671,50 @@ export default function ConversationScreen() {
         }
         rightActions={
           <>
-            <HeaderButton
-              icon={searchOpen ? "close" : "search-outline"}
-              label={searchOpen ? "Close search" : "Search messages"}
-              onPress={() => {
-                setSearchOpen((v) => !v);
-                if (searchOpen) setSearchQuery("");
-              }}
+            <ChatIconButton
+              icon="call-outline"
+              label="Start voice call"
+              variant="quiet"
+              iconSize={22}
+              onPress={() => void callingStore.startCall({ id: userId, name: peerSummary.name, avatar: peerSummary.avatar || "" }, "audio").catch((error) => toast.error(error instanceof Error ? error.message : "Could not start call."))}
             />
-            <HeaderButton
-              icon="information-circle-outline"
-              label="Chat details and settings"
-              onPress={() =>
-                router.push(`/chat-info/${encodeURIComponent(userId)}` as never)
-              }
+            <ChatIconButton
+              icon="videocam-outline"
+              label="Start video call"
+              variant="quiet"
+              iconSize={22}
+              onPress={() => void callingStore.startCall({ id: userId, name: peerSummary.name, avatar: peerSummary.avatar || "" }, "video").catch((error) => toast.error(error instanceof Error ? error.message : "Could not start call."))}
             />
           </>
         }
+        menuActions={[
+          {
+            icon: "search-outline",
+            label: "Search in conversation",
+            onPress: () => setSearchOpen(true),
+          },
+          {
+            icon: "person-circle-outline",
+            label: "View contact information",
+            onPress: () => router.push(`/chat-info/${encodeURIComponent(userId)}` as never),
+          },
+          {
+            icon: isConversationMuted ? "notifications-outline" : "notifications-off-outline",
+            label: isConversationMuted ? "Unmute notifications" : "Mute notifications",
+            onPress: () => {
+              const action = isConversationMuted
+                ? notificationSettingsStore.unmuteTarget(String(userId), "user")
+                : notificationSettingsStore.muteTarget(String(userId), "user");
+              void action.then((ok) => {
+                if (!ok) toast.error(notificationSettingsStore.getState().mutedError || "Could not update notification settings.");
+                else toast.success(isConversationMuted ? "Conversation unmuted" : "Conversation muted");
+              });
+            },
+          },
+        ]}
       />
+
+      <E2EEInfoBanner status={messageSecurityStatus} onPress={() => router.push(`/chat-info/${encodeURIComponent(userId)}` as never)} />
 
       {conversationLocationShares.length > 0 && !locked && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: tokens.headerBg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: tokens.divider }}>

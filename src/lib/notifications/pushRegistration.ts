@@ -36,10 +36,14 @@ export function configureNotificationPresentationHandler(): void {
   if (typeof Notifications?.setNotificationHandler !== "function") return;
   handlerConfigured = true;
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({
+    handleNotification: async (notification) => ({
       shouldShowBanner: true,
       shouldShowList: true,
-      shouldPlaySound: true,
+      // Android's channel remains the authority when the payload omits sound;
+      // iOS must not add a sound presentation option to an explicitly silent push.
+      shouldPlaySound: Platform.OS === "android"
+        ? notification.request.content.sound !== null
+        : typeof notification.request.content.sound === "string",
       shouldSetBadge: false,
     }),
   });

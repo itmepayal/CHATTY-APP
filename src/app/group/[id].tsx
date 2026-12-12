@@ -18,7 +18,6 @@ import {
   BottomSheet,
   EmptyState,
   FieldLabel,
-  HeaderButton,
   PrimaryButton,
   Screen,
   SearchBar,
@@ -29,6 +28,8 @@ import { StickerPickerSheet } from "../../components/chat/StickerPickerSheet";
 import GiftStoreModal from "../../components/chat/GiftStoreModal";
 import { ChatConversationSkeleton } from "../../components/chat/ChatSkeleton";
 import { ChatHeader } from "../../components/chat/ChatHeader";
+import { E2EEInfoBanner } from "../../components/security/E2EEInfoBanner";
+import { ChatIconButton } from "../../components/chat/ChatIconButton";
 import { Composer } from "../../components/chat/Composer";
 import VideoRecorderModal from "../../components/chat/VideoRecorderModal";
 import { CreatePollSheet } from "../../components/chat/CreatePollSheet";
@@ -54,6 +55,8 @@ import {
 } from "../../hooks/useGroups";
 import { useSavedMessagesStore } from "../../hooks/useSavedMessages";
 import { useToast } from "../../hooks/useToast";
+import { groupCallingStore } from "../../lib/calls/groupCallingStore";
+import { notificationSettingsStore, useNotificationSettingsStore } from "../../lib/notifications/notificationSettingsStore";
 import { GROUP_MAX_PINS } from "../../lib/api/groups.api";
 import { messagesApi, type ReactNativeUploadFile } from "../../lib/api/messages.api";
 import { aiApi } from "../../lib/api/ai.api";
@@ -65,6 +68,7 @@ import type { GroupChatMessage } from "../../lib/groups/groupsStore";
 import { chatLockManager } from "../../lib/messages/chatLockManager";
 import { useScreenPrivacyProtection } from "../../lib/security/screenPrivacy";
 import { E2EE_STATUS, mobileE2EEManager } from "../../lib/e2ee/e2eeManager";
+import { useMessageSecurityStatus } from "../../hooks/useMessageSecurityStatus";
 import { alpha } from "../../theme/theme";
 import { fonts, secondaryFonts } from "../../theme/themes";
 
@@ -75,10 +79,13 @@ export default function GroupConversationScreen() {
   const insets = useSafeAreaInsets();
   const tokens = useChatTokens();
   const toast = useToast();
+  const notificationSettings = useNotificationSettingsStore();
+  const isGroupMuted = notificationSettings.preferences.mutedGroups.includes(groupId);
   const [e2eeStatus, setE2eeStatus] = useState(mobileE2EEManager.status);
   useScreenPrivacyProtection(chatLockManager.isChatLockConfigured(groupId), `group-${groupId}`);
 
   useEffect(() => {
+    void notificationSettingsStore.loadSettings({ refresh: false });
     setE2eeStatus(mobileE2EEManager.status);
     return mobileE2EEManager.subscribe((next) => setE2eeStatus(next));
   }, []);
@@ -107,6 +114,7 @@ export default function GroupConversationScreen() {
     messages,
     invertedMessages,
     pinnedMessages,
+    pendingKeys,
     activeShares,
     myActiveLiveShare,
     disappearAfter,
@@ -139,6 +147,16 @@ export default function GroupConversationScreen() {
     stopLiveLocation,
     emitTyping,
   } = useGroupConversation(groupId);
+
+  const messageSecurityStatus = useMessageSecurityStatus({
+    kind: "group",
+    conversationId: groupId,
+    e2eeStatus,
+    groupEnabled: group ? Boolean(group.e2ee) : null,
+    latestGroupVersion: group?.latestKeyVersion ?? 0,
+    groupRotationPending: Boolean(group?.keyRotationPending),
+    groupHasPendingMembers: Boolean(pendingKeys && (pendingKeys.notEncrypted || pendingKeys.pending.length > 0)),
+  });
 
   const { scheduled, schedule } = useGroupScheduledMessages(groupId);
   const savedStoreState = useSavedMessagesStore();
@@ -730,26 +748,64 @@ export default function GroupConversationScreen() {
         }
         rightActions={
           <>
-            <HeaderButton
-              icon={searchOpen ? "close" : "search-outline"}
-              label={searchOpen ? "Close search" : "Search messages"}
+            <ChatIconButton
+              icon="call-outline"
+              label="Start group voice call"
+              variant="quiet"
+              iconSize={22}
               onPress={() => {
-                setSearchOpen((v) => !v);
-                if (searchOpen) setSearchQuery("");
+                void groupCallingStore
+                  .startCall(
+                    { id: groupId, name: groupName, avatar: group?.avatar ?? "" },
+                    "audio",
+                  )
+                  .catch((error) => toast.error(error?.message || "Could not start group call."));
               }}
             />
-            <HeaderButton
-              icon="information-circle-outline"
-              label="Group info and settings"
-              onPress={() =>
-                router.push(
-                  `/group-info/${encodeURIComponent(groupId)}` as never,
-                )
-              }
+            <ChatIconButton
+              icon="videocam-outline"
+              label="Start group video call"
+              variant="quiet"
+              iconSize={22}
+              onPress={() => {
+                void groupCallingStore
+                  .startCall(
+                    { id: groupId, name: groupName, avatar: group?.avatar ?? "" },
+                    "video",
+                  )
+                  .catch((error) => toast.error(error?.message || "Could not start group call."));
+              }}
             />
           </>
         }
+        menuActions={[
+          {
+            icon: "search-outline",
+            label: "Search in group",
+            onPress: () => setSearchOpen(true),
+          },
+          {
+            icon: "people-outline",
+            label: "Group information",
+            onPress: () => router.push(`/group-info/${encodeURIComponent(groupId)}` as never),
+          },
+          {
+            icon: isGroupMuted ? "notifications-outline" : "notifications-off-outline",
+            label: isGroupMuted ? "Unmute notifications" : "Mute notifications",
+            onPress: () => {
+              const action = isGroupMuted
+                ? notificationSettingsStore.unmuteTarget(groupId, "group")
+                : notificationSettingsStore.muteTarget(groupId, "group");
+              void action.then((ok) => {
+                if (!ok) toast.error(notificationSettingsStore.getState().mutedError || "Could not update notification settings.");
+                else toast.success(isGroupMuted ? "Group unmuted" : "Group muted");
+              });
+            },
+          },
+        ]}
       />
+
+      <E2EEInfoBanner group status={messageSecurityStatus} onPress={() => router.push(`/group-info/${encodeURIComponent(groupId)}` as never)} />
 
       {searchOpen && (
         <View

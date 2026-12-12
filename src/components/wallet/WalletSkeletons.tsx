@@ -1,8 +1,8 @@
 import React from "react";
 import { StyleSheet, View } from "react-native";
-import { GiftSkeletonBlock } from "../../components/gifts/GiftSkeletonBlock";
-import type { UiPalette } from "../../components/ui";
-import { Gap, SectionTitle, SettingsGroup } from "../../components/settings/settings";
+import { GiftSkeletonBlock } from "../gifts/GiftSkeletonBlock";
+import type { UiPalette } from "../ui";
+import { Gap, SectionTitle, SettingsGroup } from "../settings/settings";
 import { RADIUS } from "../../theme/radius";
 import { alpha } from "../../theme/theme";
 

@@ -150,7 +150,7 @@ export const resolveNotificationVisual = (
 export type NotificationDestination =
   | { pathname: "/chat/[id]"; params: { id: string } }
   | { pathname: "/group/[id]"; params: { id: string } }
-  | { pathname: "/call/[id]" | "/video-call/[id]"; params: { id: string } }
+  | { pathname: "/call/[id]" | "/video-call/[id]"; params: { id: string; peerId?: string; peerName?: string; peerAvatar?: string; callType?: string } }
   | { pathname: "/contact/[userId]"; params: { userId: string } }
   | {
       pathname:
@@ -231,10 +231,11 @@ export const resolveNotificationDestination = (
       Date.now() - new Date(item.createdAt).getTime() < 60_000
     ) {
       const target = str("callerId") ?? str("senderId") ?? (item.sender?.id || null);
-      if (target) {
+      const callId = str("callId");
+      if (target && callId) {
         return item.type === "call_incoming_video"
-          ? { pathname: "/video-call/[id]", params: { id: target } }
-          : { pathname: "/call/[id]", params: { id: target } };
+          ? { pathname: "/video-call/[id]", params: { id: callId, peerId: target, peerName: str("callerName") ?? item.sender?.fullName ?? "User", peerAvatar: item.sender?.avatar ?? "", callType: "video" } }
+          : { pathname: "/call/[id]", params: { id: callId, peerId: target, peerName: str("callerName") ?? item.sender?.fullName ?? "User", peerAvatar: item.sender?.avatar ?? "", callType: "audio" } };
       }
     }
     return { pathname: "/calls" };
@@ -378,4 +379,3 @@ export const toggleQuietHoursDay = (
   }
   return { days: next };
 };
-

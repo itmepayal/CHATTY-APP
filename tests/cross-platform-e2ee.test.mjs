@@ -863,6 +863,26 @@ describe("Cross-Platform E2EE Protocol v2 Interoperability & Security Suite (Web
     assert.equal(webSafety.safetyNumber, mobSafety.safetyNumber);
     assert.equal(webSafety.qrPayload, mobSafety.qrPayload);
     assert.equal(webSafety.blocks.length, 12);
+    const reversedWebSafety = await wE2ee.computeSafetyNumber("bob-mob", bob.publicJwk, "alice-web", alice.publicJwk);
+    assert.equal(reversedWebSafety.safetyNumber, webSafety.safetyNumber);
+    assert.equal(await wDevice.computeKeyFingerprint(alice.publicJwk), mCrypto.computeKeyFingerprint(alice.publicJwk));
+    assert.equal(await wE2ee.computeSafetyNumber("alice-web", alice.publicJwk, "bob-mob", { ...bob.publicJwk, x: "invalid" }), null);
+
+    const compactCoordinate = (value) => {
+      const bytes = Buffer.from(value, "base64url");
+      let start = 0;
+      while (start < bytes.length - 1 && bytes[start] === 0) start++;
+      return bytes.subarray(start).toString("base64url");
+    };
+    const normalized = await wE2ee.computeSafetyNumber("alice-web", {
+      ...alice.publicJwk, x: compactCoordinate(alice.publicJwk.x), y: compactCoordinate(alice.publicJwk.y),
+    }, "bob-mob", bob.publicJwk);
+    assert.equal(normalized.safetyNumber, webSafety.safetyNumber);
+    const normalizedMobile = mCrypto.computeSafetyNumber("alice-web", {
+      ...alice.publicJwk, x: compactCoordinate(alice.publicJwk.x), y: compactCoordinate(alice.publicJwk.y),
+    }, "bob-mob", bob.publicJwk);
+    assert.equal(normalizedMobile.safetyNumber, webSafety.safetyNumber);
+    assert.equal(mCrypto.computeSafetyNumber("alice-web", alice.publicJwk, "bob-mob", { ...bob.publicJwk, y: "bad" }), null);
 
     // Pin Bob's identity on Web, mark verified, then simulate key rotation/change alert
     const t1 = await wE2ee.verifyPeerIdentityKey("alice-web", "bob-mob", bob.publicJwk);

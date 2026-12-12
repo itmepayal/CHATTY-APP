@@ -267,19 +267,110 @@ export function getExpoNotificationsModule(): typeof import("expo-notifications"
   }
 }
 
-export async function ensureAndroidDefaultNotificationChannel(): Promise<boolean> {
-  if (Platform.OS !== "android") return false;
+export async function ensureIncomingCallNotificationSetup(): Promise<void> {
+  const Notifications = getExpoNotificationsModule();
+  if (!Notifications) return;
+
+  if (
+    Platform.OS === "android" &&
+    typeof Notifications.setNotificationChannelAsync === "function"
+  ) {
+    try {
+      // Android channels are immutable after creation. The v2 ID migrates devices
+      // whose old channel treated "default" as a missing custom sound file.
+      for (const soundEnabled of [true, false]) {
+        for (const vibrationEnabled of [true, false]) {
+          const suffix = soundEnabled
+            ? vibrationEnabled ? "" : "_no_vibration"
+            : vibrationEnabled ? "_silent" : "_silent_no_vibration";
+          const id = `chatty_calls_urgent_v2${suffix}`;
+          const existing = await Notifications.getNotificationChannelAsync?.(id);
+          if (!existing) await Notifications.setNotificationChannelAsync(id, {
+            name: `Incoming Calls${suffix ? ` (${suffix.slice(1).replaceAll("_", " ")})` : ""}`,
+            importance: Notifications.AndroidImportance?.MAX ?? 5,
+            vibrationPattern: vibrationEnabled ? [0, 400, 250, 400] : undefined,
+            enableVibrate: vibrationEnabled,
+            lightColor: "#6366F1",
+            bypassDnd: true,
+            ...(soundEnabled ? {} : { sound: null }),
+          });
+        }
+      }
+    } catch (error) {
+      console.warn("[Notifications] Could not configure the incoming call channel", error);
+    }
+  }
+
+  if (typeof Notifications.setNotificationCategoryAsync === "function") {
+    try {
+      await Notifications.setNotificationCategoryAsync("chatty_incoming_call", [
+        {
+          identifier: "answer",
+          buttonTitle: "Answer",
+          options: { opensAppToForeground: true },
+        },
+        {
+          identifier: "decline",
+          buttonTitle: "Decline",
+          options: { isDestructive: true, opensAppToForeground: false },
+        },
+      ]);
+    } catch (error) {
+      console.warn("[Notifications] Could not register incoming call actions", error);
+    }
+  }
+}
+
+let androidChannelSetupPromise: Promise<boolean> | null = null;
+
+export function ensureAndroidDefaultNotificationChannel(): Promise<boolean> {
+  if (Platform.OS !== "android") return Promise.resolve(false);
+  if (androidChannelSetupPromise) return androidChannelSetupPromise;
+
+  androidChannelSetupPromise = configureAndroidNotificationChannels().finally(() => {
+    androidChannelSetupPromise = null;
+  });
+  return androidChannelSetupPromise;
+}
+
+async function configureAndroidNotificationChannels(): Promise<boolean> {
   const Notifications = getExpoNotificationsModule();
   if (typeof Notifications?.setNotificationChannelAsync !== "function") {
     return false;
   }
   try {
-    await Notifications.setNotificationChannelAsync("default", {
-      name: "Chatty Notifications",
-      importance: Notifications.AndroidImportance?.HIGH ?? 4,
-    });
+    const channelDefinitions = [
+      { id: "default", name: "Chatty Notifications", importance: Notifications.AndroidImportance?.HIGH ?? 4 },
+      { id: "chatty_messages_normal", name: "Messages", importance: Notifications.AndroidImportance?.DEFAULT ?? 3, vibrationPattern: [0, 250] },
+      { id: "chatty_groups_normal", name: "Group messages", importance: Notifications.AndroidImportance?.DEFAULT ?? 3, vibrationPattern: [0, 250] },
+      { id: "chatty_social", name: "Contacts and stories", importance: Notifications.AndroidImportance?.DEFAULT ?? 3, vibrationPattern: [0, 250] },
+      { id: "chatty_security_high", name: "Security alerts", importance: Notifications.AndroidImportance?.HIGH ?? 4, vibrationPattern: [0, 250, 150, 250] },
+      { id: "chatty_system", name: "Updates", importance: Notifications.AndroidImportance?.DEFAULT ?? 3 },
+    ];
+    for (const channel of channelDefinitions) {
+      for (const soundEnabled of [true, false]) {
+        for (const vibrationEnabled of [true, false]) {
+          const suffix = soundEnabled
+            ? vibrationEnabled ? "" : "_no_vibration"
+            : vibrationEnabled ? "_silent" : "_silent_no_vibration";
+          const id = `${channel.id}${suffix}`;
+          const existing = await Notifications.getNotificationChannelAsync?.(id);
+          if (!existing) {
+            const { id: _baseId, ...options } = channel;
+            await Notifications.setNotificationChannelAsync(id, {
+              ...options,
+              vibrationPattern: vibrationEnabled ? (channel.vibrationPattern ?? [0, 250]) : undefined,
+              enableVibrate: vibrationEnabled,
+              ...(soundEnabled ? {} : { sound: null }),
+            });
+          }
+        }
+      }
+    }
+    await ensureIncomingCallNotificationSetup();
     return true;
-  } catch {
+  } catch (error) {
+    console.warn("[Notifications] Could not configure Android notification channels", error);
     return false;
   }
 }

@@ -90,6 +90,10 @@ export function getGroupLatestVersion(groupId: string): number {
   return groupLatest.get(String(groupId)) || 0;
 }
 
+export function hasGroupEncryptionKey(groupId: string, version: number): boolean {
+  return groupKeyCache.has(keyCacheId(String(groupId), Number(version)));
+}
+
 export function cacheGroupKeyRaw(
   groupId: string,
   version: number,

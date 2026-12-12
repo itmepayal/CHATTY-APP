@@ -335,7 +335,11 @@ const emitToSubscribers = (
 };
 
 const handleSocketIoEvent = (eventName: string, payload: any) => {
-  if (eventName.startsWith("call:") || eventName.startsWith("calls:")) {
+  if (
+    eventName.startsWith("call:") ||
+    eventName.startsWith("calls:") ||
+    eventName.startsWith("gcall:")
+  ) {
     if (eventName === "call:missed:cleared") {
       emitToSubscribers((h) => h.onCallMissedCleared?.({ remainingUnseen: Number(payload?.remainingUnseen) || 0 }));
     }

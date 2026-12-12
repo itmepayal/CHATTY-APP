@@ -2,12 +2,20 @@ import { RADIUS } from "../theme/radius";
 import { getBottomSafeAreaPadding } from "../theme/layout";
 import { SairaText } from "../components/ui/SairaText";
 import "../lib/polyfills/crypto";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Animated,
   AppState,
   Keyboard,
   LayoutChangeEvent,
+  Modal,
+  PanResponder,
   Platform,
   Pressable,
   View,
@@ -41,7 +49,11 @@ import { notificationSettingsStore } from "../lib/notifications/notificationSett
 import { privacyStore } from "../lib/privacy/privacyStore";
 import { contactsStore } from "../lib/contacts/contactsStore";
 import { useContactChats, useContactRequests } from "../hooks/useContacts";
-import { initAppLockForUser, resetAppLock, useAppLock } from "../hooks/useAppLock";
+import {
+  initAppLockForUser,
+  resetAppLock,
+  useAppLock,
+} from "../hooks/useAppLock";
 import { AppLockScreen } from "../components/security/AppLockScreen";
 import { useScreenPrivacyProtection } from "../lib/security/screenPrivacy";
 import { E2EEGateScreen } from "../components/security/E2EEGateScreen";
@@ -72,6 +84,17 @@ import { appearancePreferencesStore } from "../lib/appearance/appearancePreferen
 import { recoverCurrentSessionLocation } from "../lib/sessions/sessionLocation";
 import { tokenStorage } from "../lib/storage/tokenStorage";
 import { ToastProvider, toast, toastService } from "../components/toast";
+import { CallOverlay } from "../components/call/CallOverlay";
+import { GroupCallOverlay } from "../components/call/GroupCallOverlay";
+import { callingStore } from "../lib/calls/callingStore";
+import { groupCallingStore } from "../lib/calls/groupCallingStore";
+import { StoryCreatorModal } from "../components/stories/StoryCreatorModal";
+import { StoryViewerModal } from "../components/stories/StoryViewerModal";
+import { StoryViewersSheet } from "../components/stories/StoryViewersSheet";
+import { MyStoriesSheet } from "../components/stories/MyStoriesSheet";
+import { useStoriesFeed } from "../hooks/useStories";
+import { useGroupsList } from "../hooks/useGroups";
+import { useCallHistory } from "../hooks/useCallHistory";
 
 function decodeBase64UrlUtf8(input: string): string | null {
   const b64 = input.replace(/-/g, "+").replace(/_/g, "/");
@@ -127,6 +150,9 @@ const TAB_ICONS: Record<
   { on: IconName; off: IconName; title: string }
 > = {
   chats: { on: "chatbubble", off: "chatbubble-outline", title: "Chats" },
+  stories: { on: "play-circle", off: "play-circle-outline", title: "Stories" },
+  groups: { on: "people", off: "people-outline", title: "Groups" },
+  calls: { on: "call", off: "call-outline", title: "Calls" },
   favorites: { on: "star", off: "star-outline", title: "Favorites" },
   "new-chat": { on: "people", off: "people-outline", title: "Contacts" },
   requests: { on: "person-add", off: "person-add-outline", title: "Requests" },
@@ -134,7 +160,35 @@ const TAB_ICONS: Record<
 };
 
 const BAR_PAD = 8;
-const BAR_HEIGHT = 68;
+const BAR_HEIGHT = 70;
+const SHEET_OFFSET = 420;
+
+// Bar me 4 main tabs + beech me "More" button
+const DOCK_SLOTS = ["chats", "stories", "more", "groups", "calls"] as const;
+
+// "More" sheet ke andar wale tabs
+const MORE_TABS: Record<string, string> = {
+  favorites: "Starred chats",
+  "new-chat": "People you know",
+  requests: "Pending invites",
+  settings: "Account & privacy",
+};
+
+function formatDockBadge(badge?: number | string) {
+  if (typeof badge === "number") return badge > 99 ? "99+" : badge;
+  return badge;
+}
+
+// More button par chhupe hue tabs ke badges ka total
+function sumBadges(badges: (number | string | undefined)[]) {
+  let total = 0;
+  for (const b of badges) {
+    if (b == null) continue;
+    if (typeof b === "string" && b.includes("+")) return "99+";
+    total += Number(b) || 0;
+  }
+  return total > 0 ? formatDockBadge(total) : undefined;
+}
 
 const PUBLIC_PATHS = [
   "",
@@ -191,7 +245,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   }, [appLockLocked]);
 
   useScreenPrivacyProtection(
-    Boolean(authed === true && appLockConfigured && (appLockLocked || appLockShield)),
+    Boolean(
+      authed === true && appLockConfigured && (appLockLocked || appLockShield),
+    ),
     "app-lock",
   );
 
@@ -263,6 +319,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     };
   }, [router]);
 
+  useEffect(() => {
+    callingStore.setCurrentUserId(authed === true ? activeUserId || null : null);
+    groupCallingStore.setCurrentUserId(authed === true ? activeUserId || null : null);
+  }, [activeUserId, authed]);
+
   // Attach native notification-tap handlers only once authenticated, safely degrading
   // to Socket.IO device-link events if native notification modules are absent.
   useEffect(() => {
@@ -279,6 +340,36 @@ function AuthGate({ children }: { children: React.ReactNode }) {
           ) {
             void mobileE2EEManager.refreshPendingApprovalRequests();
           }
+        },
+        onCallNotificationTap: (data, actionIdentifier) => {
+          if (authState.get() !== true) return;
+          const callId = String(data.callId || "").trim();
+          if (!callId) return;
+          const callerId = String(data.callerId || data.peerId || "").trim();
+          const callerName = String(data.callerName || data.peerName || "Incoming caller").trim() || "Incoming caller";
+          const callerAvatar = String(data.callerAvatar || data.peerAvatar || "").trim();
+          const rawType = String(data.callType || data.type || "").toLowerCase();
+          const isVideo =
+            rawType === "video" ||
+            rawType === "call_incoming_video" ||
+            data.isVideo === true ||
+            data.isVideo === "true";
+          const normalizedAction =
+            actionIdentifier === "answer"
+              ? "accept"
+              : actionIdentifier === "decline"
+                ? "reject"
+                : "open";
+          void callingStore.restoreIncoming(
+            callId,
+            {
+              id: callerId,
+              name: callerName,
+              avatar: callerAvatar,
+            },
+            isVideo ? "video" : "audio",
+            normalizedAction,
+          );
         },
       });
     } catch {
@@ -423,7 +514,16 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         router.replace("/chats" as never);
       }
     }
-  }, [authed, isE2EEReady, isMfaEnrollmentScreen, isPublic, linkDeniedNotice, appLockLocked, path, router]);
+  }, [
+    authed,
+    isE2EEReady,
+    isMfaEnrollmentScreen,
+    isPublic,
+    linkDeniedNotice,
+    appLockLocked,
+    path,
+    router,
+  ]);
 
   // Full Application Gate:
   // - Checking auth -> BrandedLoadingScreen (never mount <AppTabs /> prematurely)
@@ -480,6 +580,12 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       {authed === true ? <DeviceLinkApprovalModal /> : null}
       {authed === true ? <ChatUnlockModal /> : null}
       {authed === true ? <LiveLocationTrackingBridge /> : null}
+      {authed === true ? <CallOverlay /> : null}
+      {authed === true ? <GroupCallOverlay /> : null}
+      {authed === true ? <StoryViewerModal /> : null}
+      {authed === true ? <StoryCreatorModal /> : null}
+      {authed === true ? <MyStoriesSheet /> : null}
+      {authed === true ? <StoryViewersSheet /> : null}
       {authed === true ? <AchievementUnlockModal /> : null}
     </View>
   );
@@ -496,23 +602,24 @@ const useStyles = makeUseStyles((t) => ({
     flexDirection: "row",
     alignItems: "center",
     width: "100%",
-    maxWidth: 380,
+    maxWidth: 420,
     height: BAR_HEIGHT,
     paddingHorizontal: BAR_PAD,
     borderRadius: RADIUS.global,
     backgroundColor: t.colors.surface,
     borderWidth: 1,
     borderColor: t.colors.border,
-    elevation: 12,
+    elevation: 14,
     shadowColor: t.colors.primary,
-    shadowOpacity: 0.14,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 22,
+    shadowOffset: { width: 0, height: 10 },
   },
   indicator: {
     position: "absolute",
-    left: BAR_PAD + 4,
-    top: 8,
+    // absolute child border ke andar se start hota hai
+    left: BAR_PAD + 3,
+    top: 7,
     height: BAR_HEIGHT - 16,
     borderRadius: RADIUS.global,
     backgroundColor: t.colors.primaryLight,
@@ -555,7 +662,7 @@ const useStyles = makeUseStyles((t) => ({
     minWidth: 17,
     height: 17,
     paddingHorizontal: 4,
-    borderRadius: RADIUS.global,
+    borderRadius: RADIUS.full,
     backgroundColor: t.colors.primary,
     borderWidth: 1.5,
     borderColor: t.colors.surface,
@@ -565,8 +672,115 @@ const useStyles = makeUseStyles((t) => ({
   badgeText: {
     color: t.colors.white,
     fontSize: 9.5,
+    lineHeight: 13,
     fontFamily: t.fonts.bold,
     includeFontPadding: false,
+  },
+  orb: {
+    width: 50,
+    height: 50,
+    borderRadius: 18,
+    backgroundColor: t.colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 6,
+    shadowColor: t.colors.primary,
+    shadowOpacity: 0.4,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 5 },
+  },
+  orbBadge: {
+    top: -5,
+    right: -5,
+    backgroundColor: t.colors.surface,
+    borderColor: t.colors.primary,
+  },
+  orbBadgeText: {
+    color: t.colors.primary,
+  },
+  modalRoot: {
+    flex: 1,
+    justifyContent: "flex-end",
+    alignItems: "center",
+  },
+  backdrop: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
+  sheet: {
+    width: "100%",
+    maxWidth: 480,
+    paddingHorizontal: 16,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    backgroundColor: t.colors.surface,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    borderColor: t.colors.border,
+  },
+  handleArea: {
+    alignItems: "center",
+    paddingTop: 10,
+    paddingBottom: 14,
+  },
+  handle: {
+    width: 42,
+    height: 5,
+    borderRadius: RADIUS.full,
+    backgroundColor: t.colors.border,
+  },
+  sheetTitle: {
+    alignSelf: "flex-start",
+    marginTop: 14,
+    fontSize: 18,
+    fontFamily: t.fonts.bold,
+    color: t.colors.primary,
+  },
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+  },
+  cardWrap: {
+    width: "48.5%",
+    marginBottom: 10,
+  },
+  card: {
+    padding: 14,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: t.colors.border,
+  },
+  cardActive: {
+    backgroundColor: t.colors.primaryLight,
+    borderColor: t.colors.primary,
+  },
+  cardIcon: {
+    width: 42,
+    height: 42,
+    marginBottom: 10,
+    borderRadius: 14,
+    backgroundColor: t.colors.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cardIconActive: {
+    backgroundColor: t.colors.surface,
+  },
+  cardTitle: {
+    fontSize: 14,
+    fontFamily: t.fonts.semiBold,
+    color: t.colors.primary,
+  },
+  cardSubtitle: {
+    marginTop: 2,
+    fontSize: 11,
+    fontFamily: t.fonts.medium,
+    color: t.colors.mutedText,
   },
 }));
 
@@ -586,8 +800,8 @@ function TabItem({
   const styles = useStyles();
   const { colors } = useTheme();
   const cfg = TAB_ICONS[routeName];
-  const lift = useRef(new Animated.Value(focused ? 1 : 0)).current;
-  const press = useRef(new Animated.Value(1)).current;
+  const [lift] = useState(() => new Animated.Value(focused ? 1 : 0));
+  const [press] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
     Animated.spring(lift, {
@@ -657,6 +871,263 @@ function TabItem({
   );
 }
 
+function MoreButton({
+  activeName,
+  open,
+  badge,
+  onPress,
+}: {
+  activeName: string | null;
+  open: boolean;
+  badge?: number | string;
+  onPress: () => void;
+}) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const [spin] = useState(() => new Animated.Value(0));
+  const [press] = useState(() => new Animated.Value(1));
+  const cfg = activeName ? TAB_ICONS[activeName] : undefined;
+
+  useEffect(() => {
+    Animated.spring(spin, {
+      toValue: open ? 1 : 0,
+      useNativeDriver: true,
+      friction: 6,
+      tension: 120,
+    }).start();
+  }, [open, spin]);
+
+  const pressTo = (v: number) =>
+    Animated.spring(press, {
+      toValue: v,
+      useNativeDriver: true,
+      friction: 6,
+      tension: 200,
+    }).start();
+
+  const rotate = spin.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["0deg", "90deg"],
+  });
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={cfg ? `More, ${cfg.title} selected` : "More"}
+      accessibilityState={{ expanded: open }}
+      onPress={onPress}
+      onPressIn={() => pressTo(0.88)}
+      onPressOut={() => pressTo(1)}
+      style={styles.tab}
+    >
+      <Animated.View style={{ transform: [{ scale: press }] }}>
+        <View style={styles.orb}>
+          <Animated.View style={{ transform: [{ rotate }] }}>
+            <Ionicons
+              name={open ? "close" : (cfg?.on ?? "grid")}
+              size={24}
+              color={colors.white}
+            />
+          </Animated.View>
+        </View>
+        {badge != null && (
+          <View style={[styles.badge, styles.orbBadge]}>
+            <SairaText style={[styles.badgeText, styles.orbBadgeText]}>
+              {badge}
+            </SairaText>
+          </View>
+        )}
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+type MoreItem = {
+  key: string;
+  name: string;
+  focused: boolean;
+  badge?: number | string;
+};
+
+function MoreSheet({
+  items,
+  onSelect,
+  onLongSelect,
+  onClose,
+}: {
+  items: MoreItem[];
+  onSelect: (item: MoreItem) => void;
+  onLongSelect: (item: MoreItem) => void;
+  onClose: () => void;
+}) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const [y] = useState(() => new Animated.Value(SHEET_OFFSET));
+  const [cards] = useState(() => items.map(() => new Animated.Value(0)));
+
+  const springOpen = useCallback(() => {
+    Animated.spring(y, {
+      toValue: 0,
+      useNativeDriver: true,
+      friction: 10,
+      tension: 80,
+    }).start();
+  }, [y]);
+
+  useEffect(() => {
+    springOpen();
+    // Cards ek-ek karke aate hain
+    Animated.stagger(
+      45,
+      cards.map((v) =>
+        Animated.spring(v, {
+          toValue: 1,
+          useNativeDriver: true,
+          friction: 7,
+          tension: 90,
+        }),
+      ),
+    ).start();
+  }, [springOpen, cards]);
+
+  const close = useCallback(
+    (after?: () => void) => {
+      Animated.timing(y, {
+        toValue: SHEET_OFFSET,
+        duration: 180,
+        useNativeDriver: true,
+      }).start(() => {
+        onClose();
+        after?.();
+      });
+    },
+    [y, onClose],
+  );
+
+  // Neeche swipe karke band karo
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: (_, g) => g.dy > 4,
+        onPanResponderMove: (_, g) => y.setValue(Math.max(0, g.dy)),
+        onPanResponderRelease: (_, g) => {
+          if (g.dy > 80 || g.vy > 0.8) close();
+          else springOpen();
+        },
+        onPanResponderTerminate: springOpen,
+      }),
+    [y, close, springOpen],
+  );
+
+  const backdropOpacity = y.interpolate({
+    inputRange: [0, SHEET_OFFSET],
+    outputRange: [1, 0],
+    extrapolate: "clamp",
+  });
+
+  return (
+    <Modal
+      transparent
+      visible
+      statusBarTranslucent
+      animationType="none"
+      onRequestClose={() => close()}
+    >
+      <View style={styles.modalRoot}>
+        <Animated.View style={[styles.backdrop, { opacity: backdropOpacity }]}>
+          <Pressable
+            accessibilityLabel="Close menu"
+            style={{ flex: 1 }}
+            onPress={() => close()}
+          />
+        </Animated.View>
+
+        <Animated.View
+          style={[
+            styles.sheet,
+            {
+              paddingBottom: getBottomSafeAreaPadding(insets.bottom) + 8,
+              transform: [{ translateY: y }],
+            },
+          ]}
+        >
+          <View style={styles.handleArea} {...pan.panHandlers}>
+            <View style={styles.handle} />
+            <SairaText style={styles.sheetTitle}>More</SairaText>
+          </View>
+
+          <View style={styles.grid}>
+            {items.map((item, i) => {
+              const cfg = TAB_ICONS[item.name];
+              const anim = cards[i];
+              return (
+                <Animated.View
+                  key={item.key}
+                  style={[
+                    styles.cardWrap,
+                    anim && {
+                      opacity: anim,
+                      transform: [
+                        {
+                          translateY: anim.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [18, 0],
+                          }),
+                        },
+                      ],
+                    },
+                  ]}
+                >
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={cfg.title}
+                    accessibilityState={{ selected: item.focused }}
+                    onPress={() => close(() => onSelect(item))}
+                    onLongPress={() => onLongSelect(item)}
+                    style={({ pressed }) => [
+                      styles.card,
+                      item.focused && styles.cardActive,
+                      pressed && { opacity: 0.7 },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.cardIcon,
+                        item.focused && styles.cardIconActive,
+                      ]}
+                    >
+                      <Ionicons
+                        name={item.focused ? cfg.on : cfg.off}
+                        size={22}
+                        color={colors.primary}
+                      />
+                      {item.badge != null && (
+                        <View style={styles.badge}>
+                          <SairaText style={styles.badgeText}>
+                            {item.badge}
+                          </SairaText>
+                        </View>
+                      )}
+                    </View>
+                    <SairaText numberOfLines={1} style={styles.cardTitle}>
+                      {cfg.title}
+                    </SairaText>
+                    <SairaText numberOfLines={1} style={styles.cardSubtitle}>
+                      {MORE_TABS[item.name]}
+                    </SairaText>
+                  </Pressable>
+                </Animated.View>
+              );
+            })}
+          </View>
+        </Animated.View>
+      </View>
+    </Modal>
+  );
+}
+
 function FloatingTabBar({
   state,
   descriptors,
@@ -667,31 +1138,39 @@ function FloatingTabBar({
   const insets = useSafeAreaInsets();
   const [barW, setBarW] = useState(0);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
-  const x = useRef(new Animated.Value(0)).current;
+  // Jis route par sheet khuli thi; route badalte hi sheet band
+  const [moreOpenFor, setMoreOpenFor] = useState<string | null>(null);
+  const [x] = useState(() => new Animated.Value(0));
 
-  const visibleRoutes = state.routes.filter((r) => !!TAB_ICONS[r.name]);
-  const activeKey = state.routes[state.index]?.key;
-  const activeIndex = visibleRoutes.findIndex((r) => r.key === activeKey);
+  const activeRoute = state.routes[state.index];
+  const activeKey = activeRoute?.key;
+  const activeName = activeRoute?.name ?? "";
+  const activeSlot = (DOCK_SLOTS as readonly string[]).indexOf(activeName);
+  const activeInMore = activeName in MORE_TABS;
+  const moreOpen = moreOpenFor !== null && moreOpenFor === activeKey;
+  const closeMore = useCallback(() => setMoreOpenFor(null), []);
 
-  const count = visibleRoutes.length;
-  const tabW = barW > 0 && count > 0 ? (barW - BAR_PAD * 2) / count : 0;
+  const tabW = barW > 0 ? (barW - BAR_PAD * 2) / DOCK_SLOTS.length : 0;
 
   useEffect(() => {
-    if (!tabW || activeIndex < 0) return;
+    if (!tabW || activeSlot < 0) return;
     Animated.spring(x, {
-      toValue: activeIndex * tabW,
+      toValue: activeSlot * tabW,
       useNativeDriver: true,
       friction: 9,
       tension: 120,
     }).start();
-  }, [activeIndex, tabW, x]);
+  }, [activeSlot, tabW, x]);
 
   useEffect(() => {
     const showEvt =
       Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
     const hideEvt =
       Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
-    const a = Keyboard.addListener(showEvt, () => setKeyboardOpen(true));
+    const a = Keyboard.addListener(showEvt, () => {
+      setKeyboardOpen(true);
+      setMoreOpenFor(null);
+    });
     const b = Keyboard.addListener(hideEvt, () => setKeyboardOpen(false));
     return () => {
       a.remove();
@@ -699,10 +1178,42 @@ function FloatingTabBar({
     };
   }, []);
 
-  if (keyboardOpen || activeIndex < 0) return null;
+  // App background me jaye to sheet band, taaki AppLock ke upar na rahe
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next !== "active") setMoreOpenFor(null);
+    });
+    return () => sub.remove();
+  }, []);
+
+  if (keyboardOpen || (activeSlot < 0 && !activeInMore)) return null;
 
   const onLayout = (e: LayoutChangeEvent) =>
     setBarW(e.nativeEvent.layout.width);
+
+  const pressRoute = (key: string, focused: boolean) => {
+    const event = emitter.emit({
+      type: "tabPress",
+      target: key,
+      canPreventDefault: true,
+    });
+    if (!focused && !event.defaultPrevented) {
+      navigateToTab(key);
+    }
+  };
+
+  const longPressRoute = (key: string) => {
+    emitter.emit({ type: "tabLongPress", target: key });
+  };
+
+  const moreItems: MoreItem[] = state.routes
+    .filter((r) => r.name in MORE_TABS)
+    .map((r) => ({
+      key: r.key,
+      name: r.name,
+      focused: r.key === activeKey,
+      badge: formatDockBadge(descriptors[r.key].options.tabBarBadge),
+    }));
 
   return (
     <View
@@ -713,7 +1224,7 @@ function FloatingTabBar({
       ]}
     >
       <View style={styles.bar} onLayout={onLayout}>
-        {tabW > 0 && (
+        {tabW > 0 && activeSlot >= 0 && (
           <Animated.View
             pointerEvents="none"
             style={[
@@ -725,37 +1236,46 @@ function FloatingTabBar({
           </Animated.View>
         )}
 
-        {visibleRoutes.map((route, index) => {
-          const focused = activeIndex === index;
-          const { options } = descriptors[route.key];
+        {DOCK_SLOTS.map((slot) => {
+          if (slot === "more") {
+            return (
+              <MoreButton
+                key="more"
+                activeName={activeInMore ? activeName : null}
+                open={moreOpen}
+                badge={sumBadges(moreItems.map((item) => item.badge))}
+                onPress={() => setMoreOpenFor(activeKey ?? null)}
+              />
+            );
+          }
 
-          const onPress = () => {
-            const event = emitter.emit({
-              type: "tabPress",
-              target: route.key,
-              canPreventDefault: true,
-            });
-            if (!focused && !event.defaultPrevented) {
-              navigateToTab(route.key);
-            }
-          };
-
-          const onLongPress = () => {
-            emitter.emit({ type: "tabLongPress", target: route.key });
-          };
+          const route = state.routes.find((r) => r.name === slot);
+          if (!route) return <View key={slot} style={styles.tab} />;
+          const focused = route.key === activeKey;
 
           return (
             <TabItem
               key={route.key}
               routeName={route.name}
               focused={focused}
-              badge={options.tabBarBadge}
-              onPress={onPress}
-              onLongPress={onLongPress}
+              badge={formatDockBadge(
+                descriptors[route.key].options.tabBarBadge,
+              )}
+              onPress={() => pressRoute(route.key, focused)}
+              onLongPress={() => longPressRoute(route.key)}
             />
           );
         })}
       </View>
+
+      {moreOpen && (
+        <MoreSheet
+          items={moreItems}
+          onSelect={(item) => pressRoute(item.key, item.focused)}
+          onLongSelect={(item) => longPressRoute(item.key)}
+          onClose={closeMore}
+        />
+      )}
     </View>
   );
 }
@@ -763,6 +1283,9 @@ function FloatingTabBar({
 function AppTabs() {
   const { totalUnread } = useContactChats({ autoFetch: false });
   const { incomingCount } = useContactRequests();
+  const { unseenUsersCount } = useStoriesFeed();
+  const { totalUnread: totalGroupUnread } = useGroupsList();
+  const { missedUnseenCount } = useCallHistory();
   const unreadNotifications = useNotificationUnreadCount();
   return (
     <Tabs
@@ -778,11 +1301,29 @@ function AppTabs() {
           tabBarBadge: totalUnread > 0 ? totalUnread : undefined,
         }}
       />
-      <Tabs.Screen name="favorites" options={{ title: "Favorites" }} />
       <Tabs.Screen
-        name="new-chat"
-        options={{ title: "Contacts" }}
+        name="stories"
+        options={{
+          title: "Stories",
+          tabBarBadge: unseenUsersCount > 0 ? unseenUsersCount : undefined,
+        }}
       />
+      <Tabs.Screen
+        name="groups"
+        options={{
+          title: "Groups",
+          tabBarBadge: totalGroupUnread > 0 ? totalGroupUnread : undefined,
+        }}
+      />
+      <Tabs.Screen
+        name="calls"
+        options={{
+          title: "Calls",
+          tabBarBadge: missedUnseenCount > 0 ? missedUnseenCount : undefined,
+        }}
+      />
+      <Tabs.Screen name="favorites" options={{ title: "Favorites" }} />
+      <Tabs.Screen name="new-chat" options={{ title: "Contacts" }} />
       <Tabs.Screen
         name="requests"
         options={{
@@ -804,19 +1345,55 @@ function AppTabs() {
       {/* Settings sub-screens */}
       <Tabs.Screen name="settings/security" options={{ title: "Security" }} />
       <Tabs.Screen name="settings/privacy" options={{ title: "Privacy" }} />
-      <Tabs.Screen name="settings/privacy-last-seen" options={{ title: "Last Seen" }} />
-      <Tabs.Screen name="settings/privacy-profile-photo" options={{ title: "Profile Photo" }} />
-      <Tabs.Screen name="settings/privacy-about" options={{ title: "About Me" }} />
-      <Tabs.Screen name="settings/privacy-status" options={{ title: "Status Updates" }} />
-      <Tabs.Screen name="settings/privacy-contacts" options={{ title: "Select Contacts" }} />
-      <Tabs.Screen name="settings/privacy-badges" options={{ title: "Badge Visibility" }} />
-      <Tabs.Screen name="settings/privacy-groups" options={{ title: "Groups Privacy" }} />
-      <Tabs.Screen name="settings/privacy-blocked" options={{ title: "Blocked Contacts" }} />
-      <Tabs.Screen name="settings/privacy-messaging" options={{ title: "Messaging Privacy" }} />
+      <Tabs.Screen
+        name="settings/privacy-last-seen"
+        options={{ title: "Last Seen" }}
+      />
+      <Tabs.Screen
+        name="settings/privacy-profile-photo"
+        options={{ title: "Profile Photo" }}
+      />
+      <Tabs.Screen
+        name="settings/privacy-about"
+        options={{ title: "About Me" }}
+      />
+      <Tabs.Screen
+        name="settings/privacy-status"
+        options={{ title: "Status Updates" }}
+      />
+      <Tabs.Screen
+        name="settings/privacy-contacts"
+        options={{ title: "Select Contacts" }}
+      />
+      <Tabs.Screen
+        name="settings/privacy-badges"
+        options={{ title: "Badge Visibility" }}
+      />
+      <Tabs.Screen
+        name="settings/privacy-groups"
+        options={{ title: "Groups Privacy" }}
+      />
+      <Tabs.Screen
+        name="settings/privacy-blocked"
+        options={{ title: "Blocked Contacts" }}
+      />
+      <Tabs.Screen
+        name="settings/privacy-messaging"
+        options={{ title: "Messaging Privacy" }}
+      />
       <Tabs.Screen name="settings/app-lock" options={{ title: "AppLock" }} />
-      <Tabs.Screen name="settings/app-lock-pin" options={{ title: "AppLockPin" }} />
-      <Tabs.Screen name="settings/app-lock-biometrics" options={{ title: "Biometrics" }} />
-      <Tabs.Screen name="settings/app-lock-auto-lock" options={{ title: "AutoLock" }} />
+      <Tabs.Screen
+        name="settings/app-lock-pin"
+        options={{ title: "AppLockPin" }}
+      />
+      <Tabs.Screen
+        name="settings/app-lock-biometrics"
+        options={{ title: "Biometrics" }}
+      />
+      <Tabs.Screen
+        name="settings/app-lock-auto-lock"
+        options={{ title: "AutoLock" }}
+      />
       <Tabs.Screen
         name="settings/appearance"
         options={{ title: "Appearance" }}
@@ -825,16 +1402,16 @@ function AppTabs() {
         name="settings/chat-settings"
         options={{ title: "ChatSettings" }}
       />
-      <Tabs.Screen
-        name="settings/ai-tools"
-        options={{ title: "AITools" }}
-      />
+      <Tabs.Screen name="settings/ai-tools" options={{ title: "AITools" }} />
       <Tabs.Screen
         name="settings/notifications-settings"
         options={{ title: "Notifications" }}
       />
       <Tabs.Screen name="settings/profile" options={{ title: "Profile" }} />
-      <Tabs.Screen name="settings/profile-photo" options={{ title: "ProfilePhoto" }} />
+      <Tabs.Screen
+        name="settings/profile-photo"
+        options={{ title: "ProfilePhoto" }}
+      />
       <Tabs.Screen name="settings/sessions" options={{ title: "Sessions" }} />
       <Tabs.Screen
         name="settings/trusted-devices"
@@ -909,10 +1486,7 @@ function AppTabs() {
       <Tabs.Screen name="saved" options={{ title: "SavedMessages" }} />
       <Tabs.Screen name="gifts" options={{ title: "GiftStore" }} />
       <Tabs.Screen name="wallet" options={{ title: "Wallets" }} />
-      <Tabs.Screen
-        name="stickers"
-        options={{ title: "StickerMarketplace" }}
-      />
+      <Tabs.Screen name="stickers" options={{ title: "StickerMarketplace" }} />
       <Tabs.Screen name="ai" options={{ title: "AiStudio" }} />
       <Tabs.Screen name="badges" options={{ title: "Badges" }} />
 
@@ -924,10 +1498,7 @@ function AppTabs() {
         name="badges/user/[userId]"
         options={{ title: "UserBadges" }}
       />
-      <Tabs.Screen
-        name="badge/[badgeId]"
-        options={{ title: "BadgeDetail" }}
-      />
+      <Tabs.Screen name="badge/[badgeId]" options={{ title: "BadgeDetail" }} />
       <Tabs.Screen
         name="gift-collection/[userId]"
         options={{ title: "GiftCollection", href: null }}
@@ -940,8 +1511,6 @@ function AppTabs() {
         name="contact-requests"
         options={{ title: "ContactRequests", href: null }}
       />
-      <Tabs.Screen name="calls" options={{ title: "Calls", href: null }} />
-      <Tabs.Screen name="groups" options={{ title: "Groups", href: null }} />
       <Tabs.Screen name="call/[id]" options={{ title: "CallDetail" }} />
       <Tabs.Screen name="video-call/[id]" options={{ title: "VideoCall" }} />
       <Tabs.Screen name="new-group" options={{ title: "NewGroup" }} />

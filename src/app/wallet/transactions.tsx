@@ -27,7 +27,7 @@ import {
   useSettingsStyles,
   SUCCESS,
 } from "../../components/settings/settings";
-import { WalletTransactionsSkeleton } from "./WalletSkeletons";
+import { WalletTransactionsSkeleton } from "../../components/wallet/WalletSkeletons";
 import { giftsApi, type GiftTransaction } from "../../lib/api/gifts.api";
 import type { GiftTxFilter } from "../../lib/gifts/giftsStore";
 import { RADIUS } from "../../theme/radius";

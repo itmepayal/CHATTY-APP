@@ -1,44 +1,84 @@
 import React from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SairaText } from "../ui/SairaText";
 import { usePalette } from "../ui";
 import { RADIUS } from "../../theme/radius";
 import { alpha } from "../../theme/theme";
 import { fonts } from "../../theme/themes";
+import type { MessageSecurityStatus } from "../../hooks/useMessageSecurityStatus";
 
 /** A security notice that avoids promising encryption when a screen can contain mixed message types. */
-export function E2EEInfoBanner() {
+export function E2EEInfoBanner({
+  status = "notice",
+  group = false,
+  onPress,
+}: {
+  status?: MessageSecurityStatus | "notice";
+  group?: boolean;
+  onPress?: () => void;
+}) {
   const palette = usePalette();
+  const accent = status === "encrypted" ? "#16A34A"
+    : status === "verification_required" || status === "pending" || status === "loading" ? "#D97706"
+      : status === "unavailable" || status === "unencrypted" || status === "error" ? palette.danger
+        : palette.primary;
+  const icon: keyof typeof Ionicons.glyphMap = status === "encrypted" ? "lock-closed"
+    : status === "loading" || status === "pending" ? "time-outline"
+      : status === "verification_required" || status === "error" ? "shield-checkmark-outline"
+        : status === "unavailable" || status === "unencrypted" ? "lock-open-outline"
+          : "lock-closed-outline";
+  const title = group ? "Group message security" : "Message security";
+  const description = status === "notice"
+    ? "Your message security depends on the encryption status of the conversation."
+    : status === "encrypted"
+      ? group
+        ? "End-to-end encryption is active for this group. Verify members individually in group info."
+        : "End-to-end encryption is active and this contact identity is verified."
+      : status === "verification_required"
+        ? "End-to-end encryption is active, but this contact identity has not been verified. Compare the Safety Number before trusting it."
+        : status === "pending"
+          ? group ? "Group encryption keys are syncing or membership changes are pending. Group messages may not be protected yet." : "Encryption is being prepared. Message security is not confirmed yet."
+          : status === "loading"
+            ? "Checking this conversation’s encryption status…"
+            : status === "unencrypted"
+              ? "End-to-end encryption is not enabled for this group."
+              : status === "error"
+                ? "Could not confirm encryption status. Try again later."
+                : "Encryption is unavailable on this device or a required identity key is missing.";
 
   return (
-    <View
-      accessibilityRole="summary"
+    <Pressable
+      accessibilityRole={onPress ? "button" : "summary"}
+      accessibilityLabel={`${title}. ${description}`}
+      onPress={onPress}
+      disabled={!onPress}
       style={[
         styles.container,
         {
-          backgroundColor: alpha(palette.primary, 0.08),
-          borderColor: alpha(palette.primary, 0.16),
+          backgroundColor: alpha(accent, 0.08),
+          borderColor: alpha(accent, 0.18),
         },
       ]}
     >
       <View
         style={[
           styles.iconContainer,
-          { backgroundColor: alpha(palette.primary, 0.12) },
+          { backgroundColor: alpha(accent, 0.12) },
         ]}
       >
-        <Ionicons name="lock-closed-outline" size={16} color={palette.primary} />
+        <Ionicons name={icon} size={16} color={accent} />
       </View>
       <View style={styles.copy}>
         <SairaText style={[styles.title, { color: palette.text }]}>
-          Message security
+          {title}
         </SairaText>
         <SairaText style={[styles.description, { color: palette.text2 }]}>
-          Your message security depends on the encryption status of the conversation.
+          {description}
         </SairaText>
       </View>
-    </View>
+      {onPress ? <Ionicons name="chevron-forward" size={16} color={palette.muted} /> : null}
+    </Pressable>
   );
 }
 

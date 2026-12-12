@@ -16,6 +16,7 @@ import { useChatTokens } from "./chatTokens";
 import { getTextDirection } from "../ui/textDirection";
 import { AudioRecordingPanel } from "./AudioRecordingPanel";
 import type { ReactNativeUploadFile } from "../../lib/api/messages.api";
+import { ChatIconButton } from "./ChatIconButton";
 
 type Props = {
   replyingTo: ChatMessage | GroupChatMessage | null;
@@ -337,22 +338,12 @@ export function Composer({
 
           <View style={s.row}>
             {!editingMessage && !hideAttachButton && (
-              <Pressable
+              <ChatIconButton
+                size="composer"
                 onPress={onOpenAttachments}
-                accessibilityRole="button"
-                accessibilityLabel={attachLabel || "Attach media, file, poll, or schedule"}
-                hitSlop={2}
-                style={({ pressed }) => [
-                  s.iconBtn,
-                  {
-                    backgroundColor: alpha(tokens.primary, 0.1),
-                    borderColor: alpha(tokens.primary, 0.24),
-                  },
-                  pressed && { opacity: 0.72, transform: [{ scale: 0.95 }] },
-                ]}
-              >
-                <Ionicons name={attachIcon} size={20} color={tokens.primary} />
-              </Pressable>
+                icon={attachIcon}
+                label={attachLabel || "Attach media, file, poll, or schedule"}
+              />
             )}
 
             <View
@@ -406,25 +397,29 @@ export function Composer({
                 ]}
                 accessibilityLabel="Message input"
               />
-              <Pressable
+              <ChatIconButton
+                size="composer"
+                icon="happy-outline"
+                label="Insert emoji"
                 onPress={() => {
                   Keyboard.dismiss();
                   setEmojiOpen(true);
                 }}
                 disabled={disabled || Boolean(editingMessage)}
-                accessibilityRole="button"
-                accessibilityLabel="Insert emoji"
-                hitSlop={2}
-                style={({ pressed }) => [
-                  s.emojiButton,
-                  pressed && { opacity: 0.68 },
-                ]}
-              >
-                <Ionicons name="happy-outline" size={20} color={tokens.muted} />
-              </Pressable>
+              />
             </View>
 
-            <Pressable
+            <ChatIconButton
+              size="primary"
+              variant="solid"
+              icon={editingMessage ? "checkmark" : canRecordAudio ? "mic" : sendIcon}
+              label={
+                editingMessage
+                  ? "Save edited message"
+                  : canRecordAudio
+                    ? "Record voice message"
+                    : sendLabel || "Send message. Long press to schedule"
+              }
               onPress={() => {
                 if (canRecordAudio) {
                   Keyboard.dismiss();
@@ -436,31 +431,7 @@ export function Composer({
               onLongPress={handleScheduleLongPress}
               delayLongPress={350}
               disabled={!canSubmit && !canRecordAudio}
-              hitSlop={2}
-              accessibilityRole="button"
-              accessibilityLabel={
-                editingMessage
-                  ? "Save edited message"
-                  : canRecordAudio
-                    ? "Record voice message"
-                    : sendLabel || "Send message. Long press to schedule"
-              }
-              style={({ pressed }) => [
-                s.sendBtn,
-                {
-                  backgroundColor: canSubmit || canRecordAudio
-                    ? tokens.primary
-                    : alpha(tokens.muted, 0.2),
-                },
-                pressed && (canSubmit || canRecordAudio) && { transform: [{ scale: 0.93 }] },
-              ]}
-            >
-              <Ionicons
-                name={editingMessage ? "checkmark" : canRecordAudio ? "mic" : sendIcon}
-                size={20}
-                color={canSubmit || canRecordAudio ? tokens.onPrimary : tokens.muted}
-              />
-            </Pressable>
+            />
           </View>
         </>
       )}
@@ -491,15 +462,6 @@ const s = StyleSheet.create({
   },
   smartReplies: { gap: 8, paddingVertical: 2 },
   smartReply: { maxWidth: 220, borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.global, paddingHorizontal: 12, paddingVertical: 7 },
-  iconBtn: {
-    width: 44,
-    height: 44,
-    flexShrink: 0,
-    borderRadius: RADIUS.global,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   inputWrap: {
     flex: 1,
     minWidth: 0,
@@ -522,21 +484,6 @@ const s = StyleSheet.create({
     padding: 0,
     margin: 0,
     includeFontPadding: false,
-  },
-  emojiButton: {
-    width: 40,
-    height: 40,
-    flexShrink: 0,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  sendBtn: {
-    width: 44,
-    height: 44,
-    flexShrink: 0,
-    borderRadius: RADIUS.global,
-    alignItems: "center",
-    justifyContent: "center",
   },
   banner: {
     flexDirection: "row",

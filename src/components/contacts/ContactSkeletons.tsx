@@ -4,17 +4,26 @@ import { Animated, View } from "react-native";
 import { alpha } from "../../theme/theme";
 import { UiPalette, usePalette } from "../ui";
 import { SettingsGroup } from "../settings/settings";
+import { ShimmerSweep, useReduceMotion } from "../motion";
 
 function ContactSkeletonRow({
   p,
   compact = false,
+  reduceMotion = false,
+  shimmer = false,
 }: {
   p: UiPalette;
   compact?: boolean;
+  reduceMotion?: boolean;
+  shimmer?: boolean;
 }) {
   const pulse = useMemo(() => new Animated.Value(0.45), []);
 
   useEffect(() => {
+    if (reduceMotion) {
+      pulse.setValue(1);
+      return;
+    }
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulse, {
@@ -31,7 +40,7 @@ function ContactSkeletonRow({
     );
     loop.start();
     return () => loop.stop();
-  }, [pulse]);
+  }, [pulse, reduceMotion]);
 
   const bar = (w: number | string, h = 11) => (
     <View
@@ -53,6 +62,7 @@ function ContactSkeletonRow({
         paddingHorizontal: compact ? 0 : 16,
         paddingVertical: 12,
         gap: 12,
+        position: "relative",
       }}
     >
       <View
@@ -76,16 +86,18 @@ function ContactSkeletonRow({
         </View>
         {bar("76%", 11)}
       </View>
+      {shimmer ? <ShimmerSweep reduce={reduceMotion} radius={RADIUS.lg} /> : null}
     </Animated.View>
   );
 }
 
 export function ChatListSkeletons({ count = 6 }: { count?: number }) {
   const p = usePalette();
+  const reduceMotion = useReduceMotion();
   return (
     <View style={{ paddingTop: 6 }}>
       {Array.from({ length: count }).map((_, idx) => (
-        <ContactSkeletonRow key={idx} p={p} />
+        <ContactSkeletonRow key={idx} p={p} reduceMotion={reduceMotion} shimmer />
       ))}
     </View>
   );

@@ -16,9 +16,15 @@ export interface DeviceLinkPushBridgeStatus {
 }
 
 type ApprovalTapHandler = (data: Record<string, unknown>) => void;
+type CallTapHandler = (
+  data: Record<string, unknown>,
+  actionIdentifier?: string,
+) => void;
 
 let activeSubscription: { remove?: () => void } | null = null;
+let activeReceivedSubscription: { remove?: () => void } | null = null;
 let activeTapHandler: ApprovalTapHandler | null = null;
+let activeCallTapHandler: CallTapHandler | null = null;
 let activeBridgeStatus: DeviceLinkPushBridgeStatus = {
   attached: false,
   mode: "unauthenticated",
@@ -39,6 +45,29 @@ export function isDeviceLinkNotificationData(
     action === "approve_device_link" ||
     Boolean(data.requestId && !data.chatId && !data.groupId)
   );
+}
+
+export function isCallNotificationData(
+  data: Record<string, unknown> | null | undefined,
+): boolean {
+  if (!data || typeof data !== "object") return false;
+  const type = String(data.type || data.event || "").toLowerCase();
+  const category = String(data.category || "").toLowerCase();
+  return (
+    Boolean(data.callId) &&
+    (type === "call_incoming_voice" ||
+      type === "call_incoming_video" ||
+      type === "call:incoming" ||
+      category === "call")
+  );
+}
+
+export function isCallEndedPushData(
+  data: Record<string, unknown> | null | undefined,
+): boolean {
+  if (!data || typeof data !== "object") return false;
+  const type = String(data.type || "").toLowerCase();
+  return type === "call_ended" || type === "call_declined";
 }
 
 export function handleDeviceLinkNotificationTap(
@@ -63,7 +92,10 @@ export function getDeviceLinkPushBridgeStatus(): DeviceLinkPushBridgeStatus {
 export function resetDeviceLinkPushBridgeForTests(): void {
   activeSubscription?.remove?.();
   activeSubscription = null;
+  activeReceivedSubscription?.remove?.();
+  activeReceivedSubscription = null;
   activeTapHandler = null;
+  activeCallTapHandler = null;
   handledNotificationResponseIds.clear();
   activeBridgeStatus = {
     attached: false,
@@ -84,6 +116,7 @@ export function attachDeviceLinkPushHandlers(opts?: {
   isAuthenticated?: boolean;
   userId?: string | null;
   onApprovalNotificationTap?: ApprovalTapHandler;
+  onCallNotificationTap?: CallTapHandler;
 }): () => void {
   if (Platform.OS === "web") {
     activeBridgeStatus = {
@@ -99,7 +132,10 @@ export function attachDeviceLinkPushHandlers(opts?: {
   if (opts?.isAuthenticated === false) {
     activeSubscription?.remove?.();
     activeSubscription = null;
+    activeReceivedSubscription?.remove?.();
+    activeReceivedSubscription = null;
     activeTapHandler = null;
+    activeCallTapHandler = null;
     activeBridgeStatus = {
       attached: false,
       mode: "unauthenticated",
@@ -110,6 +146,7 @@ export function attachDeviceLinkPushHandlers(opts?: {
   }
 
   activeTapHandler = opts?.onApprovalNotificationTap ?? null;
+  activeCallTapHandler = opts?.onCallNotificationTap ?? null;
 
   const availability = getNotificationAvailability();
   if (!availability.available) {
@@ -121,6 +158,7 @@ export function attachDeviceLinkPushHandlers(opts?: {
     };
     return () => {
       activeTapHandler = null;
+      activeCallTapHandler = null;
     };
   }
 
@@ -134,6 +172,7 @@ export function attachDeviceLinkPushHandlers(opts?: {
     };
     return () => {
       activeTapHandler = null;
+      activeCallTapHandler = null;
     };
   }
 
@@ -155,8 +194,40 @@ export function attachDeviceLinkPushHandlers(opts?: {
       undefined;
     if (handleDeviceLinkNotificationTap(rawData) && rawData) {
       activeTapHandler?.(rawData);
+    } else if (isCallNotificationData(rawData) && rawData) {
+      const actionId = response.actionIdentifier || "open";
+      activeCallTapHandler?.(rawData, actionId);
+      if (
+        identifier &&
+        typeof Notifications.dismissNotificationAsync === "function"
+      ) {
+        void Notifications.dismissNotificationAsync(identifier).catch(() => {});
+      }
     }
   };
+
+  if (
+    !activeReceivedSubscription &&
+    typeof Notifications.addNotificationReceivedListener === "function"
+  ) {
+    try {
+      activeReceivedSubscription = Notifications.addNotificationReceivedListener(
+        (notification) => {
+          if (!alive) return;
+          const rawData =
+            (notification?.request?.content?.data as Record<string, unknown> | undefined) ??
+            undefined;
+          if (isCallEndedPushData(rawData)) {
+            if (typeof Notifications.dismissAllNotificationsAsync === "function") {
+              void Notifications.dismissAllNotificationsAsync().catch(() => {});
+            }
+          }
+        },
+      );
+    } catch {
+      activeReceivedSubscription = null;
+    }
+  }
 
   // Prevent duplicate native listener registration across StrictMode / re-mounts.
   if (!activeSubscription) {
@@ -190,7 +261,10 @@ export function attachDeviceLinkPushHandlers(opts?: {
     alive = false;
     activeSubscription?.remove?.();
     activeSubscription = null;
+    activeReceivedSubscription?.remove?.();
+    activeReceivedSubscription = null;
     activeTapHandler = null;
+    activeCallTapHandler = null;
     activeBridgeStatus = {
       attached: false,
       mode: "unauthenticated",

@@ -10,7 +10,7 @@ import {
   type ActiveDevicePublicKey,
   type DeviceRecord,
 } from "./e2ee.api";
-import { publicKeysMatch, type EcPublicJwk } from "./e2eeCrypto";
+import { computeKeyFingerprint, publicKeysMatch, type EcPublicJwk } from "./e2eeCrypto";
 import { getTrustedPeerIdentity, saveTrustedPeerIdentity } from "./e2eeKeyStore";
 
 const DEVICE_CACHE_TTL_MS = 60_000;
@@ -326,7 +326,9 @@ export async function verifyPeerIdentityKey(
     }).catch(() => {});
     return { status: "pinned", changed: false, verified: false };
   }
-  if (publicKeysMatch(existing.publicJwk, currentPublicJwk)) {
+  const existingFingerprint = computeKeyFingerprint(existing.publicJwk);
+  const currentFingerprint = computeKeyFingerprint(currentPublicJwk);
+  if (existingFingerprint && existingFingerprint === currentFingerprint) {
     return {
       status: existing.verified ? "verified" : "pinned",
       changed: false,

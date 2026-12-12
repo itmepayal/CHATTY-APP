@@ -39,9 +39,13 @@ import {
 import { alpha } from "../../theme/theme";
 import { fonts, secondaryFonts } from "../../theme/themes";
 import { privacyStore, usePrivacyStore } from "../../lib/privacy/privacyStore";
-import { chatLockManager, useChatLock } from "../../lib/messages/chatLockManager";
+import {
+  chatLockManager,
+  useChatLock,
+} from "../../lib/messages/chatLockManager";
 import { useScreenPrivacyProtection } from "../../lib/security/screenPrivacy";
 import { EmptyState, PrimaryButton } from "../../components/ui";
+import { callingStore } from "../../lib/calls/callingStore";
 
 /** App-style circular quick action (icon on top, label below). */
 function QuickAction({
@@ -50,12 +54,14 @@ function QuickAction({
   onPress,
   accessibilityLabel,
   badge,
+  active,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   onPress: () => void;
   accessibilityLabel: string;
   badge?: string;
+  active?: boolean;
 }) {
   const tokens = useChatTokens();
   return (
@@ -69,8 +75,8 @@ function QuickAction({
         style={[
           q.circle,
           {
-            backgroundColor: alpha(tokens.primary, 0.12),
-            borderColor: alpha(tokens.primary, 0.25),
+            backgroundColor: alpha(tokens.primary, active ? 0.2 : 0.12),
+            borderColor: alpha(tokens.primary, active ? 0.45 : 0.25),
           },
         ]}
       >
@@ -120,7 +126,10 @@ export default function ChatInfoScreen() {
   const isFavorite = privacyState.favoriteUserIds.includes(userId);
   const toggleFavorite = async () => {
     const ok = await privacyStore.setUserFavorite(userId, !isFavorite);
-    if (ok) toast.success(isFavorite ? "Removed from Favorites" : "Added to Favorites");
+    if (ok)
+      toast.success(
+        isFavorite ? "Removed from Favorites" : "Added to Favorites",
+      );
     else toast.error("Couldn't update Favorites");
   };
 
@@ -137,9 +146,7 @@ export default function ChatInfoScreen() {
     const isAboutRestricted = Boolean(
       contact?.isAboutRestricted || sb?.isAboutRestricted,
     );
-    const bio = !isAboutRestricted
-      ? contact?.bio || sb?.bio || ""
-      : "";
+    const bio = !isAboutRestricted ? contact?.bio || sb?.bio || "" : "";
     const isCustomStatusRestricted = Boolean(
       contact?.isCustomStatusRestricted || sb?.isCustomStatusRestricted,
     );
@@ -215,6 +222,19 @@ export default function ChatInfoScreen() {
     }
   };
 
+  const startCall = (kind: "audio" | "video") => {
+    void callingStore
+      .startCall(
+        { id: userId, name: peer.name, avatar: peer.avatar || "" },
+        kind,
+      )
+      .catch((error) =>
+        toast.error(
+          error instanceof Error ? error.message : "Could not start call.",
+        ),
+      );
+  };
+
   const confirmReportPrompt = () => {
     Alert.alert(
       `Report ${peer.name}?`,
@@ -235,9 +255,14 @@ export default function ChatInfoScreen() {
 
   const { unlockedInSession } = useChatLock();
   const chatLocked = Boolean(
-    userId && !unlockedInSession[userId] && chatLockManager.isChatLocked(userId),
+    userId &&
+    !unlockedInSession[userId] &&
+    chatLockManager.isChatLocked(userId),
   );
-  useScreenPrivacyProtection(chatLockManager.isChatLockConfigured(userId), `chat-info-${userId}`);
+  useScreenPrivacyProtection(
+    chatLockManager.isChatLockConfigured(userId),
+    `chat-info-${userId}`,
+  );
 
   if (chatLocked) {
     return (
@@ -248,7 +273,9 @@ export default function ChatInfoScreen() {
           subtitle="Unlock conversation to view info and shared media"
           onBack={() => router.back()}
         />
-        <View style={{ flex: 1, justifyContent: "center", paddingHorizontal: 24 }}>
+        <View
+          style={{ flex: 1, justifyContent: "center", paddingHorizontal: 24 }}
+        >
           <EmptyState
             icon="lock-closed"
             title="Conversation is Locked"
@@ -367,13 +394,16 @@ export default function ChatInfoScreen() {
 
         <View style={s.gapSm} />
 
-        {/* Quick actions: fixed-width items spread edge-to-edge (no extra side space) */}
+        {/* Quick actions: 4-column wrapping grid, nothing gets clipped */}
         <SettingsGroup style={s.fullWidthCard}>
-          <View style={s.quickRow}>
+          <View style={s.quickGrid}>
             <QuickAction
               icon={isFavorite ? "star" : "star-outline"}
               label={isFavorite ? "Favorited" : "Favorite"}
-              accessibilityLabel={isFavorite ? "Remove from favorites" : "Add to favorites"}
+              accessibilityLabel={
+                isFavorite ? "Remove from favorites" : "Add to favorites"
+              }
+              active={isFavorite}
               onPress={() => void toggleFavorite()}
             />
             <QuickAction
@@ -381,6 +411,18 @@ export default function ChatInfoScreen() {
               label="Chat"
               accessibilityLabel="Back to chat"
               onPress={() => router.back()}
+            />
+            <QuickAction
+              icon="call"
+              label="Voice"
+              accessibilityLabel={`Call ${peer.name} by voice`}
+              onPress={() => startCall("audio")}
+            />
+            <QuickAction
+              icon="videocam"
+              label="Video"
+              accessibilityLabel={`Start a video call with ${peer.name}`}
+              onPress={() => startCall("video")}
             />
             <QuickAction
               icon="person"
@@ -526,6 +568,7 @@ export default function ChatInfoScreen() {
       <BottomSheet
         visible={pinnedSheetOpen}
         onClose={() => setPinnedSheetOpen(false)}
+        sheetStyle={{ paddingBottom: Math.max(insets.bottom, 0) + 16 }}
       >
         <SairaText style={[s.sheetTitle, { color: tokens.text }]}>
           Pinned Messages ({pinnedMessages.length}/3)
@@ -663,14 +706,15 @@ const s = StyleSheet.create({
     marginTop: 10,
     includeFontPadding: false,
   },
-  // space-between + fixed-width items => first/last icon sit at the same
-  // inset as the row icons below (no extra empty space on the sides).
-  quickRow: {
+  // 4 items per row (25% each). Extra items wrap to the next row and the
+  // last row is centered, so nothing is ever clipped.
+  quickGrid: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
+    flexWrap: "wrap",
+    justifyContent: "center",
     alignSelf: "stretch",
-    paddingVertical: 12,
+    paddingVertical: 14,
+    rowGap: 16,
   },
   durationValue: {
     fontFamily: fonts.medium,
@@ -730,12 +774,11 @@ const s = StyleSheet.create({
 });
 
 const q = StyleSheet.create({
-  // Fixed width (circle + 4) instead of flex:1 columns, so the outer circles
-  // reach the same left/right inset as the icons in the rows below.
   item: {
-    width: 56,
+    width: "25%",
     alignItems: "center",
     gap: 6,
+    paddingHorizontal: 2,
   },
   circle: {
     width: 52,

@@ -29,7 +29,7 @@ import {
   useSettingsStyles,
 } from "../../components/settings/settings";
 import { GiftSkeletonBlock } from "../../components/gifts/GiftSkeletonBlock";
-import { WalletOverviewSkeleton, WalletSkeletonRow } from "./WalletSkeletons";
+import { WalletOverviewSkeleton, WalletSkeletonRow } from "../../components/wallet/WalletSkeletons";
 import {
   giftsStore,
   useGiftsStore,

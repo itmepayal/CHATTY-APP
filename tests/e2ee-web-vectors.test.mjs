@@ -31,13 +31,18 @@ const WEB_FIXED_RECOVERY_KEY =
   "A1B2C3D4-E5F60718-293A4B5C-6D7E8F90-11223344-55667788-99AABBCC-DDEEFF00";
 
 async function webComputeFingerprint(publicJwk) {
-  const raw = new TextEncoder().encode(`P-256:${publicJwk.x}:${publicJwk.y}`);
-  const hashBuf = await subtle.digest("SHA-256", raw);
-  const hex = Array.from(new Uint8Array(hashBuf))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("")
-    .toUpperCase()
-    .slice(0, 32);
+  const decode = (value) => {
+    const bytes = Buffer.from(value, "base64url");
+    const point = new Uint8Array(32);
+    point.set(bytes, 32 - bytes.length);
+    return point;
+  };
+  const x = decode(publicJwk.x), y = decode(publicJwk.y);
+  const point = new Uint8Array(65);
+  point[0] = 4; point.set(x, 1); point.set(y, 33);
+  await subtle.importKey("jwk", publicJwk, { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const hashBuf = await subtle.digest("SHA-256", point);
+  const hex = Array.from(new Uint8Array(hashBuf)).map((b) => b.toString(16).padStart(2, "0")).join("").toUpperCase().slice(0, 32);
   return hex.match(/.{1,4}/g)?.join(" ") || hex;
 }
 

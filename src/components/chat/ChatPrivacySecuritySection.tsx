@@ -20,7 +20,7 @@ import { privacyStore, usePrivacyStore } from "../../lib/privacy/privacyStore";
 import { chatLockManager } from "../../lib/messages/chatLockManager";
 import { mobileE2EEManager } from "../../lib/e2ee/e2eeManager";
 import { getUserPublicKeyApi } from "../../lib/e2ee/e2ee.api";
-import { computeSafetyNumber, type EcPublicJwk } from "../../lib/e2ee/e2eeCrypto";
+import { computeKeyFingerprint, computeSafetyNumber, type EcPublicJwk } from "../../lib/e2ee/e2eeCrypto";
 import {
   acceptPeerKeyChange,
   markPeerVerified,
@@ -51,6 +51,7 @@ export function ChatPrivacySecuritySection({
   const [muteBusy, setMuteBusy] = useState(false);
   const [pinMode, setPinMode] = useState<PinModalMode | null>(null);
   const [safetyModalOpen, setSafetyModalOpen] = useState(false);
+  const [safetyUnavailable, setSafetyUnavailable] = useState(false);
   const [peerPubKey, setPeerPubKey] = useState<EcPublicJwk | null>(null);
   const [safetyData, setSafetyData] = useState<{
     safetyNumber: string;
@@ -66,18 +67,41 @@ export function ChatPrivacySecuritySection({
   useEffect(() => {
     let alive = true;
     const me = mobileE2EEManager.me;
-    if (type !== "user" || !id || !me?.userId || !me?.publicJwk) {
-      setSafetyData(null);
-      return;
-    }
     void (async () => {
+      await Promise.resolve();
+      if (!alive) return;
+      setSafetyData(null);
+      setSafetyUnavailable(false);
+      setPeerPubKey(null);
+      setPeerTrust({ status: "unconfigured", changed: false, verified: false });
+      if (type !== "user") return;
+      if (!id || !me?.userId || !me?.publicJwk) {
+        setSafetyUnavailable(true);
+        return;
+      }
       try {
-        const res = await getUserPublicKeyApi(id);
+        const [ownRes, res] = await Promise.all([
+          getUserPublicKeyApi(me.userId), getUserPublicKeyApi(id),
+        ]);
+        if (!alive) return;
+        if (String(ownRes?.userId) !== String(me.userId) || String(res?.userId) !== id) {
+          setSafetyUnavailable(true);
+          return;
+        }
+        const ownPub = ownRes?.publicKey as EcPublicJwk | null;
         const pub = res?.publicKey as EcPublicJwk | null;
-        if (!alive || !pub?.x || !pub?.y) return;
+        if (!ownPub?.x || !ownPub?.y || !pub?.x || !pub?.y || !computeKeyFingerprint(ownPub) || !computeKeyFingerprint(pub)) {
+          setSafetyUnavailable(true);
+          return;
+        }
+        if (computeKeyFingerprint(ownPub) !== computeKeyFingerprint(me.publicJwk)) {
+          setPeerTrust({ status: "key_changed", changed: true, verified: false });
+          setSafetyUnavailable(true);
+          return;
+        }
         setPeerPubKey(pub);
         const trust = await verifyPeerIdentityKey(me.userId, id, pub);
-        const safety = computeSafetyNumber(me.userId, me.publicJwk, id, pub);
+        const safety = computeSafetyNumber(me.userId, ownPub, id, pub);
         if (!alive) return;
         setPeerTrust({
           status: trust.status,
@@ -85,8 +109,9 @@ export function ChatPrivacySecuritySection({
           verified: trust.verified,
         });
         setSafetyData(safety);
+        setSafetyUnavailable(!safety);
       } catch {
-        // peer may not have configured E2EE
+        if (alive) setSafetyUnavailable(true);
       }
     })();
     return () => {
@@ -228,7 +253,7 @@ export function ChatPrivacySecuritySection({
             last={type !== "user" || !safetyData}
             onValueChange={(value) => void handleMuteChange(value)}
           />
-          {type === "user" && safetyData ? (
+          {type === "user" && (safetyData || peerTrust.changed || safetyUnavailable) ? (
             <Pressable
               onPress={() => setSafetyModalOpen(true)}
               style={{
@@ -268,7 +293,9 @@ export function ChatPrivacySecuritySection({
                       fontFamily: fonts.regular,
                     }}
                   >
-                    {peerTrust.changed
+                    {safetyUnavailable && !peerTrust.changed
+                      ? "Safety Number unavailable — identity key missing or invalid"
+                      : peerTrust.changed
                       ? "Security key changed — tap to verify"
                       : peerTrust.verified
                         ? "Verified identity"
@@ -282,7 +309,7 @@ export function ChatPrivacySecuritySection({
         </SettingsGroup>
       </View>
 
-      {safetyData ? (
+      {safetyData || peerTrust.changed || safetyUnavailable ? (
         <Modal
           visible={safetyModalOpen}
           transparent
@@ -305,7 +332,18 @@ export function ChatPrivacySecuritySection({
                 borderColor: tokens.border,
                 padding: 18,
               }}
-            >
+              >
+              {peerTrust.changed ? (
+                <SairaText style={{ color: tokens.danger, fontSize: 12, fontFamily: fonts.medium, marginBottom: 12 }}>
+                  The account identity key changed or does not match this device. Verification is unavailable until the account keys are reconciled and compared again.
+                </SairaText>
+              ) : null}
+              {safetyUnavailable && !peerTrust.changed ? (
+                <SairaText style={{ color: tokens.danger, fontSize: 12, fontFamily: fonts.medium, marginBottom: 12 }}>
+                  Safety Number verification is unavailable because a valid account identity key could not be confirmed. No verification code is shown.
+                </SairaText>
+              ) : null}
+              {safetyData ? <>
               <View
                 style={{
                   flexDirection: "row",
@@ -322,6 +360,15 @@ export function ChatPrivacySecuritySection({
                 <Pressable onPress={() => setSafetyModalOpen(false)}>
                   <Ionicons name="close" size={22} color={tokens.muted} />
                 </Pressable>
+              </View>
+
+              <View style={{ marginBottom: 12 }}>
+                <SairaText style={{ color: tokens.muted, fontSize: 11, fontFamily: fonts.medium }}>
+                  Your identity fingerprint · {computeKeyFingerprint(mobileE2EEManager.me?.publicJwk)}
+                </SairaText>
+                <SairaText style={{ color: tokens.muted, fontSize: 11, fontFamily: fonts.medium }}>
+                  Contact identity fingerprint · {computeKeyFingerprint(peerPubKey)}
+                </SairaText>
               </View>
 
               {peerTrust.changed ? (
@@ -423,6 +470,7 @@ export function ChatPrivacySecuritySection({
                   </Pressable>
                 ) : null}
               </View>
+              </> : null}
             </View>
           </View>
         </Modal>

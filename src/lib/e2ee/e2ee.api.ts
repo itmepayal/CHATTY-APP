@@ -109,7 +109,7 @@ export async function resetE2EEIdentityApi(params: {
 
 export async function getUserPublicKeyApi(
   userId: string,
-): Promise<{ userId: string; publicKey: EcPublicJwk } | null> {
+): Promise<{ userId: string; publicKey: EcPublicJwk; publicKeyUpdatedAt?: string | null } | null> {
   if (!userId) return null;
   try {
     const res = await api.get(`/messages/e2ee/public-key/${encodeURIComponent(userId)}`);

@@ -673,26 +673,31 @@ export function computeSafetyNumber(
     return null;
   }
 
-  const pair = [
-    { userId: String(myUserId), publicJwk: myPublicJwk },
-    { userId: String(peerUserId), publicJwk: peerPublicJwk },
-  ].sort((a, b) => (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0));
-
-  const raw = utf8ToBytes(
-    `chatty-safety-v2|${pair[0].userId}|${pair[0].publicJwk.x}|${pair[0].publicJwk.y}|${pair[1].userId}|${pair[1].publicJwk.x}|${pair[1].publicJwk.y}`,
-  );
-
-  let h = sha256(raw);
-  for (let i = 1; i < 64; i++) {
-    const combined = new Uint8Array(h.length + raw.length);
-    combined.set(h, 0);
-    combined.set(raw, h.length);
-    h = sha256(combined);
-  }
-  const h2 = sha256(h);
-  const buf = new Uint8Array(64);
-  buf.set(h, 0);
-  buf.set(h2, 32);
+  try {
+    const keys = [jwkToPublicPointBytes(myPublicJwk as EcPublicJwk), jwkToPublicPointBytes(peerPublicJwk as EcPublicJwk)]
+      .sort(compareBytes);
+    const prefix = utf8ToBytes("chatty-safety-v3\0");
+    const raw = new Uint8Array(prefix.length + 8 + keys[0].length + keys[1].length);
+    raw.set(prefix, 0);
+    const view = new DataView(raw.buffer);
+    let offset = prefix.length;
+    view.setUint32(offset, keys[0].length, false);
+    offset += 4;
+    raw.set(keys[0], offset);
+    offset += keys[0].length;
+    view.setUint32(offset, keys[1].length, false);
+    offset += 4;
+    raw.set(keys[1], offset);
+    const digest = sha256(raw);
+    const expand = (counter: number) => {
+      const input = new Uint8Array(digest.length + 1);
+      input.set(digest);
+      input[input.length - 1] = counter;
+      return sha256(input);
+    };
+    const buf = new Uint8Array(64);
+    buf.set(expand(0), 0);
+    buf.set(expand(1), 32);
 
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   const blocks: string[] = [];
@@ -700,16 +705,19 @@ export function computeSafetyNumber(
     const n = dv.getUint32(i * 4, false) % 100000;
     blocks.push(String(n).padStart(5, "0"));
   }
-
-  const fp0 = computeKeyFingerprint(pair[0].publicJwk).replace(/\s+/g, "");
-  const fp1 = computeKeyFingerprint(pair[1].publicJwk).replace(/\s+/g, "");
-
   return {
     safetyNumber: blocks.join(" "),
     blocks,
-    qrPayload: `chatty-safety-v2:${pair[0].userId}:${fp0}:${pair[1].userId}:${fp1}`,
+    qrPayload: `chatty-safety-v3:${bytesToHex(keys[0])}:${bytesToHex(keys[1])}`,
   };
+  } catch { return null; }
 }
+
+function compareBytes(a: Uint8Array, b: Uint8Array): number {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i];
+  return a.length - b.length;
+}
+function bytesToHex(bytes: Uint8Array): string { return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(""); }
 
 function parseEnvelopeObject(envelopeInput: string | Record<string, unknown>): Record<string, unknown> {
   let env = envelopeInput;
@@ -946,7 +954,8 @@ export async function decryptPrivateKeyBackupAsync(
 
 export function computeKeyFingerprint(publicJwk?: Partial<EcPublicJwk> | null): string {
   if (!publicJwk?.x || !publicJwk?.y) return "";
-  const digest = sha256(utf8ToBytes(`P-256:${publicJwk.x}:${publicJwk.y}`));
+  let digest: Uint8Array;
+  try { digest = sha256(jwkToPublicPointBytes(publicJwk as EcPublicJwk)); } catch { return ""; }
   const hex = Array.from(digest)
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("")

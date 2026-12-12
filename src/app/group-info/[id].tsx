@@ -1275,6 +1275,17 @@ export default function GroupInfoScreen() {
       >
         {memberTarget && (
           <>
+            {String(memberTarget.userId) !== String(currentUserId) && (
+              <SheetAction
+                icon="shield-checkmark-outline"
+                label="Verify Member Safety Number"
+                onPress={() => {
+                  const uid = String(memberTarget.userId);
+                  setMemberTarget(null);
+                  router.push(`/chat-info/${encodeURIComponent(uid)}` as any);
+                }}
+              />
+            )}
             {(memberTarget.role !== "admin" || isOwner) && (
               <SheetAction
                 icon={

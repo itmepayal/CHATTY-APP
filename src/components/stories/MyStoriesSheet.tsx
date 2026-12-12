@@ -1,6 +1,6 @@
 import { RADIUS } from "../../theme/radius";
 import { SairaText } from "../ui/SairaText";
-import React from "react";
+import React, { useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
@@ -8,7 +8,6 @@ import { LinearGradient } from "expo-linear-gradient";
 import {
   BottomSheet,
   PrimaryButton,
-  Text,
   fonts,
   secondaryFonts,
   usePalette,
@@ -22,6 +21,27 @@ import {
 } from "../../lib/stories/storiesStore";
 import { alpha } from "../../theme/theme";
 import { resolveGradientColors } from "./storyStyles";
+import { SkeletonBone } from "../privacy/PrivacySkeletons";
+
+function StoryMediaThumbnail({ uri }: { uri: string }) {
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  return (
+    <View style={[st.thumb, { overflow: "hidden", backgroundColor: "transparent" }]}>
+      {loading || failed ? <SkeletonBone width="100%" height={52} radius={RADIUS.global} /> : null}
+      {!failed ? (
+        <Image
+          source={{ uri }}
+          style={[st.thumb, StyleSheet.absoluteFill]}
+          contentFit="cover"
+          onLoadStart={() => setLoading(true)}
+          onLoadEnd={() => setLoading(false)}
+          onError={() => { setFailed(true); setLoading(false); }}
+        />
+      ) : null}
+    </View>
+  );
+}
 
 export function MyStoriesSheet() {
   const p = usePalette();
@@ -72,8 +92,14 @@ export function MyStoriesSheet() {
       </View>
 
       {s.loadingMy && s.myStories.length === 0 ? (
-        <View style={st.center}>
-          <ActivityIndicator color={p.primary} />
+        <View style={st.loadingList} accessibilityLabel="Loading your stories" accessibilityState={{ busy: true }}>
+          {[0, 1, 2].map((key) => (
+            <View key={key} style={[st.row, key > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.line }]}>
+              <View style={st.thumbWrap}><SkeletonBone width={52} height={52} radius={RADIUS.global} /></View>
+              <View style={st.loadingCopy}><SkeletonBone width="72%" height={13} radius={5} /><SkeletonBone width="88%" height={11} radius={4} /></View>
+              <SkeletonBone width={58} height={30} radius={RADIUS.global} />
+            </View>
+          ))}
         </View>
       ) : s.myStories.length === 0 ? (
         <View style={st.center}>
@@ -118,11 +144,7 @@ export function MyStoriesSheet() {
                   style={st.thumbWrap}
                 >
                   {story.mediaType === "image" && story.mediaUrl ? (
-                    <Image
-                      source={{ uri: story.mediaUrl }}
-                      style={st.thumb}
-                      contentFit="cover"
-                    />
+                    <StoryMediaThumbnail uri={story.mediaUrl} />
                   ) : story.mediaType === "video" ? (
                     <View
                       style={[
@@ -136,11 +158,7 @@ export function MyStoriesSheet() {
                       ]}
                     >
                       {story.thumbnailUrl ? (
-                        <Image
-                          source={{ uri: story.thumbnailUrl }}
-                          style={st.thumb}
-                          contentFit="cover"
-                        />
+                        <StoryMediaThumbnail uri={story.thumbnailUrl} />
                       ) : null}
                       <View
                         style={{
@@ -279,6 +297,13 @@ const st = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 24,
     gap: 8,
+  },
+  loadingList: {
+    paddingHorizontal: 4,
+  },
+  loadingCopy: {
+    flex: 1,
+    gap: 7,
   },
   emptyText: {
     fontFamily: secondaryFonts.regular,

@@ -1,7 +1,6 @@
 import { RADIUS } from "../../theme/radius";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, AppState, Linking, Pressable, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { ActivityIndicator, Alert, AppState, Linking, StyleSheet, View } from "react-native";
 import {
   AudioModule,
   RecordingPresets,
@@ -16,6 +15,7 @@ import { useIsFocused } from "expo-router";
 import { SairaText } from "../ui/SairaText";
 import { fonts } from "../../theme/themes";
 import { useChatTokens } from "./chatTokens";
+import { ChatIconButton } from "./ChatIconButton";
 import { MAX_MEDIA_FILE_SIZE, MAX_VOICE_SECONDS, type ReactNativeUploadFile } from "../../lib/api/messages.api";
 
 type Props = {
@@ -250,9 +250,7 @@ export function AudioRecordingPanel({ onCancel, onSend }: Props) {
 
   return (
     <View style={[styles.wrap, { backgroundColor: tokens.composerInputBg, borderColor: tokens.divider }]}>
-      <Pressable onPress={() => void cancelRecording()} accessibilityRole="button" accessibilityLabel="Delete voice recording" disabled={phase === "sending"} style={styles.control}>
-        <Ionicons name="trash-outline" size={20} color={tokens.danger} />
-      </Pressable>
+      <ChatIconButton size="composer" icon="trash-outline" label="Delete voice recording" variant="danger" onPress={() => void cancelRecording()} disabled={phase === "sending"} />
       <View style={styles.center}>
         <View style={styles.statusRow}>
           {phase === "recording" ? <View style={[styles.dot, { backgroundColor: tokens.danger }]} /> : null}
@@ -270,30 +268,27 @@ export function AudioRecordingPanel({ onCancel, onSend }: Props) {
             </View>
           )}
           {phase === "review" && (
-            <Pressable onPress={() => { if (previewStatus.playing) previewPlayer.pause(); else previewPlayer.play(); }} accessibilityRole="button" accessibilityLabel={previewStatus.playing ? "Pause voice preview" : "Play voice preview"} style={[styles.play, { backgroundColor: tokens.primary }]}>
-              <Ionicons name={previewStatus.playing ? "pause" : "play"} size={16} color={tokens.onPrimary} />
-            </Pressable>
+            <ChatIconButton size="composer" icon={previewStatus.playing ? "pause" : "play"} label={previewStatus.playing ? "Pause voice preview" : "Play voice preview"} active={previewStatus.playing} onPress={() => { if (previewStatus.playing) previewPlayer.pause(); else previewPlayer.play(); }} />
           )}
         </View>
         {phase === "review" && <View style={[styles.progressTrack, { backgroundColor: tokens.divider }]}><View style={[styles.progressFill, { backgroundColor: tokens.primary, width: `${progress * 100}%` }]} /></View>}
         {phase === "starting" && <ActivityIndicator size="small" color={tokens.primary} />}
       </View>
-      <Pressable
+      <ChatIconButton
+        size="composer"
+        variant="solid"
+        icon={phase === "recording" ? "stop" : "send"}
+        label={phase === "recording" ? "Stop recording" : "Send voice message"}
         onPress={() => phase === "recording" ? void finishRecording() : void sendRecording()}
-        accessibilityRole="button"
-        accessibilityLabel={phase === "recording" ? "Stop recording" : "Send voice message"}
         disabled={phase === "starting" || phase === "sending"}
-        style={[styles.send, { backgroundColor: tokens.primary, opacity: phase === "starting" || phase === "sending" ? 0.6 : 1 }]}
-      >
-        {phase === "sending" ? <ActivityIndicator size="small" color={tokens.onPrimary} /> : <Ionicons name={phase === "recording" ? "stop" : "send"} size={17} color={tokens.onPrimary} />}
-      </Pressable>
+        loading={phase === "sending"}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: { minHeight: 52, borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.global, flexDirection: "row", alignItems: "center", gap: 8, padding: 5 },
-  control: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   center: { flex: 1, minWidth: 0, gap: 4 },
   statusRow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 32 },
   dot: { width: 9, height: 9, borderRadius: RADIUS.full },
@@ -301,8 +296,6 @@ const styles = StyleSheet.create({
   caption: { flex: 1, fontSize: 12 },
   meter: { flex: 1, height: 26, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 2 },
   meterBar: { width: 2, minHeight: 3, borderRadius: RADIUS.full },
-  play: { width: 32, height: 32, borderRadius: RADIUS.full, alignItems: "center", justifyContent: "center" },
   progressTrack: { height: 3, borderRadius: RADIUS.full, overflow: "hidden" },
   progressFill: { height: "100%" },
-  send: { width: 40, height: 40, borderRadius: RADIUS.full, alignItems: "center", justifyContent: "center" },
 });

@@ -1,41 +1,25 @@
-import { RADIUS } from "../theme/radius";
-import { SairaText } from "../components/ui/SairaText";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, SectionList, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  BackHandler,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  SectionList,
+  StyleSheet,
+  TextInput,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import PhotoPickerSheet from "../components/common/PhotoPickerSheet";
-import {
-  Avatar,
-  BG,
-  EmptyState,
-  Field,
-  FieldLabel,
-  HeaderButton,
-  LINE,
-  ListRow,
-  MUTED,
-  PreviewText,
-  PrimaryButton,
-  RowMeta,
-  Screen,
-  ScreenTop,
-  SearchBar,
-  SectionHeader,
-  Separator,
-  StripItem,
-  StripSection,
-  Text,
-  colors,
-  fonts,
-  listContentStyle,
-  space,
-  useReduceMotion,
-  useScrolled,
-  TEXT,
-} from "../components/ui";
+import { Avatar, EmptyState, fonts, usePalette } from "../components/ui";
+import { SairaText } from "../components/ui/SairaText";
 import { useContactsList } from "../hooks/useContacts";
 import { useToast } from "../hooks/useToast";
 import {
@@ -43,16 +27,127 @@ import {
   getContactDisplayName,
 } from "../lib/contacts/contactHelpers";
 import { groupsStore } from "../lib/groups/groupsStore";
+import { alpha } from "../theme/theme";
+import { RADIUS } from "../theme/radius";
 
 type Step = "select" | "details";
+
+function Header({
+  title,
+  subtitle,
+  icon,
+  backLabel,
+  onBack,
+}: {
+  title: string;
+  subtitle: string;
+  icon: "arrow-back" | "close";
+  backLabel: string;
+  onBack: () => void;
+}) {
+  const p = usePalette();
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      style={[
+        styles.header,
+        { paddingTop: insets.top + 8, borderBottomColor: p.line },
+      ]}
+    >
+      <Pressable
+        onPress={onBack}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel={backLabel}
+        style={({ pressed }) => [
+          styles.headerButton,
+          {
+            backgroundColor: pressed ? p.pressed : p.card,
+            borderColor: p.line,
+          },
+        ]}
+      >
+        <Ionicons name={icon} size={21} color={p.text} />
+      </Pressable>
+      <View style={styles.headerCopy}>
+        <SairaText
+          style={[styles.headerTitle, { color: p.text }]}
+          numberOfLines={1}
+        >
+          {title}
+        </SairaText>
+        <SairaText
+          style={[styles.headerSubtitle, { color: p.muted }]}
+          numberOfLines={1}
+        >
+          {subtitle}
+        </SairaText>
+      </View>
+    </View>
+  );
+}
+
+function BottomButton({
+  label,
+  icon,
+  disabled,
+  loading = false,
+  onPress,
+}: {
+  label: string;
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  disabled: boolean;
+  loading?: boolean;
+  onPress: () => void;
+}) {
+  const p = usePalette();
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      style={[
+        styles.bottomBar,
+        {
+          paddingBottom: insets.bottom + 12,
+          backgroundColor: p.bg,
+          borderTopColor: p.line,
+        },
+      ]}
+    >
+      <Pressable
+        onPress={onPress}
+        disabled={disabled || loading}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled: disabled || loading, busy: loading }}
+        style={({ pressed }) => [
+          styles.button,
+          {
+            backgroundColor: p.primary,
+            opacity: disabled ? 0.45 : pressed ? 0.8 : 1,
+          },
+        ]}
+      >
+        {loading ? (
+          <ActivityIndicator size="small" color={p.onPrimary} />
+        ) : (
+          <>
+            <SairaText style={[styles.buttonText, { color: p.onPrimary }]}>
+              {label}
+            </SairaText>
+            <Ionicons name={icon} size={18} color={p.onPrimary} />
+          </>
+        )}
+      </Pressable>
+    </View>
+  );
+}
 
 export default function NewGroup() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const p = usePalette();
   const toast = useToast();
 
-  const reduceMotion = useReduceMotion();
-  const { scrolled, onScroll } = useScrolled();
   const { contacts } = useContactsList();
 
   const [step, setStep] = useState<Step>("select");
@@ -191,107 +286,138 @@ export default function NewGroup() {
 
   if (step === "details") {
     return (
-      <Screen>
-        <ScreenTop
+      <View style={[styles.screen, { backgroundColor: p.bg }]}>
+        <StatusBar style={p.isDarkBg ? "light" : "dark"} />
+        <Header
           title="Group details"
-          subtitle={`${selected.length} ${
-            selected.length === 1 ? "member" : "members"
-          }`}
-          scrolled={scrolled}
-          actions={
-            <HeaderButton
-              icon="arrow-back"
-              label="Back to members"
-              onPress={() => setStep("select")}
-            />
-          }
+          subtitle="Add a name and photo"
+          icon="arrow-back"
+          backLabel="Back to members"
+          onBack={() => setStep("select")}
         />
 
         <KeyboardAvoidingView
-          style={local.flex}
+          style={styles.screen}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           <ScrollView
-            onScroll={onScroll}
-            scrollEventThrottle={16}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={local.detailsContent}
+            contentContainerStyle={styles.content}
           >
-            <View style={local.hero}>
-              <Pressable
-                onPress={() => setPhotoSheetOpen(true)}
-                accessibilityRole="button"
-                accessibilityLabel="Choose group photo"
-                style={local.avatarBtn}
-              >
+            <Pressable
+              onPress={() => setPhotoSheetOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Choose group photo"
+              style={styles.photo}
+            >
+              <View>
                 <Avatar
                   name={name.trim() || undefined}
                   uri={avatarFile?.uri ?? null}
                   icon={avatarFile ? undefined : "people"}
-                  tint={["#EDE9FE", "#6D28D9"]}
-                  size={76}
+                  tint={[alpha(p.primary, 0.14), p.primary]}
+                  size={96}
                 />
-                <View style={local.camBadge}>
-                  <Ionicons name="camera" size={14} color="#FFFFFF" />
+                <View
+                  style={[
+                    styles.cameraBadge,
+                    { backgroundColor: p.primary, borderColor: p.bg },
+                  ]}
+                >
+                  <Ionicons name="camera" size={15} color={p.onPrimary} />
                 </View>
-              </Pressable>
-              <SairaText style={local.heroText} numberOfLines={1}>
-                {name.trim() || "Your new group"}
+              </View>
+              <SairaText style={[styles.link, { color: p.primary }]}>
+                {avatarFile ? "Change photo" : "Add group photo"}
               </SairaText>
-            </View>
+            </Pressable>
 
-            <View style={local.nameWrap}>
-              <FieldLabel>Group name</FieldLabel>
-              <Field
+            <SairaText style={[styles.sectionTitle, { color: p.muted }]}>
+              Group name
+            </SairaText>
+            <View
+              style={[
+                styles.input,
+                { backgroundColor: p.card, borderColor: p.line },
+              ]}
+            >
+              <TextInput
                 value={name}
                 onChangeText={setName}
                 placeholder="e.g. Project Team"
+                placeholderTextColor={p.muted}
+                selectionColor={p.primary}
                 maxLength={50}
                 autoFocus
                 returnKeyType="done"
                 accessibilityLabel="Group name"
+                style={[styles.inputText, { color: p.text }]}
               />
+              <SairaText style={[styles.counter, { color: p.muted }]}>
+                {name.length}/50
+              </SairaText>
             </View>
 
-            <SectionHeader title="Members" count={selectedContacts.length} />
-            {selectedContacts.map((c, i) => {
-              const display = getContactDisplayName(c, c.nickname);
-              return (
-                <React.Fragment key={c.id}>
-                  {i > 0 && <Separator />}
-                  <ListRow
-                    avatar={
-                      <Avatar
-                        name={display}
-                        uri={!c.isPhotoRestricted ? c.avatar?.url : null}
-                        tint={getAvatarTint(c.id)}
+            <SairaText style={[styles.sectionTitle, { color: p.muted }]}>
+              Members · {selectedContacts.length}
+            </SairaText>
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: p.card, borderColor: p.line },
+              ]}
+            >
+              {selectedContacts.map((c, i) => {
+                const display = getContactDisplayName(c, c.nickname);
+                return (
+                  <View key={c.id} style={styles.row}>
+                    <Avatar
+                      name={display}
+                      uri={!c.isPhotoRestricted ? c.avatar?.url : null}
+                      tint={getAvatarTint(c.id)}
+                      size={44}
+                    />
+                    <View style={styles.copy}>
+                      <SairaText
+                        style={[styles.title, { color: p.text }]}
+                        numberOfLines={1}
+                      >
+                        {display}
+                      </SairaText>
+                      <SairaText
+                        style={[styles.subtitle, { color: p.muted }]}
+                        numberOfLines={1}
+                      >
+                        @{c.username}
+                      </SairaText>
+                    </View>
+                    <Pressable
+                      onPress={() => removeMember(c.id)}
+                      hitSlop={10}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${display} from group`}
+                    >
+                      <Ionicons name="close" size={20} color={p.muted} />
+                    </Pressable>
+                    {i < selectedContacts.length - 1 && (
+                      <View
+                        style={[styles.divider, { backgroundColor: p.line }]}
                       />
-                    }
-                    title={display}
-                    onPress={() => removeMember(c.id)}
-                    accessibilityHint="Tap to remove from group"
-                    accessibilityLabel={`${display}. Remove from group`}
-                  >
-                    <PreviewText>@{c.username}</PreviewText>
-                    <RowMeta>
-                      <Ionicons name="close-circle" size={20} color={MUTED} />
-                    </RowMeta>
-                  </ListRow>
-                </React.Fragment>
-              );
-            })}
+                    )}
+                  </View>
+                );
+              })}
+            </View>
           </ScrollView>
 
-          <View
-            style={[local.bottomBar, { paddingBottom: insets.bottom + 12 }]}
-          >
-            <PrimaryButton
-              label={creating ? "Creating..." : "Create group"}
-              icon={creating ? undefined : "checkmark"}
-              onPress={() => void create()}
-            />
-          </View>
+          <BottomButton
+            label="Create group"
+            icon="checkmark"
+            disabled={name.trim().length < 2}
+            loading={creating}
+            onPress={() => void create()}
+          />
         </KeyboardAvoidingView>
 
         <PhotoPickerSheet
@@ -305,170 +431,365 @@ export default function NewGroup() {
             setPhotoSheetOpen(false);
           }}
         />
-      </Screen>
+      </View>
     );
   }
 
   return (
-    <Screen>
-      <ScreenTop
+    <View style={[styles.screen, { backgroundColor: p.bg }]}>
+      <StatusBar style={p.isDarkBg ? "light" : "dark"} />
+      <Header
         title="New group"
         subtitle={
-          selected.length > 0
-            ? `${selected.length} selected`
-            : "Add members to your group"
+          selected.length > 0 ? `${selected.length} selected` : "Add members"
         }
-        scrolled={scrolled}
-        actions={
-          <HeaderButton
-            icon="close"
-            label="Close"
-            onPress={() => router.back()}
-          />
-        }
-      >
-        <SearchBar
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search contacts"
-          label="Search contacts"
-        />
-      </ScreenTop>
+        icon="close"
+        backLabel="Close"
+        onBack={() => router.back()}
+      />
 
-      <SectionList
-        sections={sections}
-        keyExtractor={(c) => c.id}
-        stickySectionHeadersEnabled={false}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={listContentStyle}
-        ListHeaderComponent={
-          selectedContacts.length > 0 ? (
-            <StripSection title={`Selected · ${selectedContacts.length}`}>
-              {selectedContacts.map((c) => {
-                const display = getContactDisplayName(c, c.nickname);
-                return (
-                  <StripItem
-                    key={c.id}
-                    label={display.split(" ")[0]}
-                    accessibilityLabel={`Remove ${display}`}
-                    onPress={() => toggle(c.id)}
-                    avatar={
-                      <Avatar
-                        name={display}
-                        uri={!c.isPhotoRestricted ? c.avatar?.url : null}
-                        tint={getAvatarTint(c.id)}
-                        size={46}
-                      />
-                    }
-                  />
-                );
-              })}
-            </StripSection>
-          ) : undefined
-        }
-        renderSectionHeader={({ section }) => (
-          <SectionHeader title={section.title} />
-        )}
-        renderItem={({ item, index }) => {
-          const on = selected.includes(item.id);
-          const display = getContactDisplayName(item, item.nickname);
-          return (
-            <ListRow
-              index={index}
-              reduceMotion={reduceMotion}
-              avatar={
+      <KeyboardAvoidingView
+        style={styles.screen}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <View
+          style={[
+            styles.input,
+            styles.search,
+            { backgroundColor: p.card, borderColor: p.line },
+          ]}
+        >
+          <Ionicons name="search" size={18} color={p.muted} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search contacts"
+            placeholderTextColor={p.muted}
+            selectionColor={p.primary}
+            autoCapitalize="none"
+            autoCorrect={false}
+            accessibilityLabel="Search contacts"
+            style={[styles.inputText, { color: p.text }]}
+          />
+          {query ? (
+            <Pressable
+              onPress={() => setQuery("")}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+            >
+              <Ionicons name="close-circle" size={18} color={p.muted} />
+            </Pressable>
+          ) : null}
+        </View>
+
+        <SectionList
+          sections={sections}
+          keyExtractor={(c) => c.id}
+          extraData={selected}
+          stickySectionHeadersEnabled={false}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.content}
+          ListHeaderComponent={
+            selectedContacts.length > 0 ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={styles.strip}
+              >
+                {selectedContacts.map((c) => {
+                  const display = getContactDisplayName(c, c.nickname);
+                  return (
+                    <Pressable
+                      key={c.id}
+                      onPress={() => toggle(c.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${display}`}
+                      style={styles.stripItem}
+                    >
+                      <View>
+                        <Avatar
+                          name={display}
+                          uri={!c.isPhotoRestricted ? c.avatar?.url : null}
+                          tint={getAvatarTint(c.id)}
+                          size={50}
+                        />
+                        <View
+                          style={[
+                            styles.badge,
+                            { backgroundColor: p.muted, borderColor: p.bg },
+                          ]}
+                        >
+                          <Ionicons name="close" size={11} color={p.bg} />
+                        </View>
+                      </View>
+                      <SairaText
+                        style={[styles.stripName, { color: p.text }]}
+                        numberOfLines={1}
+                      >
+                        {display.split(" ")[0]}
+                      </SairaText>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            ) : null
+          }
+          renderSectionHeader={({ section }) => (
+            <SairaText style={[styles.sectionTitle, { color: p.muted }]}>
+              {section.title}
+            </SairaText>
+          )}
+          renderItem={({ item, index, section }) => {
+            const on = selected.includes(item.id);
+            const online = Boolean(item.isOnline);
+            const display = getContactDisplayName(item, item.nickname);
+            const first = index === 0;
+            const last = index === section.data.length - 1;
+            return (
+              <Pressable
+                onPress={() => toggle(item.id)}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: on }}
+                accessibilityLabel={display}
+                style={({ pressed }) => [
+                  styles.row,
+                  styles.cardSides,
+                  first && styles.cardTop,
+                  last && styles.cardBottom,
+                  {
+                    backgroundColor: pressed ? p.pressed : p.card,
+                    borderColor: p.line,
+                  },
+                ]}
+              >
                 <Avatar
                   name={display}
                   uri={!item.isPhotoRestricted ? item.avatar?.url : null}
                   tint={getAvatarTint(item.id)}
-                  online={Boolean(item.isOnline)}
+                  online={online}
+                  size={44}
                 />
+                <View style={styles.copy}>
+                  <SairaText
+                    style={[styles.title, { color: p.text }]}
+                    numberOfLines={1}
+                  >
+                    {display}
+                  </SairaText>
+                  <SairaText
+                    style={[
+                      styles.subtitle,
+                      { color: online ? p.primary : p.muted },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {online ? "Online" : `@${item.username}`}
+                  </SairaText>
+                </View>
+                <View
+                  style={[
+                    styles.check,
+                    {
+                      borderColor: on ? p.primary : p.muted,
+                      backgroundColor: on ? p.primary : "transparent",
+                    },
+                  ]}
+                >
+                  {on && (
+                    <Ionicons name="checkmark" size={14} color={p.onPrimary} />
+                  )}
+                </View>
+                {!last && (
+                  <View style={[styles.divider, { backgroundColor: p.line }]} />
+                )}
+              </Pressable>
+            );
+          }}
+          ListEmptyComponent={
+            <EmptyState
+              icon={q ? "search" : "people-outline"}
+              title={q ? `No results for “${query.trim()}”` : "No contacts yet"}
+              subtitle={
+                q
+                  ? "Check the spelling or try a different name."
+                  : "Add contacts first to create a group."
               }
-              title={display}
-              titleStrong={on}
-              onPress={() => toggle(item.id)}
-              accessibilityHint={on ? "Tap to remove" : "Tap to add"}
-              accessibilityLabel={`${display}. ${on ? "Selected" : "Not selected"}`}
-            >
-              <PreviewText accent={Boolean(item.isOnline)}>
-                {item.isOnline ? "Online" : `@${item.username}`}
-              </PreviewText>
-              <RowMeta>
-                <Ionicons
-                  name={on ? "checkmark-circle" : "ellipse-outline"}
-                  size={22}
-                  color={on ? colors.primary : MUTED}
-                />
-              </RowMeta>
-            </ListRow>
-          );
-        }}
-        ItemSeparatorComponent={Separator}
-        ListEmptyComponent={
-          <EmptyState
-            icon="search"
-            title={q ? `No results for “${query.trim()}”` : "No contacts yet"}
-            subtitle={
-              q
-                ? "Check the spelling or try a different name."
-                : "Add contacts first to create a group."
-            }
-          />
-        }
-      />
+            />
+          }
+        />
 
-      <View style={[local.bottomBar, { paddingBottom: insets.bottom + 12 }]}>
-        <PrimaryButton
+        <BottomButton
           label={selected.length > 0 ? `Next (${selected.length})` : "Next"}
           icon="arrow-forward"
+          disabled={selected.length === 0}
           onPress={next}
         />
-      </View>
-    </Screen>
+      </KeyboardAvoidingView>
+    </View>
   );
 }
 
-const local = StyleSheet.create({
-  flex: { flex: 1 },
-  detailsContent: { paddingBottom: 24 },
-  hero: {
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  header: {
+    flexDirection: "row",
     alignItems: "center",
-    paddingTop: 20,
-    paddingHorizontal: space.screen,
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  avatarBtn: {
-    position: "relative",
-  },
-  camBadge: {
-    position: "absolute",
-    right: -2,
-    bottom: -2,
-    width: 26,
-    height: 26,
+  headerButton: {
+    width: 40,
+    height: 40,
     borderRadius: RADIUS.global,
-    backgroundColor: colors.primary,
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 2,
-    borderColor: BG,
   },
-  heroText: {
+  headerCopy: { flex: 1, minWidth: 0 },
+  headerTitle: {
     fontFamily: fonts.semiBold,
-    fontSize: 14,
-    lineHeight: 20,
-    color: TEXT,
-    marginTop: 10,
+    fontSize: 19,
+    lineHeight: 25,
     includeFontPadding: false,
   },
-  nameWrap: { paddingHorizontal: space.screen, paddingTop: 20 },
+  headerSubtitle: {
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    lineHeight: 16,
+    includeFontPadding: false,
+  },
+  content: { paddingBottom: 24 },
+  input: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    height: 48,
+    marginHorizontal: 16,
+    paddingHorizontal: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: RADIUS.global,
+  },
+  search: { marginTop: 12, marginBottom: 4 },
+  inputText: {
+    flex: 1,
+    height: "100%",
+    paddingVertical: 0,
+    fontFamily: fonts.regular,
+    fontSize: 14,
+  },
+  counter: { fontFamily: fonts.regular, fontSize: 11 },
+  sectionTitle: {
+    fontFamily: fonts.semiBold,
+    fontSize: 11,
+    lineHeight: 15,
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+    marginTop: 20,
+    marginBottom: 8,
+    paddingHorizontal: 22,
+    includeFontPadding: false,
+  },
+  strip: { gap: 14, paddingHorizontal: 20, paddingTop: 14 },
+  stripItem: { alignItems: "center", gap: 5, width: 56 },
+  stripName: { fontFamily: fonts.medium, fontSize: 11, maxWidth: 56 },
+  badge: {
+    position: "absolute",
+    right: -3,
+    bottom: -2,
+    width: 19,
+    height: 19,
+    borderRadius: RADIUS.full,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  card: {
+    marginHorizontal: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: RADIUS.global,
+    overflow: "hidden",
+  },
+  cardSides: {
+    marginHorizontal: 16,
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderRightWidth: StyleSheet.hairlineWidth,
+  },
+  cardTop: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopLeftRadius: RADIUS.global,
+    borderTopRightRadius: RADIUS.global,
+  },
+  cardBottom: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomLeftRadius: RADIUS.global,
+    borderBottomRightRadius: RADIUS.global,
+  },
+  row: {
+    position: "relative",
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 66,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
+  copy: { flex: 1, minWidth: 0, marginLeft: 12, marginRight: 10, gap: 2 },
+  title: {
+    fontFamily: fonts.medium,
+    fontSize: 15,
+    lineHeight: 20,
+    includeFontPadding: false,
+  },
+  subtitle: {
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    lineHeight: 16,
+    includeFontPadding: false,
+  },
+  divider: {
+    position: "absolute",
+    left: 70,
+    right: 14,
+    bottom: 0,
+    height: StyleSheet.hairlineWidth,
+  },
+  check: {
+    width: 22,
+    height: 22,
+    borderRadius: RADIUS.full,
+    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  photo: { alignSelf: "center", alignItems: "center", gap: 10, marginTop: 24 },
+  cameraBadge: {
+    position: "absolute",
+    right: 0,
+    bottom: 0,
+    width: 30,
+    height: 30,
+    borderRadius: RADIUS.full,
+    borderWidth: 3,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  link: { fontFamily: fonts.medium, fontSize: 13 },
   bottomBar: {
     paddingTop: 12,
-    paddingHorizontal: space.screen,
-    backgroundColor: BG,
+    paddingHorizontal: 16,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: LINE,
   },
+  button: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    height: 50,
+    borderRadius: RADIUS.global,
+  },
+  buttonText: { fontFamily: fonts.semiBold, fontSize: 15 },
 });

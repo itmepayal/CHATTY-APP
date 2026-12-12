@@ -1,7 +1,16 @@
 import { RADIUS } from "../theme/radius";
 import { SairaText } from "../components/ui/SairaText";
 import React, { memo, useCallback, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from "react-native";
+import {
+  FlatList,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ReanimatedSwipeable, {
   type SwipeableMethods,
 } from "react-native-gesture-handler/ReanimatedSwipeable";
@@ -9,34 +18,17 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { alpha } from "../theme/theme";
+import { StatusBar } from "expo-status-bar";
 import {
   ActionSheet,
   Avatar,
-  Badge,
   EmptyState,
-  Fab,
-  HeaderButton,
-  ListRow,
-  PreviewText,
   PrimaryButton,
-  RowMeta,
-  Screen,
-  ScreenTop,
-  SearchBar,
-  Separator,
   SheetAction,
-  StripItem,
-  StripSection,
-  TabPills,
   UiPalette,
   fonts,
   listContentStyle,
-  radius,
-  rowIconStyle,
-  space,
   usePalette,
-  useReduceMotion,
-  useScrolled,
 } from "../components/ui";
 import AppAlert from "../components/common/AppAlert";
 import { ChatListSkeletons } from "../components/contacts/ContactSkeletons";
@@ -47,49 +39,30 @@ import {
 import {
   useContactChats,
   useContactsCount,
-  useContactsList,
   useContactsStore,
   useRemoveContact,
 } from "../hooks/useContacts";
-import {
-  useChatSidebar,
-  useMessagesStore,
-} from "../hooks/useMessages";
-import { useAllScheduledMessages } from "../hooks/useScheduled";
+import { useChatSidebar, useMessagesStore } from "../hooks/useMessages";
 import { useAppLock } from "../hooks/useAppLock";
 import { chatLockManager } from "../lib/messages/chatLockManager";
 import { usePrivacyStore } from "../lib/privacy/privacyStore";
 import { useNotificationUnreadCount } from "../lib/notifications/notificationStore";
 import { useToast } from "../hooks/useToast";
 import type { EnrichedChatListItem } from "../lib/contacts/contactsStore";
-import { useCallHistory } from "../hooks/useCallHistory";
-import { useGroupsList, useGroupsStore } from "../hooks/useGroups";
-import { formatMessageTime, formatSidebarMessagePreview } from "../components/chat/chatTokens";
 import {
   formatLastMessagePreview,
   formatRelativeTime,
   getAvatarTint,
   getContactDisplayName,
 } from "../lib/contacts/contactHelpers";
-import { StoryTray } from "../components/stories/StoryTray";
-import { StoryCreatorModal } from "../components/stories/StoryCreatorModal";
-import { StoryViewerModal } from "../components/stories/StoryViewerModal";
-import { StoryViewersSheet } from "../components/stories/StoryViewersSheet";
-import { MyStoriesSheet } from "../components/stories/MyStoriesSheet";
-import { storiesStore } from "../lib/stories/storiesStore";
 import { useAppearancePreferences } from "../lib/appearance/appearancePreferencesStore";
 
 /* -------------------------------------------------------------------------- */
 /*  Types & constants                                                         */
 /* -------------------------------------------------------------------------- */
 
-type Segment = "chats" | "calls" | "groups";
-const FILTER_TABS = ["All", "Unread", "Online"] as const;
+const FILTER_TABS = ["All", "Unread", "Pinned"] as const;
 type FilterTab = (typeof FILTER_TABS)[number];
-const CALL_FILTER_TABS = ["All", "Missed"] as const;
-type CallFilterTab = (typeof CALL_FILTER_TABS)[number];
-const GROUP_FILTER_TABS = ["All", "Unread"] as const;
-type GroupFilterTab = (typeof GROUP_FILTER_TABS)[number];
 
 type ContactMenuTarget = {
   userId: string;
@@ -100,14 +73,9 @@ type ContactMenuTarget = {
   isOnline: boolean;
 };
 
-type BadgeTone = "primary" | "neutral" | "danger";
-
-const ARCHIVE_COLOR = "#6366F1";
-const WARNING_FG = "#D97706";
-const WARNING_BG = alpha("#F59E0B", 0.14);
 const SWIPE_BTN_WIDTH = 76;
-
-const formatBadge = (n: number) => (n > 99 ? "99+" : String(n));
+const AVATAR_SIZE = 56;
+const ONLINE_AVATAR_SIZE = 54;
 
 /* -------------------------------------------------------------------------- */
 /*  Small shared building blocks                                              */
@@ -142,7 +110,10 @@ const SwipeAction = memo(function SwipeAction({
       ]}
     >
       <Ionicons name={icon} size={19} color={foreground} />
-      <SairaText style={[s.swipeBtnText, { color: foreground }]} numberOfLines={1}>
+      <SairaText
+        style={[s.swipeBtnText, { color: foreground }]}
+        numberOfLines={1}
+      >
         {label}
       </SairaText>
     </Pressable>
@@ -164,14 +135,14 @@ const StatusBanner = memo(function StatusBanner({
   p: UiPalette;
   s: ReturnType<typeof makeStyles>;
 }) {
-  const fg = offline ? WARNING_FG : p.danger;
+  const fg = offline ? p.primary : p.danger;
   return (
     <View style={s.bannerWrap}>
       <View
         style={[
           s.banner,
           {
-            backgroundColor: offline ? WARNING_BG : p.dangerBg,
+            backgroundColor: offline ? alpha(p.primary, 0.14) : p.dangerBg,
             borderColor: alpha(fg, 0.28),
           },
         ]}
@@ -195,59 +166,12 @@ const StatusBanner = memo(function StatusBanner({
           hitSlop={8}
           style={s.retryChip}
         >
-          <SairaText style={[s.retryText, { color: p.primary }]}>Retry</SairaText>
+          <SairaText style={[s.retryText, { color: p.primary }]}>
+            Retry
+          </SairaText>
         </Pressable>
       </View>
     </View>
-  );
-});
-
-const SegmentTab = memo(function SegmentTab({
-  label,
-  active,
-  badge,
-  tone = "primary",
-  accessibilityLabel,
-  onPress,
-  p,
-  s,
-}: {
-  label: string;
-  active: boolean;
-  badge?: number;
-  tone?: BadgeTone;
-  accessibilityLabel: string;
-  onPress: () => void;
-  p: UiPalette;
-  s: ReturnType<typeof makeStyles>;
-}) {
-  const badgeBg =
-    tone === "danger"
-      ? p.danger
-      : tone === "neutral"
-        ? alpha(p.muted, 0.24)
-        : p.primary;
-  const badgeFg = tone === "neutral" ? p.text : "#FFFFFF";
-
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="tab"
-      accessibilityState={{ selected: active }}
-      accessibilityLabel={accessibilityLabel}
-      style={[s.segmentBtn, active && s.segmentBtnActive]}
-    >
-      <SairaText style={[s.segmentText, active && s.segmentTextActive]}>
-        {label}
-      </SairaText>
-      {typeof badge === "number" && badge > 0 && (
-        <View style={[s.segmentBadge, { backgroundColor: badgeBg }]}>
-          <SairaText style={[s.segmentBadgeText, { color: badgeFg }]}>
-            {formatBadge(badge)}
-          </SairaText>
-        </View>
-      )}
-    </Pressable>
   );
 });
 
@@ -288,9 +212,55 @@ const ArchivedBanner = memo(function ArchivedBanner({
       <View
         style={[s.archivedCountPill, { backgroundColor: alpha(p.muted, 0.16) }]}
       >
-        <SairaText style={[s.archivedCount, { color: p.muted }]}>{count}</SairaText>
+        <SairaText style={[s.archivedCount, { color: p.muted }]}>
+          {count}
+        </SairaText>
       </View>
       <Ionicons name="chevron-forward" size={16} color={p.muted} />
+    </Pressable>
+  );
+});
+
+/* Online-now story style item */
+const OnlineItem = memo(function OnlineItem({
+  item,
+  p,
+  s,
+  onPress,
+}: {
+  item: EnrichedChatListItem;
+  p: UiPalette;
+  s: ReturnType<typeof makeStyles>;
+  onPress: (userId: string) => void;
+}) {
+  const displayName = getContactDisplayName(item.user, item.nickname);
+  const firstName = displayName.split(" ")[0];
+  const avatarUri = !item.user.isPhotoRestricted ? item.user.avatar?.url : null;
+  return (
+    <Pressable
+      onPress={() => onPress(item.user.id)}
+      accessibilityRole="button"
+      accessibilityLabel={`${displayName} is online. Open chat`}
+      style={({ pressed }) => [s.onlineItem, pressed && { opacity: 0.8 }]}
+    >
+      <View style={[s.onlineRing, { borderColor: p.primary }]}>
+        <Avatar
+          name={displayName}
+          uri={avatarUri}
+          tint={getAvatarTint(item.user.id)}
+          online={false}
+          size={ONLINE_AVATAR_SIZE}
+        />
+        <View
+          style={[
+            s.onlineDot,
+            { backgroundColor: p.primary, borderColor: p.bg },
+          ]}
+        />
+      </View>
+      <SairaText style={[s.onlineName, { color: p.text }]} numberOfLines={1}>
+        {firstName}
+      </SairaText>
     </Pressable>
   );
 });
@@ -301,14 +271,13 @@ const ArchivedBanner = memo(function ArchivedBanner({
 
 const ChatRow = memo(function ChatRow({
   item,
-  index,
+  last,
   currentUserId,
   isLockedChat,
   isArchived,
   isPinned,
   hasDisappearing,
   isTyping,
-  reduceMotion,
   p,
   s,
   onOpenChat,
@@ -319,14 +288,13 @@ const ChatRow = memo(function ChatRow({
   onSwipeStart,
 }: {
   item: EnrichedChatListItem;
-  index: number;
+  last: boolean;
   currentUserId: string | null;
   isLockedChat: boolean;
   isArchived: boolean;
   isPinned: boolean;
   hasDisappearing: boolean;
   isTyping: boolean;
-  reduceMotion: boolean;
   p: UiPalette;
   s: ReturnType<typeof makeStyles>;
   onOpenChat: (userId: string) => void;
@@ -337,7 +305,12 @@ const ChatRow = memo(function ChatRow({
   onSwipeStart: (ref: SwipeableMethods | null) => void;
 }) {
   const appearance = useAppearancePreferences();
-  const previewFontSize = appearance.fontSize === "small" ? 12.5 : appearance.fontSize === "large" ? 16.5 : 14;
+  const previewFontSize =
+    appearance.fontSize === "small"
+      ? 12
+      : appearance.fontSize === "large"
+        ? 15.5
+        : 13.5;
   const swipeRef = useRef<SwipeableMethods | null>(null);
   const displayName = getContactDisplayName(item.user, item.nickname);
   const tint = getAvatarTint(item.user.id);
@@ -352,8 +325,8 @@ const ChatRow = memo(function ChatRow({
         s={s}
         icon={isArchived ? "arrow-up-circle-outline" : "archive-outline"}
         label={isArchived ? "Unarchive" : "Archive"}
-        background={ARCHIVE_COLOR}
-        foreground="#FFFFFF"
+        background={p.primary}
+        foreground={p.onPrimary}
         accessibilityLabel={`${isArchived ? "Unarchive" : "Archive"} chat with ${displayName}`}
         onPress={() => {
           swipeRef.current?.close();
@@ -387,6 +360,9 @@ const ChatRow = memo(function ChatRow({
     </View>
   );
 
+  const previewColor =
+    isTyping || preview.isEncrypted ? p.primary : unread ? p.text : p.muted;
+
   return (
     <ReanimatedSwipeable
       ref={swipeRef}
@@ -396,69 +372,118 @@ const ChatRow = memo(function ChatRow({
       onSwipeableWillOpen={() => onSwipeStart(swipeRef.current)}
       renderRightActions={renderRightActions}
     >
-      <View style={{ backgroundColor: p.bg }}>
-        <ListRow
-          index={index}
-          reduceMotion={reduceMotion}
-          avatar={
-            <Avatar
-              name={displayName}
-              uri={avatarUri}
-              tint={tint}
-              online={item.isOnline}
-            />
-          }
-          title={displayName}
-          titleStrong={unread}
-          time={timeLabel}
-          timeStrong={unread}
-          onPress={() => onOpenChat(item.user.id)}
-          onLongPress={() => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
-              () => {},
-            );
-            onOpenMenu(item);
-          }}
-          accessibilityHint="Tap to open chat, swipe left for actions, or long press for menu"
-          accessibilityLabel={`${displayName}. ${isTyping ? "Typing" : preview.text}. ${timeLabel}${
-            unread ? `. ${item.unread} unread` : ""
-          }`}
-        >
-          {!isTyping && preview.isOwn && !item.lastMessage?.isDeleted && (
-            <Ionicons
-              name="checkmark-done"
-              size={15}
-              color={preview.isSeen ? p.primary : p.muted}
-              style={rowIconStyle}
-            />
-          )}
-          {!isTyping && preview.icon && (
-            <Ionicons
-              name={preview.icon}
-              size={13}
-              color={preview.isEncrypted ? p.primary : p.muted}
-              style={rowIconStyle}
-            />
-          )}
-          <PreviewText
-            strong={unread || isTyping}
-            accent={preview.isEncrypted || isTyping}
-            fontSize={previewFontSize}
-          >
-            {isTyping ? "typing…" : isLockedChat ? "Locked chat" : preview.text}
-          </PreviewText>
-          <RowMeta>
+      <Pressable
+        onPress={() => onOpenChat(item.user.id)}
+        onLongPress={() => {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
+            () => {},
+          );
+          onOpenMenu(item);
+        }}
+        accessibilityRole="button"
+        accessibilityHint="Tap to open chat, swipe left for actions, or long press for menu"
+        accessibilityLabel={`${displayName}. ${isTyping ? "Typing" : isLockedChat ? "Locked chat" : preview.text}. ${timeLabel}${
+          unread ? `. ${item.unread} unread` : ""
+        }`}
+        style={({ pressed }) => [
+          s.row,
+          {
+            backgroundColor: pressed
+              ? p.pressed
+              : unread
+                ? alpha(p.primary, 0.05)
+                : p.bg,
+          },
+        ]}
+      >
+        <Avatar
+          name={displayName}
+          uri={avatarUri}
+          tint={tint}
+          online={item.isOnline}
+          size={AVATAR_SIZE}
+        />
+        <View style={s.copy}>
+          <View style={s.line}>
+            <SairaText
+              style={[
+                s.name,
+                {
+                  color: p.text,
+                  fontFamily: unread ? fonts.semiBold : fonts.medium,
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {displayName}
+            </SairaText>
+            {isPinned && <Ionicons name="pin" size={12} color={p.muted} />}
+            <SairaText
+              style={[
+                s.time,
+                {
+                  color: unread ? p.primary : p.muted,
+                  fontFamily: unread ? fonts.semiBold : fonts.regular,
+                },
+              ]}
+            >
+              {timeLabel}
+            </SairaText>
+          </View>
+          <View style={s.line}>
+            {!isTyping &&
+              !isLockedChat &&
+              preview.isOwn &&
+              !item.lastMessage?.isDeleted && (
+                <Ionicons
+                  name="checkmark-done"
+                  size={16}
+                  color={preview.isSeen ? p.primary : p.muted}
+                />
+              )}
+            {!isTyping && !isLockedChat && preview.icon && (
+              <Ionicons
+                name={preview.icon}
+                size={13}
+                color={preview.isEncrypted ? p.primary : p.muted}
+              />
+            )}
+            <SairaText
+              numberOfLines={1}
+              style={[
+                s.preview,
+                {
+                  color: previewColor,
+                  fontSize: previewFontSize,
+                  lineHeight: previewFontSize + 5,
+                  fontFamily:
+                    unread || isTyping ? fonts.semiBold : fonts.regular,
+                },
+              ]}
+            >
+              {isTyping
+                ? "typing…"
+                : isLockedChat
+                  ? "Locked chat"
+                  : preview.text}
+            </SairaText>
             {hasDisappearing && (
               <Ionicons name="timer-outline" size={13} color={p.muted} />
             )}
-            {isPinned && <Ionicons name="pin" size={13} color={p.primary} />}
             {isLockedChat && (
               <Ionicons name="lock-closed" size={13} color={p.muted} />
             )}
-            {unread && <Badge count={item.unread} />}
-          </RowMeta>
-        </ListRow>
-      </View>
+            {unread && (
+              <View style={[s.unreadBadge, { backgroundColor: p.primary }]}>
+                <SairaText style={[s.unreadText, { color: p.onPrimary }]}>
+                  {item.unread > 99 ? "99+" : item.unread}
+                </SairaText>
+              </View>
+            )}
+          </View>
+        </View>
+        {!last && <View style={[s.divider, { backgroundColor: p.line }]} />}
+      </Pressable>
     </ReanimatedSwipeable>
   );
 });
@@ -470,12 +495,9 @@ const ChatRow = memo(function ChatRow({
 export default function Chats() {
   const router = useRouter();
   const p = usePalette();
-  const appearance = useAppearancePreferences();
-  const previewFontSize = appearance.fontSize === "small" ? 12.5 : appearance.fontSize === "large" ? 16.5 : 14;
   const s = useMemo(() => makeStyles(p), [p]);
+  const insets = useSafeAreaInsets();
   const toast = useToast();
-  const reduceMotion = useReduceMotion();
-  const { scrolled, onScroll } = useScrolled();
   const unreadNotifications = useNotificationUnreadCount();
   const { isLocked, isConfigured } = useAppLock();
   const { privacy } = usePrivacyStore();
@@ -499,27 +521,12 @@ export default function Chats() {
     setArchive: setChatArchived,
   } = useChatSidebar();
   const msgStoreState = useMessagesStore();
-  const { allScheduledCount } = useAllScheduledMessages();
-  const callHistory = useCallHistory();
-  const groups = useGroupsList();
-  const groupsState = useGroupsStore();
-  const {
-    contacts,
-    loaded: contactsLoaded,
-    loading: loadingContacts,
-    error: contactsError,
-    refresh: refreshContacts,
-  } = useContactsList();
   const { count: apiContactsCount } = useContactsCount();
   const { removeContact } = useRemoveContact();
 
-  const [segment, setSegment] = useState<Segment>("chats");
   const [tab, setTab] = useState<FilterTab>("All");
   const [query, setQuery] = useState("");
-  const [callsQuery, setCallsQuery] = useState("");
-  const [groupsQuery, setGroupsQuery] = useState("");
-  const [callFilter, setCallFilter] = useState<CallFilterTab>("All");
-  const [groupFilter, setGroupFilter] = useState<GroupFilterTab>("All");
+  const [searchOpen, setSearchOpen] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [sheetItem, setSheetItem] = useState<ContactMenuTarget | null>(null);
   const [nicknameTarget, setNicknameTarget] =
@@ -629,45 +636,6 @@ export default function Chats() {
     [mergedChats],
   );
 
-  const onlinePeople = useMemo(
-    () => mergedChats.filter((c) => c.isOnline),
-    [mergedChats],
-  );
-
-  const activeNowContacts = useMemo(
-    () => contacts.filter((c) => c.isOnline),
-    [contacts],
-  );
-  const activeNowLoading = !contactsLoaded || (loadingContacts && contacts.length === 0);
-  const activeNowError = Boolean(contactsError && contacts.length === 0);
-
-  const visibleCalls = useMemo(() => {
-    const callQuery = callsQuery.trim().toLowerCase();
-    return callHistory.items.filter((item) => {
-      const missed = item.direction === "incoming" && item.status === "missed";
-      if (callFilter === "Missed" && !missed) return false;
-      return item.user.fullName.toLowerCase().includes(callQuery);
-    });
-  }, [callHistory.items, callsQuery, callFilter]);
-
-  const visibleGroups = useMemo(() => {
-    const groupQuery = groupsQuery.trim().toLowerCase();
-    return groups.activeGroups.filter((group) => {
-      if (groupFilter === "Unread" && !(group.unreadCount ?? 0)) return false;
-      const preview = formatSidebarMessagePreview(group.lastMessage, {
-        isLocked: group.isLocked,
-      });
-      return `${group.name} ${preview} ${group.description ?? ""}`
-        .toLowerCase()
-        .includes(groupQuery);
-    });
-  }, [groups.activeGroups, groupsQuery, groupFilter]);
-
-  const totalGroupUnread = groups.activeGroups.reduce(
-    (count, group) => count + (group.unreadCount ?? 0),
-    0,
-  );
-
   const sidebarMetaById = useMemo(() => {
     const map = new Map<string, (typeof messageSidebarChats)[number]>();
     for (const entry of messageSidebarChats) {
@@ -679,7 +647,7 @@ export default function Chats() {
   const { visibleChats, archivedChats } = useMemo(() => {
     const filtered = mergedChats.filter((c) => {
       if (tab === "Unread" && c.unread === 0) return false;
-      if (tab === "Online" && !c.isOnline) return false;
+      if (tab === "Pinned" && !pinnedChatIds[c.user.id]) return false;
       if (!q) return true;
       const fullName = c.user.fullName.toLowerCase();
       const nick = (c.nickname || "").toLowerCase();
@@ -711,7 +679,21 @@ export default function Chats() {
     });
 
     return { visibleChats: active, archivedChats: archived };
-  }, [mergedChats, tab, q, sidebarMetaById, pinnedChatIds]);
+  }, [mergedChats, tab, q, sidebarMetaById, pinnedChatIds, lockedSet]);
+
+  // Contacts that are online right now (for the "Online now" strip)
+  const onlineChats = useMemo(
+    () =>
+      mergedChats
+        .filter(
+          (c) =>
+            c.isOnline &&
+            !sidebarMetaById.get(c.user.id)?.isArchived &&
+            !lockedSet.has(c.user.id),
+        )
+        .slice(0, 15),
+    [mergedChats, sidebarMetaById, lockedSet],
+  );
 
   /* -------------------------------- Handlers ------------------------------- */
 
@@ -728,12 +710,7 @@ export default function Chats() {
   );
 
   const handleRefreshAllChats = useCallback(async () => {
-    await Promise.all([
-      refresh(),
-      refreshMessageSidebar(),
-      storiesStore.fetchFeed({ refresh: true }),
-      storiesStore.fetchMyStories({ silent: true }),
-    ]);
+    await Promise.all([refresh(), refreshMessageSidebar()]);
   }, [refresh, refreshMessageSidebar]);
 
   const toMenuTargetFromChat = useCallback(
@@ -786,6 +763,13 @@ export default function Chats() {
     }
   }, [removeTarget, removeContact, toast]);
 
+  const toggleSearch = useCallback(() => {
+    setSearchOpen((open) => {
+      if (open) setQuery("");
+      return !open;
+    });
+  }, []);
+
   // Stable row callbacks so memoized rows are not re-rendered needlessly.
   const openChat = useCallback(
     (uid: string) => go(`/chat/${encodeURIComponent(uid)}`),
@@ -811,6 +795,8 @@ export default function Chats() {
     (uid: string, next: boolean) => void handleToggleArchive(uid, next),
     [handleToggleArchive],
   );
+  const listData = showArchived ? archivedChats : visibleChats;
+
   const renderChatItem = useCallback(
     ({ item, index }: { item: EnrichedChatListItem; index: number }) => {
       const sb = sidebarMetaById.get(item.user.id);
@@ -818,14 +804,13 @@ export default function Chats() {
       return (
         <ChatRow
           item={item}
-          index={index}
+          last={index === listData.length - 1}
           currentUserId={activeUserId}
           isLockedChat={lockedSet.has(item.user.id) || Boolean(sb?.isLocked)}
           isArchived={Boolean(sb?.isArchived)}
           isPinned={Boolean(pinnedChatIds[item.user.id])}
           hasDisappearing={disSec > 0}
           isTyping={Boolean(typingByUser[item.user.id])}
-          reduceMotion={reduceMotion}
           p={p}
           s={s}
           onOpenChat={openChat}
@@ -838,13 +823,13 @@ export default function Chats() {
       );
     },
     [
+      listData.length,
       sidebarMetaById,
       msgStoreState.disappearingByChat,
       activeUserId,
       lockedSet,
       pinnedChatIds,
       typingByUser,
-      reduceMotion,
       p,
       s,
       openChat,
@@ -863,34 +848,23 @@ export default function Chats() {
     effectiveContactCount === 1 ? "contact" : "contacts"
   }`;
 
-  const subtitle = segment === "chats"
-    ? totalUnread > 0
-      ? `${totalUnread} unread · ${contactsLabel}`
-      : contactsLabel
-    : segment === "calls"
-      ? `${callHistory.items.length}${callHistory.hasMore ? "+" : ""} calls`
-      : `${groups.activeGroups.length} groups`;
-
   const lockedOut = isLocked && isConfigured;
 
-  const onSegmentChats = useCallback(() => setSegment("chats"), []);
-  const onSegmentCalls = useCallback(() => setSegment("calls"), []);
-  const onSegmentGroups = useCallback(() => setSegment("groups"), []);
-
   const toggleArchived = useCallback(() => setShowArchived((v) => !v), []);
+
+  const showOnlineStrip =
+    !showArchived && !q && tab === "All" && onlineChats.length > 0;
 
   /* --------------------------------- Render -------------------------------- */
 
   const renderChatsBody = () => {
     return (
       <FlatList
-        data={showArchived ? archivedChats : visibleChats}
+        data={listData}
         keyExtractor={(item) => item.user.id}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={listContentStyle}
+        contentContainerStyle={[listContentStyle, s.listBottomSpace]}
         removeClippedSubviews
         initialNumToRender={12}
         windowSize={7}
@@ -903,7 +877,70 @@ export default function Chats() {
           />
         }
         ListHeaderComponent={
-          <>
+          <View style={s.listHeader}>
+            {showOnlineStrip && (
+              <View style={s.onlineSection}>
+                <SairaText style={[s.sectionLabel, { color: p.muted }]}>
+                  ONLINE NOW
+                </SairaText>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  contentContainerStyle={s.onlineRow}
+                >
+                  {onlineChats.map((c) => (
+                    <OnlineItem
+                      key={c.user.id}
+                      item={c}
+                      p={p}
+                      s={s}
+                      onPress={openChat}
+                    />
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={s.chips}
+            >
+              {FILTER_TABS.map((value) => {
+                const active = tab === value;
+                const count = value === "Unread" ? unreadThreadCount : 0;
+                return (
+                  <Pressable
+                    key={value}
+                    onPress={() => setTab(value)}
+                    hitSlop={6}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active }}
+                    style={[
+                      s.chip,
+                      {
+                        backgroundColor: active
+                          ? alpha(p.primary, 0.18)
+                          : p.card,
+                        borderColor: active ? alpha(p.primary, 0.4) : p.line,
+                      },
+                    ]}
+                  >
+                    <SairaText
+                      style={[
+                        s.chipText,
+                        { color: active ? p.primary : p.muted },
+                      ]}
+                    >
+                      {count > 0 ? `${value} ${count}` : value}
+                    </SairaText>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
             {(offline || (error && chats.length > 0)) && (
               <StatusBanner
                 p={p}
@@ -917,9 +954,8 @@ export default function Chats() {
               />
             )}
 
-            {!q && !showArchived && <StoryTray />}
-
-            {!q && tab === "All" && archivedChats.length > 0 && (
+            {(showArchived ||
+              (!q && tab === "All" && archivedChats.length > 0)) && (
               <ArchivedBanner
                 p={p}
                 s={s}
@@ -929,57 +965,25 @@ export default function Chats() {
               />
             )}
 
-            {!q && !showArchived && tab === "All" && (
-              <View style={s.activeNowDivider}>
-                <StripSection title="Active now" sectionStyle={s.activeNowSection}>
-                  {activeNowLoading && !activeNowError ? (
-                    [0, 1, 2, 3, 4].map((index) => (
-                      <View key={`active-skeleton-${index}`} style={s.activeSkeletonItem} accessibilityLabel="Loading active contacts">
-                        <View style={[s.activeSkeletonAvatar, { backgroundColor: alpha(p.muted, 0.18) }]} />
-                        <View style={[s.activeSkeletonLabel, { backgroundColor: alpha(p.muted, 0.14) }]} />
-                      </View>
-                    ))
-                  ) : activeNowError ? (
-                    <View style={s.activeNowMessage}>
-                      <SairaText style={[s.activeNowMessageText, { color: p.muted }]}>Couldn’t load active contacts</SairaText>
-                      <Pressable onPress={() => void refreshContacts()} accessibilityRole="button" accessibilityLabel="Retry loading active contacts" hitSlop={8}>
-                        <SairaText style={[s.activeNowRetry, { color: p.primary }]}>Retry</SairaText>
-                      </Pressable>
-                    </View>
-                  ) : activeNowContacts.length === 0 ? (
-                    <View style={s.activeNowMessage}>
-                      <SairaText style={[s.activeNowMessageText, { color: p.muted }]}>No contacts online</SairaText>
-                    </View>
-                  ) : (
-                    activeNowContacts.map((contact) => {
-                      const display = getContactDisplayName(contact, contact.nickname);
-                      const uri = !contact.isPhotoRestricted ? contact.avatar?.url : null;
-                      return (
-                        <StripItem
-                          key={contact.id}
-                          label={display.split(" ")[0]}
-                          labelStyle={s.activeNowName}
-                          accessibilityLabel={`${display}, online`}
-                          onPress={() => openChat(contact.id)}
-                          avatar={<Avatar name={display} uri={uri} tint={getAvatarTint(contact.id)} size={38} online />}
-                        />
-                      );
-                    })
-                  )}
-                </StripSection>
-              </View>
+            {listData.length > 0 && (
+              <SairaText
+                style={[s.sectionLabel, s.messagesLabel, { color: p.muted }]}
+              >
+                {showArchived ? "ARCHIVED" : "MESSAGES"}
+              </SairaText>
             )}
-          </>
+          </View>
         }
         renderItem={renderChatItem}
-        ItemSeparatorComponent={Separator}
         ListEmptyComponent={
           loading && chats.length === 0 ? (
             <ChatListSkeletons count={5} />
           ) : error && chats.length === 0 ? (
             <View style={s.centerWrap}>
               <EmptyState
-                icon={offline ? "cloud-offline-outline" : "alert-circle-outline"}
+                icon={
+                  offline ? "cloud-offline-outline" : "alert-circle-outline"
+                }
                 title={offline ? "You’re offline" : "Couldn’t load chats"}
                 subtitle={error}
                 action={
@@ -1002,26 +1006,16 @@ export default function Chats() {
                     ? "No archived chats"
                     : tab === "Unread"
                       ? "No unread chats"
-                      : tab === "Online"
-                        ? "No contacts online"
+                      : tab === "Pinned"
+                        ? "No pinned chats"
                         : "No conversations yet"
               }
               subtitle={
                 q
                   ? "Try a different name, nickname, or @username."
                   : tab === "All"
-                    ? "Find people and add contacts to start messaging."
+                    ? "Start a conversation with the compose button."
                     : "Switch tabs or pull down to refresh."
-              }
-              action={
-                !q && tab === "All" && !showArchived ? (
-                  <PrimaryButton
-                    label="Find people"
-                    icon="person-add"
-                    onPress={() => go("/new-chat")}
-                    style={s.ctaBtn}
-                  />
-                ) : undefined
               }
             />
           )
@@ -1029,198 +1023,6 @@ export default function Chats() {
       />
     );
   };
-
-  const renderCallsBody = () => (
-    <FlatList
-      data={visibleCalls}
-      keyExtractor={(item) => item.id}
-      onScroll={onScroll}
-      scrollEventThrottle={16}
-      keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}
-      contentContainerStyle={listContentStyle}
-      refreshControl={
-        <RefreshControl
-          refreshing={callHistory.refreshing}
-          onRefresh={() => void callHistory.refresh().catch(() => {})}
-          tintColor={p.primary}
-          colors={[p.primary]}
-        />
-      }
-      onEndReached={() => void callHistory.loadMore().catch(() => {})}
-      onEndReachedThreshold={0.4}
-      renderItem={({ item, index }) => {
-        const missed = item.direction === "incoming" && item.status === "missed";
-        const callType = item.type === "video" ? "video" : "voice";
-        const directionLabel = missed ? "Missed" : item.direction === "incoming" ? "Incoming" : "Outgoing";
-        const time = formatRelativeTime(item.endedAt || item.startedAt);
-        return (
-          <View style={[s.utilityRow, index > 0 && s.utilityDivider]}>
-            <Pressable
-              onPress={() => openChat(item.user.id)}
-              accessibilityRole="button"
-              accessibilityLabel={`${item.user.fullName}, ${directionLabel.toLowerCase()} ${callType} call, ${time || "time unavailable"}. Open chat`}
-              style={s.utilityIdentity}
-            >
-              <Avatar
-                name={item.user.fullName}
-                uri={item.user.avatar || null}
-                tint={getAvatarTint(item.user.id || item.id)}
-                size={45}
-              />
-              <View style={s.utilityText}>
-                <SairaText numberOfLines={1} style={[s.utilityName, missed && { color: p.danger }]}>
-                  {item.user.fullName}
-                </SairaText>
-                <View style={s.utilitySubRow}>
-                  <Ionicons
-                    name={item.direction === "incoming" ? "arrow-down" : "arrow-up"}
-                    size={13}
-                    color={missed ? p.danger : p.muted}
-                  />
-                  <SairaText numberOfLines={1} style={[s.utilitySubtitle, missed && { color: p.danger }]}>
-                    {directionLabel} {callType} call
-                  </SairaText>
-                </View>
-              </View>
-            </Pressable>
-            <View style={s.utilityCallActions}>
-              {!!time && <SairaText style={s.utilityTime} numberOfLines={1}>{time}</SairaText>}
-              <Pressable
-                onPress={() => go(item.type === "video" ? `/video-call/${encodeURIComponent(item.user.id)}` : `/call/${encodeURIComponent(item.user.id)}`)}
-                accessibilityRole="button"
-                accessibilityLabel={`${item.type === "video" ? "Video call" : "Call"} ${item.user.fullName} back`}
-                hitSlop={8}
-                style={s.utilityAction}
-              >
-                <Ionicons name={item.type === "video" ? "videocam-outline" : "call-outline"} size={19} color={p.primary} />
-              </Pressable>
-            </View>
-          </View>
-        );
-      }}
-      ItemSeparatorComponent={Separator}
-      ListFooterComponent={callHistory.loadingMore ? <ActivityIndicator color={p.primary} style={{ paddingVertical: 14 }} /> : undefined}
-      ListEmptyComponent={
-        callHistory.loading ? (
-          <View style={s.utilitySkeletons}>
-            {[0, 1, 2, 3, 4].map((n) => (
-              <View key={n} style={s.utilitySkeletonRow}>
-                <View style={s.utilitySkeletonAvatar} />
-                <View style={s.utilitySkeletonInfo}>
-                  <View style={[s.utilitySkeletonLine, { width: "56%" }]} />
-                  <View style={[s.utilitySkeletonLine, { width: "36%", height: 8 }]} />
-                </View>
-                <View style={s.utilitySkeletonAction} />
-              </View>
-            ))}
-          </View>
-        ) : callHistory.error ? (
-          <View style={s.utilityEmpty}>
-            <Ionicons name="alert-circle-outline" size={26} color={p.muted} />
-            <SairaText style={s.utilityEmptyTitle}>Couldn’t load calls</SairaText>
-            <SairaText numberOfLines={1} style={s.utilityEmptySubtitle}>{callHistory.error}</SairaText>
-            <Pressable onPress={() => void callHistory.refresh().catch(() => {})} accessibilityRole="button" accessibilityLabel="Retry loading calls" style={s.utilityEmptyAction}>
-              <SairaText style={s.utilityEmptyActionText}>Try again</SairaText>
-            </Pressable>
-          </View>
-        ) : (
-          <View style={s.utilityEmpty}>
-            <Ionicons name="call-outline" size={26} color={p.muted} />
-            <SairaText style={s.utilityEmptyTitle}>{callsQuery.trim() || callFilter === "Missed" ? "No calls found" : "No calls yet"}</SairaText>
-            <SairaText numberOfLines={1} style={s.utilityEmptySubtitle}>{callsQuery.trim() ? "Try another search." : callFilter === "Missed" ? "No missed calls to show." : "Your calls will appear here."}</SairaText>
-          </View>
-        )
-      }
-    />
-  );
-
-  const renderGroupsBody = () => (
-    <FlatList
-      data={visibleGroups}
-      keyExtractor={(item) => String(item.id)}
-      onScroll={onScroll}
-      scrollEventThrottle={16}
-      keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}
-      contentContainerStyle={listContentStyle}
-      refreshControl={
-        <RefreshControl
-          refreshing={groups.refreshing || groups.loading}
-          onRefresh={() => void groups.refresh().catch(() => {})}
-          tintColor={p.primary}
-          colors={[p.primary]}
-        />
-      }
-      renderItem={({ item, index }) => {
-        const unread = (item.unreadCount ?? 0) > 0;
-        const memberCount = item.memberCount ?? item.members.length;
-        const preview = formatSidebarMessagePreview(item.lastMessage, {
-          isLocked: item.isLocked,
-          isMine: Boolean(groupsState.activeUserId && item.lastMessage?.senderId && String(item.lastMessage.senderId) === String(groupsState.activeUserId)),
-        });
-        const time = formatMessageTime(item.lastMessageAt || item.updatedAt || item.createdAt, appearance.timeFormat);
-        return (
-          <Pressable
-            onPress={() => go(`/group/${encodeURIComponent(item.id)}`)}
-            accessibilityRole="button"
-            accessibilityLabel={`${item.name}, ${memberCount} members. ${preview}${unread ? `, ${item.unreadCount} unread messages` : ""}`}
-            style={s.utilityRow}
-          >
-            <Avatar name={item.name} uri={item.avatar ?? null} tint={getAvatarTint(item.id)} size={45} />
-            <View style={s.utilityText}>
-              <View style={s.utilityGroupTop}>
-                <SairaText numberOfLines={1} style={[s.utilityName, unread && { fontFamily: fonts.bold }]}>{item.name}</SairaText>
-                {!!time && <SairaText style={s.utilityTime} numberOfLines={1}>{time}</SairaText>}
-              </View>
-              <View style={s.utilitySubRow}>
-                {item.e2ee && <Ionicons name="lock-closed" size={12} color={p.muted} />}
-                <SairaText numberOfLines={1} style={[s.utilitySubtitle, { fontSize: previewFontSize }]}>{memberCount} members · {preview}</SairaText>
-              </View>
-            </View>
-            {unread && <Badge count={item.unreadCount ?? 0} />}
-          </Pressable>
-        );
-      }}
-      ItemSeparatorComponent={Separator}
-      ListEmptyComponent={
-        groups.loading && !groups.loaded ? (
-          <View style={s.utilitySkeletons}>
-            {[0, 1, 2, 3, 4].map((n) => (
-              <View key={n} style={s.utilitySkeletonRow}>
-                <View style={s.utilitySkeletonAvatar} />
-                <View style={s.utilitySkeletonInfo}>
-                  <View style={[s.utilitySkeletonLine, { width: "56%" }]} />
-                  <View style={[s.utilitySkeletonLine, { width: "36%", height: 8 }]} />
-                </View>
-                <View style={s.utilitySkeletonAction} />
-              </View>
-            ))}
-          </View>
-        ) : groups.error ? (
-          <View style={s.utilityEmpty}>
-            <Ionicons name="alert-circle-outline" size={26} color={p.muted} />
-            <SairaText style={s.utilityEmptyTitle}>Couldn’t load groups</SairaText>
-            <SairaText numberOfLines={1} style={s.utilityEmptySubtitle}>{groups.error}</SairaText>
-            <Pressable onPress={() => void groups.refresh().catch(() => {})} accessibilityRole="button" accessibilityLabel="Retry loading groups" style={s.utilityEmptyAction}>
-              <SairaText style={s.utilityEmptyActionText}>Try again</SairaText>
-            </Pressable>
-          </View>
-        ) : (
-          <View style={s.utilityEmpty}>
-            <Ionicons name={groupsQuery.trim() ? "search" : "people-outline"} size={26} color={p.muted} />
-            <SairaText style={s.utilityEmptyTitle}>{groupsQuery.trim() || groupFilter === "Unread" ? "No groups found" : "No groups yet"}</SairaText>
-            <SairaText numberOfLines={1} style={s.utilityEmptySubtitle}>{groupsQuery.trim() ? "Try another search." : groupFilter === "Unread" ? "You have no unread group messages." : "Create a group to start chatting."}</SairaText>
-            {!groupsQuery.trim() && groupFilter === "All" && (
-              <Pressable onPress={() => go("/new-group")} accessibilityRole="button" accessibilityLabel="Create group" style={s.utilityEmptyAction}>
-                <SairaText style={s.utilityEmptyActionText}>Create group</SairaText>
-              </Pressable>
-            )}
-          </View>
-        )
-      }
-    />
-  );
 
   const sheetDisplayName = sheetItem
     ? getContactDisplayName(
@@ -1233,175 +1035,130 @@ export default function Chats() {
     : false;
 
   return (
-    <Screen>
-      <ScreenTop
-        title="Chats"
-        subtitle={lockedOut ? "App Lock active" : subtitle}
-        scrolled={scrolled}
-        compact
-        actions={
-          <>
-            <HeaderButton
-              icon="bookmark-outline"
-              label="Saved messages"
-              onPress={() => go("/saved")}
-            />
-            <HeaderButton
-              icon="calendar-outline"
-              label="Scheduled messages"
-              onPress={() => go("/scheduled")}
-              badgeCount={allScheduledCount > 0 ? allScheduledCount : undefined}
-            />
-            <HeaderButton
-              icon="people-outline"
-              label="New group"
-              onPress={() => go("/new-group")}
-            />
-            <HeaderButton
-              icon="notifications-outline"
-              label="Notifications"
-              onPress={() => go("/notifications")}
-              badgeCount={unreadNotifications}
-            />
-          </>
-        }
-      >
-        {/* Segmented control: Chats | Calls | Groups */}
-        <View style={s.segmentWrap}>
-          <View style={s.segmentTrack} accessibilityRole="tablist">
-            <SegmentTab
-              p={p}
-              s={s}
-              label="Chats"
-              active={segment === "chats"}
-              badge={lockedOut ? 0 : totalUnread}
-              tone="primary"
-              accessibilityLabel={
-                totalUnread > 0 ? `Chats, ${totalUnread} unread` : "Chats"
-              }
-              onPress={onSegmentChats}
-            />
-            <SegmentTab
-              p={p}
-              s={s}
-              label="Calls"
-              active={segment === "calls"}
-              badge={lockedOut ? 0 : callHistory.missedUnseenCount}
-              tone="danger"
-              accessibilityLabel={
-                callHistory.missedUnseenCount > 0
-                  ? `Calls, ${callHistory.missedUnseenCount} missed`
-                  : "Calls"
-              }
-              onPress={onSegmentCalls}
-            />
-            <SegmentTab
-              p={p}
-              s={s}
-              label="Groups"
-              active={segment === "groups"}
-              badge={lockedOut ? 0 : totalGroupUnread}
-              tone="primary"
-              accessibilityLabel={
-                totalGroupUnread > 0
-                  ? `Groups, ${totalGroupUnread} unread messages`
-                  : "Groups"
-              }
-              onPress={onSegmentGroups}
-            />
+    <View style={[s.screen, { backgroundColor: p.bg }]}>
+      <StatusBar style={p.isDarkBg ? "light" : "dark"} />
+      <View style={[s.header, { paddingTop: insets.top + 10 }]}>
+        <View style={s.headerRow}>
+          <View style={s.headerCopy}>
+            <SairaText style={[s.headerTitle, { color: p.text }]}>
+              Chats
+            </SairaText>
+            <SairaText style={[s.headerSubtitle, { color: p.muted }]}>
+              {lockedOut
+                ? "App Lock active"
+                : `${totalUnread > 0 ? `${totalUnread} unread · ` : ""}${contactsLabel}`}
+            </SairaText>
           </View>
+
+          {!lockedOut && (
+            <Pressable
+              onPress={toggleSearch}
+              accessibilityRole="button"
+              accessibilityLabel={searchOpen ? "Close search" : "Open search"}
+              style={({ pressed }) => [
+                s.iconBtn,
+                {
+                  backgroundColor: pressed
+                    ? p.pressed
+                    : searchOpen
+                      ? alpha(p.primary, 0.16)
+                      : p.card,
+                  borderColor: searchOpen ? alpha(p.primary, 0.4) : p.line,
+                },
+              ]}
+            >
+              <Ionicons
+                name={searchOpen ? "close" : "search"}
+                size={20}
+                color={searchOpen ? p.primary : p.text}
+              />
+            </Pressable>
+          )}
+
+          <Pressable
+            onPress={() => go("/notifications")}
+            accessibilityRole="button"
+            accessibilityLabel={
+              unreadNotifications > 0
+                ? `Notifications, ${unreadNotifications} unread`
+                : "Notifications"
+            }
+            style={({ pressed }) => [
+              s.iconBtn,
+              {
+                backgroundColor: pressed ? p.pressed : p.card,
+                borderColor: p.line,
+              },
+            ]}
+          >
+            <Ionicons name="notifications-outline" size={21} color={p.text} />
+            {unreadNotifications > 0 && (
+              <View style={[s.bellBadge, { backgroundColor: p.primary }]}>
+                <SairaText style={[s.unreadText, { color: p.onPrimary }]}>
+                  {unreadNotifications > 99 ? "99+" : unreadNotifications}
+                </SairaText>
+              </View>
+            )}
+          </Pressable>
         </View>
 
-        {segment === "chats" && !lockedOut && (
-          <>
-            <SearchBar
+        {!lockedOut && (searchOpen || query.length > 0) && (
+          <View style={[s.search, { backgroundColor: p.card }]}>
+            <Ionicons name="search" size={18} color={p.muted} />
+            <TextInput
               value={query}
               onChangeText={setQuery}
+              autoFocus={searchOpen}
               placeholder="Search contacts or messages"
-              label="Search contacts and chats"
-              style={{ height: 38, borderWidth: StyleSheet.hairlineWidth }}
+              placeholderTextColor={p.muted}
+              selectionColor={p.primary}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="search"
+              accessibilityLabel="Search contacts and chats"
+              style={[s.searchInput, { color: p.text }]}
             />
-            <TabPills
-              tabs={FILTER_TABS}
-              active={tab}
-              onChange={setTab}
-              contentContainerStyle={{ paddingTop: 8 }}
-              badges={{
-                Unread: unreadThreadCount,
-                Online: onlinePeople.length,
-              }}
-            />
-          </>
+            {query ? (
+              <Pressable
+                onPress={() => setQuery("")}
+                hitSlop={12}
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
+              >
+                <Ionicons name="close-circle" size={18} color={p.muted} />
+              </Pressable>
+            ) : null}
+          </View>
         )}
-
-        {segment === "calls" && !lockedOut && (
-          <>
-            <SearchBar
-              value={callsQuery}
-              onChangeText={setCallsQuery}
-              placeholder="Search calls"
-              label="Search calls"
-              style={{ height: 38, borderWidth: StyleSheet.hairlineWidth }}
-            />
-            <TabPills
-              tabs={CALL_FILTER_TABS}
-              active={callFilter}
-              onChange={setCallFilter}
-              badges={{ Missed: callHistory.missedUnseenCount }}
-              badgeTone="danger"
-              contentContainerStyle={{ paddingTop: 8 }}
-            />
-          </>
-        )}
-
-        {segment === "groups" && !lockedOut && (
-          <>
-            <SearchBar
-              value={groupsQuery}
-              onChangeText={setGroupsQuery}
-              placeholder="Search groups"
-              label="Search groups"
-              style={{ height: 38, borderWidth: StyleSheet.hairlineWidth }}
-            />
-            <TabPills
-              tabs={GROUP_FILTER_TABS}
-              active={groupFilter}
-              onChange={setGroupFilter}
-              badges={{ Unread: totalGroupUnread }}
-              contentContainerStyle={{ paddingTop: 8 }}
-            />
-          </>
-        )}
-      </ScreenTop>
+      </View>
 
       {lockedOut ? (
         <View style={s.centerWrap}>
           <EmptyState
             icon="lock-closed-outline"
             title="Chats hidden"
-            subtitle="Unlock Chatty to view your contacts and conversations."
+            subtitle="Unlock Chatty to view your conversations."
           />
         </View>
       ) : (
-        <>
-          <View style={{ flex: 1, display: segment === "chats" ? "flex" : "none" }}>
-            {renderChatsBody()}
-          </View>
-          <View style={{ flex: 1, display: segment === "calls" ? "flex" : "none" }}>
-            {renderCallsBody()}
-          </View>
-          <View style={{ flex: 1, display: segment === "groups" ? "flex" : "none" }}>
-            {renderGroupsBody()}
-          </View>
-        </>
+        <View style={s.screen}>{renderChatsBody()}</View>
       )}
 
-      {!lockedOut && segment === "chats" && (
-        <Fab
-          icon="create-outline"
-          label="Start new chat or add contact"
+      {!lockedOut && (
+        <Pressable
           onPress={() => go("/new-chat")}
-        />
+          accessibilityRole="button"
+          accessibilityLabel="Start new chat or add contact"
+          style={({ pressed }) => [
+            s.fab,
+            {
+              backgroundColor: p.primary,
+              transform: [{ scale: pressed ? 0.94 : 1 }],
+            },
+          ]}
+        >
+          <Ionicons name="chatbubble-ellipses" size={24} color={p.onPrimary} />
+        </Pressable>
       )}
 
       <ActionSheet
@@ -1504,12 +1261,7 @@ export default function Chats() {
           },
         ]}
       />
-
-      <StoryViewerModal />
-      <StoryCreatorModal />
-      <MyStoriesSheet />
-      <StoryViewersSheet />
-    </Screen>
+    </View>
   );
 }
 
@@ -1519,195 +1271,6 @@ export default function Chats() {
 
 const makeStyles = (p: UiPalette) =>
   StyleSheet.create({
-    activeNowDivider: {
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: p.line,
-      paddingBottom: 6,
-    },
-    activeNowSection: { paddingTop: 7, minHeight: 72 },
-    activeNowName: { marginTop: 3, lineHeight: 14 },
-    activeSkeletonItem: { width: 48, alignItems: "center", gap: 5 },
-    activeSkeletonAvatar: { width: 38, height: 38, borderRadius: RADIUS.full },
-    activeSkeletonLabel: { width: 32, height: 8, borderRadius: RADIUS.full },
-    activeNowMessage: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 2 },
-    activeNowMessageText: { fontFamily: fonts.medium, fontSize: 12, includeFontPadding: false },
-    activeNowRetry: { fontFamily: fonts.semiBold, fontSize: 12, includeFontPadding: false },
-    /* Segmented control */
-    segmentWrap: {
-      paddingHorizontal: space.screen,
-      paddingBottom: 8,
-    },
-    segmentTrack: {
-      flexDirection: "row",
-      padding: 4,
-      borderRadius: RADIUS.global,
-      backgroundColor: p.surface,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: p.line,
-      gap: 4,
-    },
-    segmentBtn: {
-      flex: 1,
-      minHeight: 40,
-      borderRadius: radius.control,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 6,
-      borderWidth: 1,
-      borderColor: "transparent",
-    },
-    segmentBtnActive: {
-      backgroundColor: p.card,
-      borderColor: p.line,
-      shadowColor: "#000",
-      shadowOpacity: 0.08,
-      shadowRadius: 8,
-      shadowOffset: { width: 0, height: 2 },
-      elevation: 2,
-    },
-    segmentText: {
-      fontFamily: fonts.medium,
-      fontSize: 13,
-      letterSpacing: 0.1,
-      color: p.muted,
-      includeFontPadding: false,
-    },
-    segmentTextActive: {
-      fontFamily: fonts.semiBold,
-      color: p.text,
-    },
-    segmentBadge: {
-      minWidth: 18,
-      height: 18,
-      paddingHorizontal: 5,
-      borderRadius: RADIUS.global,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    segmentBadgeText: {
-      fontFamily: fonts.bold,
-      fontSize: 10,
-      includeFontPadding: false,
-    },
-    utilityRow: {
-      minHeight: 64,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: 10,
-      paddingHorizontal: space.screen,
-      paddingVertical: 7,
-      backgroundColor: p.bg,
-    },
-    utilityDivider: {
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: p.line,
-    },
-    utilityIdentity: {
-      flex: 1,
-      minWidth: 0,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 11,
-    },
-    utilityText: { flex: 1, minWidth: 0, gap: 3 },
-    utilityGroupTop: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: 8,
-    },
-    utilityName: {
-      fontFamily: fonts.semiBold,
-      fontSize: 14,
-      lineHeight: 19,
-      color: p.text,
-      includeFontPadding: false,
-    },
-    utilitySubRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-    utilitySubtitle: {
-      flexShrink: 1,
-      fontFamily: fonts.regular,
-      fontSize: 11.5,
-      lineHeight: 15,
-      color: p.muted,
-      includeFontPadding: false,
-    },
-    utilityCallActions: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
-    },
-    utilityTime: {
-      maxWidth: 66,
-      fontFamily: fonts.regular,
-      fontSize: 10.5,
-      lineHeight: 14,
-      color: p.muted,
-      textAlign: "right",
-      includeFontPadding: false,
-    },
-    utilityAction: {
-      width: 36,
-      height: 36,
-      borderRadius: RADIUS.full,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: alpha(p.primary, 0.1),
-    },
-    utilitySkeletons: { paddingHorizontal: space.screen, paddingTop: 4 },
-    utilitySkeletonRow: {
-      minHeight: 64,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 11,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderColor: p.line,
-    },
-    utilitySkeletonAvatar: { width: 44, height: 44, borderRadius: RADIUS.full, backgroundColor: alpha(p.muted, 0.18) },
-    utilitySkeletonInfo: { flex: 1, gap: 8 },
-    utilitySkeletonLine: { height: 11, borderRadius: RADIUS.full, backgroundColor: alpha(p.muted, 0.14) },
-    utilitySkeletonAction: { width: 34, height: 34, borderRadius: RADIUS.full, backgroundColor: alpha(p.muted, 0.12) },
-    utilityEmpty: {
-      flexGrow: 1,
-      minHeight: 180,
-      alignItems: "center",
-      justifyContent: "center",
-      paddingHorizontal: space.screen,
-      gap: 5,
-    },
-    utilityEmptyTitle: {
-      fontFamily: fonts.semiBold,
-      fontSize: 14,
-      lineHeight: 19,
-      color: p.text,
-      includeFontPadding: false,
-    },
-    utilityEmptySubtitle: {
-      maxWidth: "100%",
-      fontFamily: fonts.regular,
-      fontSize: 11.5,
-      lineHeight: 15,
-      color: p.muted,
-      includeFontPadding: false,
-    },
-    utilityEmptyAction: {
-      minHeight: 36,
-      marginTop: 5,
-      paddingHorizontal: 12,
-      borderRadius: radius.control,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: alpha(p.primary, 0.12),
-    },
-    utilityEmptyActionText: {
-      fontFamily: fonts.semiBold,
-      fontSize: 12,
-      color: p.primary,
-      includeFontPadding: false,
-    },
-
     /* Swipe actions */
     swipeActions: {
       flexDirection: "row",
@@ -1731,6 +1294,166 @@ const makeStyles = (p: UiPalette) =>
     },
 
     /* Layout helpers */
+    screen: { flex: 1 },
+    listBottomSpace: { paddingBottom: 100 },
+    listHeader: { paddingBottom: 4 },
+
+    /* Header */
+    header: { paddingHorizontal: 16, paddingBottom: 8 },
+    headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+    headerCopy: { flex: 1, minWidth: 0 },
+    headerTitle: {
+      fontFamily: fonts.bold,
+      fontSize: 26,
+      lineHeight: 34,
+      includeFontPadding: false,
+    },
+    headerSubtitle: {
+      fontFamily: fonts.regular,
+      fontSize: 12,
+      lineHeight: 16,
+      includeFontPadding: false,
+    },
+    iconBtn: {
+      width: 42,
+      height: 42,
+      borderRadius: RADIUS.full,
+      borderWidth: StyleSheet.hairlineWidth,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    bellBadge: {
+      position: "absolute",
+      top: -4,
+      right: -4,
+      minWidth: 18,
+      height: 18,
+      paddingHorizontal: 4,
+      borderRadius: RADIUS.full,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    search: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      height: 46,
+      marginTop: 14,
+      paddingHorizontal: 16,
+      borderRadius: RADIUS.full,
+    },
+    searchInput: {
+      flex: 1,
+      height: "100%",
+      paddingVertical: 0,
+      fontFamily: fonts.regular,
+      fontSize: 14,
+    },
+
+    /* Section labels */
+    sectionLabel: {
+      fontFamily: fonts.semiBold,
+      fontSize: 11,
+      letterSpacing: 1,
+      paddingHorizontal: 16,
+      includeFontPadding: false,
+    },
+    messagesLabel: {
+      marginTop: 8,
+      marginBottom: 4,
+    },
+
+    /* Online now strip */
+    onlineSection: { paddingTop: 6, paddingBottom: 4, gap: 10 },
+    onlineRow: { paddingHorizontal: 16, gap: 16 },
+    onlineItem: { alignItems: "center", width: 64, gap: 6 },
+    onlineRing: {
+      padding: 2,
+      borderRadius: RADIUS.full,
+      borderWidth: 2,
+    },
+    onlineDot: {
+      position: "absolute",
+      right: 2,
+      bottom: 2,
+      width: 14,
+      height: 14,
+      borderRadius: 7,
+      borderWidth: 2,
+    },
+    onlineName: {
+      fontFamily: fonts.medium,
+      fontSize: 11.5,
+      includeFontPadding: false,
+      maxWidth: 64,
+    },
+
+    /* Filter chips */
+    chips: { gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
+    chip: {
+      height: 34,
+      paddingHorizontal: 18,
+      borderRadius: RADIUS.full,
+      borderWidth: 1,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    chipText: {
+      fontFamily: fonts.semiBold,
+      fontSize: 12.5,
+      includeFontPadding: false,
+    },
+
+    /* Chat rows */
+    row: {
+      position: "relative",
+      flexDirection: "row",
+      alignItems: "center",
+      minHeight: 80,
+      paddingVertical: 12,
+      paddingHorizontal: 16,
+    },
+    copy: { flex: 1, minWidth: 0, marginLeft: 14, gap: 5 },
+    line: { flexDirection: "row", alignItems: "center", gap: 5 },
+    name: {
+      flex: 1,
+      fontSize: 16,
+      lineHeight: 21,
+      includeFontPadding: false,
+    },
+    time: { fontSize: 11, lineHeight: 14 },
+    preview: { flex: 1, includeFontPadding: false },
+    unreadBadge: {
+      minWidth: 22,
+      height: 22,
+      paddingHorizontal: 6,
+      borderRadius: RADIUS.full,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    unreadText: { fontFamily: fonts.semiBold, fontSize: 10.5 },
+    divider: {
+      position: "absolute",
+      left: 86,
+      right: 0,
+      bottom: 0,
+      height: StyleSheet.hairlineWidth,
+    },
+    fab: {
+      position: "absolute",
+      right: 18,
+      bottom: 16,
+      width: 58,
+      height: 58,
+      alignItems: "center",
+      justifyContent: "center",
+      borderRadius: 29,
+      elevation: 6,
+      shadowColor: "#000000",
+      shadowOpacity: 0.25,
+      shadowRadius: 10,
+      shadowOffset: { width: 0, height: 4 },
+    },
     centerWrap: {
       flex: 1,
       justifyContent: "center",
@@ -1738,17 +1461,12 @@ const makeStyles = (p: UiPalette) =>
     ctaBtn: {
       marginTop: 20,
     },
-    loadMoreWrap: {
-      paddingVertical: 18,
-      alignItems: "center",
-      justifyContent: "center",
-    },
 
     /* Status banner */
     bannerWrap: {
-      paddingHorizontal: space.screen,
-      paddingTop: 10,
-      paddingBottom: 4,
+      paddingHorizontal: 16,
+      paddingTop: 4,
+      paddingBottom: 6,
     },
     banner: {
       flexDirection: "row",
@@ -1782,17 +1500,16 @@ const makeStyles = (p: UiPalette) =>
     archivedBanner: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 12,
-      paddingHorizontal: space.screen,
-      paddingVertical: 12,
-      minHeight: 56,
+      gap: 14,
+      paddingHorizontal: 16,
+      minHeight: 52,
     },
     archivedPressed: {
       backgroundColor: alpha(p.muted, 0.08),
     },
     archivedIcon: {
-      width: 38,
-      height: 38,
+      width: AVATAR_SIZE,
+      height: 36,
       borderRadius: RADIUS.global,
       alignItems: "center",
       justifyContent: "center",
